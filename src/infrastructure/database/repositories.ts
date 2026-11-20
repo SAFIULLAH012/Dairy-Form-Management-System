@@ -117,6 +117,9 @@ export class SQLiteAnimalRepository implements IAnimalRepository {
   }
 
   async create(a: Animal): Promise<Animal> {
+    const createdAt = a.createdAt || new Date().toISOString();
+    const updatedAt = a.updatedAt || new Date().toISOString();
+    const status = a.status || 'Active';
     this.db.run(
       `INSERT OR REPLACE INTO animals (
         id, cow_number, tag1, tag2, sex, dob, breed, group_name, stage, repro_status,
@@ -136,7 +139,7 @@ export class SQLiteAnimalRepository implements IAnimalRepository {
         a.stage,
         a.reproStatus,
         a.milkStatus,
-        a.status,
+        status,
         a.purchaseDate,
         a.purchasePrice,
         a.supplier,
@@ -151,11 +154,11 @@ export class SQLiteAnimalRepository implements IAnimalRepository {
         a.buyer,
         a.deathDate,
         a.deathReason,
-        a.createdAt,
-        a.updatedAt,
+        createdAt,
+        updatedAt,
       ]
     );
-    return a;
+    return { ...a, status, createdAt, updatedAt };
   }
 
   async update(a: Animal): Promise<Animal> {
@@ -575,6 +578,10 @@ export class SQLiteInventoryRepository implements IInventoryRepository {
   }
 
   async saveItem(item: InventoryItem): Promise<InventoryItem> {
+    const updatedAt = item.updatedAt || new Date().toISOString();
+    const avgDailyConsumption = Number(item.avgDailyConsumption || 0);
+    const currentStock = Number(item.currentStock || 0);
+    const minStockThreshold = Number(item.minStockThreshold || 0);
     this.db.run(
       `INSERT OR REPLACE INTO inventory_items (
         id, name, category, current_stock, unit, min_stock_threshold, avg_daily_consumption, updated_at
@@ -583,14 +590,14 @@ export class SQLiteInventoryRepository implements IInventoryRepository {
         item.id,
         item.name,
         item.category,
-        item.currentStock,
+        currentStock,
         item.unit,
-        item.minStockThreshold,
-        item.avgDailyConsumption,
-        item.updatedAt,
+        minStockThreshold,
+        avgDailyConsumption,
+        updatedAt,
       ]
     );
-    return item;
+    return { ...item, updatedAt, avgDailyConsumption, currentStock, minStockThreshold };
   }
 
   async recordTransaction(tx: InventoryTransaction): Promise<InventoryTransaction> {
@@ -717,13 +724,17 @@ export class SQLiteHealthRepository implements IHealthRepository {
   }
 
   async createCase(c: HealthCase): Promise<HealthCase> {
+    const id = c.id || `HEALTH_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
+    const status = c.status || 'Open';
+    const createdAt = c.createdAt || new Date().toISOString();
+    const updatedAt = c.updatedAt || new Date().toISOString();
     this.db.run(
       `INSERT OR REPLACE INTO health_cases (
         id, animal_id, date, problem, symptoms, diagnosis, medicine, dose, injection,
         provider, cost, status, follow_up_date, recovery_date, notes, source, created_at, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        c.id,
+        id,
         c.animalId,
         c.date,
         c.problem,
@@ -734,16 +745,16 @@ export class SQLiteHealthRepository implements IHealthRepository {
         c.injection,
         c.provider,
         c.cost,
-        c.status,
+        status,
         c.followUpDate,
         c.recoveryDate,
         c.notes,
         c.source,
-        c.createdAt,
-        c.updatedAt,
+        createdAt,
+        updatedAt,
       ]
     );
-    return c;
+    return { ...c, id, status, createdAt, updatedAt };
   }
 
   async updateCase(c: HealthCase): Promise<HealthCase> {
@@ -810,26 +821,31 @@ export class SQLiteVaccinationRepository implements IVaccinationRepository {
   }
 
   async createRecord(v: VaccinationRecord): Promise<VaccinationRecord> {
+    const id = v.id || `VAC_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
+    const status = v.status || 'Completed';
+    const createdAt = v.createdAt || new Date().toISOString();
+    const lastDate = v.lastDate || new Date().toISOString().slice(0, 10);
+    const nextDueDate = v.nextDueDate || lastDate;
     this.db.run(
       `INSERT OR REPLACE INTO vaccination_records (
         id, animal_id, vaccine_type, last_date, next_due_date, product, dose, provider, cost, status, notes, created_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        v.id,
+        id,
         v.animalId,
         v.vaccineType,
-        v.lastDate,
-        v.nextDueDate,
+        lastDate,
+        nextDueDate,
         v.product,
         v.dose,
         v.provider,
         v.cost,
-        v.status,
+        status,
         v.notes,
-        v.createdAt,
+        createdAt,
       ]
     );
-    return v;
+    return { ...v, id, status, createdAt, lastDate, nextDueDate };
   }
 
   async updateRecord(v: VaccinationRecord): Promise<VaccinationRecord> {
@@ -874,6 +890,9 @@ export class SQLiteBreedingRepository implements IBreedingRepository {
   }
 
   async createRecord(b: BreedingRecord): Promise<BreedingRecord> {
+    const id = b.id || `BREED_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
+    const status = b.status || (b.event === 'Insemination' ? 'Pending Check' : b.event === 'Pregnant' ? 'Confirmed Pregnant' : 'Completed');
+    const createdAt = b.createdAt || new Date().toISOString();
     this.db.run(
       `INSERT OR REPLACE INTO breeding_records (
         id, animal_id, date, event, sire_breed_or_id, inseminator_name,
@@ -881,7 +900,7 @@ export class SQLiteBreedingRepository implements IBreedingRepository {
         actual_calving_date, follow_up_date, status, notes, created_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        b.id,
+        id,
         b.animalId,
         b.date,
         b.event,
@@ -892,12 +911,12 @@ export class SQLiteBreedingRepository implements IBreedingRepository {
         b.expectedNextHeatDate,
         b.actualCalvingDate,
         b.followUpDate,
-        b.status,
+        status,
         b.notes,
-        b.createdAt,
+        createdAt,
       ]
     );
-    return b;
+    return { ...b, id, status, createdAt };
   }
 
   async updateRecord(b: BreedingRecord): Promise<BreedingRecord> {
@@ -948,12 +967,16 @@ export class SQLiteGrowthRepository implements IGrowthRepository {
   }
 
   async createMeasurement(g: GrowthMeasurement): Promise<GrowthMeasurement> {
+    const id = g.id || `GROWTH_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
+    const ageDays = Number(g.ageDaysAtWeighing || 0);
+    const weight = Number(g.weightKg || 0);
+    const createdAt = g.createdAt || new Date().toISOString();
     this.db.run(
       `INSERT OR REPLACE INTO growth_measurements (id, animal_id, date, weight_kg, age_days_at_weighing, average_daily_gain, notes, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [g.id, g.animalId, g.date, g.weightKg, g.ageDaysAtWeighing, g.averageDailyGain, g.notes, g.createdAt]
+      [id, g.animalId, g.date, weight, ageDays, g.averageDailyGain || null, g.notes || null, createdAt]
     );
-    return g;
+    return { ...g, id, ageDaysAtWeighing: ageDays, weightKg: weight, createdAt };
   }
 }
 
@@ -994,12 +1017,17 @@ export class SQLiteCustomerRepository implements ICustomerRepository {
   }
 
   async save(c: Customer): Promise<Customer> {
+    const id = c.id || `CUST_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
+    const status = c.status || 'Active';
+    const defaultRate = Number(c.defaultRatePerL || 0);
+    const paymentTerms = Number(c.paymentTermsDays || 0);
+    const createdAt = c.createdAt || new Date().toISOString();
     this.db.run(
       `INSERT OR REPLACE INTO customers (id, name, company, phone, address, default_rate_per_l, payment_terms_days, notes, status, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [c.id, c.name, c.company, c.phone, c.address, c.defaultRatePerL, c.paymentTermsDays, c.notes, c.status, c.createdAt]
+      [id, c.name, c.company || null, c.phone || null, c.address || null, defaultRate, paymentTerms, c.notes || null, status, createdAt]
     );
-    return c;
+    return { ...c, id, status, defaultRatePerL: defaultRate, paymentTermsDays: paymentTerms, createdAt };
   }
 }
 

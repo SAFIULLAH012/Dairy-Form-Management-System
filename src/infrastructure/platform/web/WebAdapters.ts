@@ -22,14 +22,31 @@ export class WebDatabaseAdapter implements IDatabaseAdapter {
   async init(): Promise<void> {
     let SQL: any;
     try {
-      SQL = await initSqlJs({
-        locateFile: file => (typeof window !== 'undefined' ? `${window.location.origin}/${file}` : `/${file}`),
-      });
+      const wasmUrl = typeof window !== 'undefined' ? `${window.location.origin}/sql-wasm.wasm` : '/sql-wasm.wasm';
+      const res = await fetch(wasmUrl);
+      if (!res.ok) throw new Error(`HTTP ${res.status} fetching wasm`);
+      const buffer = await res.arrayBuffer();
+      const bytes = new Uint8Array(buffer, 0, 4);
+      if (bytes[0] !== 0x00 || bytes[1] !== 0x61 || bytes[2] !== 0x73 || bytes[3] !== 0x6d) {
+        throw new Error('Received non-WASM response (HTML fallback)');
+      }
+      SQL = await initSqlJs({ wasmBinary: buffer });
     } catch (wasmErr) {
-      console.warn('Local WASM init failed, falling back to CDN:', wasmErr);
-      SQL = await initSqlJs({
-        locateFile: () => 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.12.0/sql-wasm.wasm',
-      });
+      console.warn('Local WASM init failed, loading from CDN:', wasmErr);
+      try {
+        const cdnRes = await fetch('https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.12.0/sql-wasm.wasm');
+        if (cdnRes.ok) {
+          const cdnBuffer = await cdnRes.arrayBuffer();
+          SQL = await initSqlJs({ wasmBinary: cdnBuffer });
+        } else {
+          SQL = await initSqlJs({
+            locateFile: () => 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.12.0/sql-wasm.wasm',
+          });
+        }
+      } catch (cdnErr) {
+        console.error('All WASM init strategies failed:', cdnErr);
+        throw new Error('Database initialization failed: unable to load WebAssembly binary.');
+      }
     }
 
     let savedData: Uint8Array | null = null;

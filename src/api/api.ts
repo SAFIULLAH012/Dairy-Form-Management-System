@@ -38,7 +38,10 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
     } catch {
       // ignore
     }
-    throw new Error(errorMsg);
+    const apiError: any = new Error(errorMsg);
+    apiError.isApiError = true;
+    apiError.status = res.status;
+    throw apiError;
   }
 
   return res.json();
@@ -262,7 +265,8 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(data),
       });
-    } catch {
+    } catch (err: any) {
+      if (err?.isApiError) throw err;
       return getLocalApp().saveInventoryItem(data);
     }
   },
@@ -304,7 +308,8 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(data),
       });
-    } catch {
+    } catch (err: any) {
+      if (err?.isApiError) throw err;
       return getLocalApp().createHealthCase(data);
     }
   },
@@ -334,7 +339,8 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(data),
       });
-    } catch {
+    } catch (err: any) {
+      if (err?.isApiError) throw err;
       return getLocalApp().recordVaccination(data);
     }
   },
@@ -354,7 +360,8 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(data),
       });
-    } catch {
+    } catch (err: any) {
+      if (err?.isApiError) throw err;
       return getLocalApp().recordBreedingEvent(data);
     }
   },

@@ -102,6 +102,8 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ autoOpenNonce }) =
         unit: itemForm.unit,
         minStockThreshold: threshold,
         currentStock: 0,
+        avgDailyConsumption: 0,
+        updatedAt: new Date().toISOString(),
       });
       setShowAddItemModal(false);
       setItemForm({ name: '', category: 'FEED', unit: 'KG', minStockThreshold: '100' });

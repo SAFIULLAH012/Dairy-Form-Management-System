@@ -190,14 +190,19 @@ All documents share the **BA Dairy Farm Boardroom Print Standard** implemented i
 - **Output:** `installer_output/BA_Farm_Setup.exe` (68.9 MB).
 - **Features:** Bundles application, SQLite engine, assets, and portable `node.exe` runtime so recipient needs zero prerequisites.
 
-### 5. WebAssembly & Inventory Addition Fix
-- **Files:** [`vite.config.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/vite.config.ts), [`server.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/server.ts), [`src/infrastructure/platform/web/WebAdapters.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/infrastructure/platform/web/WebAdapters.ts)
-- **Problem Solved:** `CompileError: WebAssembly.instantiate(): expected magic word 00 61 73 6d, found 3c 21 64 6f` when adding stock/items to inventory.
-- **Root Cause & Fix:**
-  - `3c 21 64 6f` is `<!do` (`<!doctype html>`). Occurred when Vite dev server lacked an `/api` proxy to `http://127.0.0.1:3001`, causing api calls to fall back to the SPA router returning `index.html`.
-  - Added `/api` proxy in `vite.config.ts`.
-  - Added dedicated endpoint in `server.ts` for `/sql-wasm.wasm` serving `res.type('application/wasm')`.
-  - Added fallback in `WebAdapters.ts` to load official CDN `sql-wasm.wasm` if local loading encounters non-wasm content.
+### 5. WebAssembly & Schema Constraint Cascade Resolution (Inventory & Breeding)
+- **Files:** [`vite.config.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/vite.config.ts), [`server.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/server.ts), [`src/infrastructure/platform/web/WebAdapters.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/infrastructure/platform/web/WebAdapters.ts), [`src/infrastructure/database/repositories.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/infrastructure/database/repositories.ts), [`src/domain/services/HealthBreedingService.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/domain/services/HealthBreedingService.ts), [`src/api/api.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/api/api.ts), [`src/pages/BreedingPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/BreedingPage.tsx), [`src/pages/InventoryPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/InventoryPage.tsx)
+- **Problem Solved:** `CompileError: WebAssembly.instantiate(): expected magic word 00 61 73 6d, found 3c 21 64 6f` when adding new inventory items or recording breeding events.
+- **Root Cause & Chain of Events Discovered:**
+  1. Both `breeding_records` and `inventory_items` tables enforce strict `NOT NULL` constraints (`breeding_records.status` and `inventory_items.updated_at`).
+  2. When submitting these creation forms without explicit values, SQLite failed with `NOT NULL constraint failed`.
+  3. `api.ts` blindly caught these HTTP 400 errors and triggered an offline fallback to `getLocalApp()`.
+  4. In-browser `WebDatabaseAdapter.ts` called `initSqlJs()`, which fetched `/sql-wasm.wasm`. Because the SPA router returned `index.html` (text bytes `3c 21 64 6f` = `<!do`), `WebAssembly.instantiate()` crashed with the compile error.
+- **Permanent Solution:**
+  1. **Schema & Repository Defaults:** Automatically populate defaults for all SQLite columns (`status: 'Pending Check'`, `updatedAt: new Date().toISOString()`, `createdAt`, `ageDaysAtWeighing`, etc.) across `repositories.ts` and `HealthBreedingService.ts`.
+  2. **Form Normalization:** Explicitly provide default `status` in `BreedingPage.tsx` and `updatedAt`/`currentStock` in `InventoryPage.tsx`.
+  3. **WASM Magic Byte Verification:** In `WebAdapters.ts`, inspect the first 4 bytes of `/sql-wasm.wasm` (`0x00, 0x61, 0x73, 0x6d`). If HTML or non-wasm is returned, safely fall back to the verified CDN binary with `wasmBinary: buffer` without ever throwing `CompileError`.
+  4. **API Error Transparency:** In `api.ts`, flag `isApiError: true` on live backend responses so real validation messages are shown instead of masked by WASM fallbacks.
 
 ### 6. Comprehensive Cow Profile Health, Semen & Pregnancy Dossier
 - **Files:** [`src/pages/CowProfilesPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/CowProfilesPage.tsx), [`src/components/AnimalProfileModal.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/components/AnimalProfileModal.tsx), [`src/server/routes/breeding.routes.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/server/routes/breeding.routes.ts), [`src/api/api.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/api/api.ts), [`src/domain/services/LocalAppService.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/domain/services/LocalAppService.ts)

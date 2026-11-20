@@ -26,6 +26,7 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
     event: 'Insemination' as any,
     sireBreedOrId: 'Imported Holstein Bull #402',
     inseminatorName: 'Dr. Tariq',
+    status: 'Pending Check',
     notes: '',
   });
 
@@ -92,7 +93,11 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
       return;
     }
     try {
-      await api.recordBreedingEvent(eventForm);
+      const status = eventForm.status || (eventForm.event === 'Insemination' ? 'Pending Check' : eventForm.event === 'Pregnant' ? 'Confirmed Pregnant' : 'Completed');
+      await api.recordBreedingEvent({
+        ...eventForm,
+        status,
+      });
       setShowEventModal(false);
       loadData();
     } catch (err: any) {

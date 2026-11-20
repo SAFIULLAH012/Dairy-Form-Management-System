@@ -209,12 +209,14 @@ export class HealthBreedingService {
     });
 
     const now = new Date().toISOString();
+    const status = (data as any).status || (data.event === 'Insemination' ? 'Pending Check' : data.event === 'Pregnant' ? 'Confirmed Pregnant' : 'Completed');
     const record: BreedingRecord = {
       ...data,
       id: `BREED_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
       expectedCalvingDate: predictions.expectedCalvingDate,
       recommendedDryOffDate: predictions.recommendedDryOffDate,
       expectedNextHeatDate: predictions.expectedNextHeatDate,
+      status,
       createdAt: now,
     };
 
