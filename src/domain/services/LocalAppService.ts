@@ -330,6 +330,13 @@ export class LocalAppService {
     return this.healthBreedingService.recordBreedingEvent(data);
   }
 
+  async updateBreedingRecord(id: string, data: any) {
+    await this.ensureInit();
+    const existing = (await this.breedingRepo.listRecords()).find(r => r.id === id);
+    if (!existing) throw new Error('Record not found');
+    return this.breedingRepo.updateRecord({ ...existing, ...data, id });
+  }
+
   async recordCalving(data: any) {
     await this.ensureInit();
     return this.healthBreedingService.recordCalvingWorkflow(data);

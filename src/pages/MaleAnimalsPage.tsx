@@ -120,6 +120,15 @@ export const MaleAnimalsPage: React.FC<MaleAnimalsPageProps> = ({ autoOpenNonce 
       return;
     }
 
+    const targetTag = formData.id.trim().toUpperCase();
+    const isDuplicate = males.some(m =>
+      m.id?.toUpperCase() === targetTag && (!editingAnimal || editingAnimal.id?.toUpperCase() !== targetTag)
+    );
+    if (isDuplicate) {
+      alert(`⚠️ Tag Number "${formData.id.trim()}" is already taken by another male animal in the farm!\n\nDuplicate tag numbers are not allowed. Please enter a unique tag number.`);
+      return;
+    }
+
     try {
       const dobDate = new Date(formData.dob);
       const now = new Date();

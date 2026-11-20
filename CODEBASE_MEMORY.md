@@ -1,6 +1,6 @@
 # 🧠 BA DAIRY FARM ERP — MASTER CODEBASE MEMORY & ARCHITECTURE MAP
 > **File:** `CODEBASE_MEMORY.md`  
-> **Last Updated:** 2026-11-15  
+> **Last Updated:** 2026-11-20  
 > **Repository:** `SAFIULLAH012/Dairy-Form-Management-System`  
 > **Target Environment:** Windows 10/11 Desktop, Port 3001 / In-Memory WASM SQLite, React 18, Vite 8, TypeScript  
 
@@ -189,6 +189,41 @@ All documents share the **BA Dairy Farm Boardroom Print Standard** implemented i
 - **Files:** [`scripts/installer/setup.iss`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/scripts/installer/setup.iss), [`scripts/build-installer.ps1`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/scripts/build-installer.ps1)
 - **Output:** `installer_output/BA_Farm_Setup.exe` (68.9 MB).
 - **Features:** Bundles application, SQLite engine, assets, and portable `node.exe` runtime so recipient needs zero prerequisites.
+
+### 5. WebAssembly & Inventory Addition Fix
+- **Files:** [`vite.config.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/vite.config.ts), [`server.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/server.ts), [`src/infrastructure/platform/web/WebAdapters.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/infrastructure/platform/web/WebAdapters.ts)
+- **Problem Solved:** `CompileError: WebAssembly.instantiate(): expected magic word 00 61 73 6d, found 3c 21 64 6f` when adding stock/items to inventory.
+- **Root Cause & Fix:**
+  - `3c 21 64 6f` is `<!do` (`<!doctype html>`). Occurred when Vite dev server lacked an `/api` proxy to `http://127.0.0.1:3001`, causing api calls to fall back to the SPA router returning `index.html`.
+  - Added `/api` proxy in `vite.config.ts`.
+  - Added dedicated endpoint in `server.ts` for `/sql-wasm.wasm` serving `res.type('application/wasm')`.
+  - Added fallback in `WebAdapters.ts` to load official CDN `sql-wasm.wasm` if local loading encounters non-wasm content.
+
+### 6. Comprehensive Cow Profile Health, Semen & Pregnancy Dossier
+- **Files:** [`src/pages/CowProfilesPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/CowProfilesPage.tsx), [`src/components/AnimalProfileModal.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/components/AnimalProfileModal.tsx), [`src/server/routes/breeding.routes.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/server/routes/breeding.routes.ts), [`src/api/api.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/api/api.ts), [`src/domain/services/LocalAppService.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/domain/services/LocalAppService.ts)
+- **Features:**
+  - **Clinical Health Cases:** Displays complete treatment records including diagnosis, symptoms, prescribed medicines, dosages, injection details (`💉 Injection: ...`), attending veterinarian, dates, recovery dates, treatment costs, and status badges (`Recovered`, `Under Treatment`, `Open`).
+  - **Semen Insemination (A.I. Teeka) Dossier:** Tracks insemination date, sire breed / bull straw ID, inseminator doctor name, and exact elapsed days since A.I.
+  - **60-Day Pregnancy Check Alert:** Highlights cows 45–90 days post-insemination with a check-due notice and quick action buttons `[ ✅ Confirm Pregnant ]` and `[ ❌ Repeat Heat / Open ]`.
+  - **Gestation & Calving Countdown:**
+    - Expected Calving / Delivery Date (`+283 days`).
+    - Days Remaining countdown until delivery.
+    - Recommended Dry-off Date (`-60 days` before delivery).
+    - Visual Gestation Progress Bar (`Day X of 283`).
+  - **Direct Repro Status Modifier:** Dropdown on the cow profile allows immediately updating reproductive status (`Milking`, `Pregnant`, `Dry`, `Open`, `Heifer`) and syncs across breeding records and the herd database.
+  - **Immunization Records:** Vaccinations administered, doses, and next booster due dates.
+
+### 7. Strict Duplicate Tag Number Prevention
+- **Files:** [`src/pages/AnimalsPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/AnimalsPage.tsx), [`src/pages/MaleAnimalsPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/MaleAnimalsPage.tsx)
+- **Features:**
+  - Checks `tag1` against all existing active and historical animals across the farm before form submission.
+  - Blocks duplicate tag numbers and alerts the user: `⚠️ Tag Number "[TAG]" is already taken by another animal in the farm! Duplicate tag numbers are not allowed.`
+
+### 8. Single-Page A4 Printout Optimization
+- **Files:** [`src/index.css`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/index.css)
+- **Features:**
+  - Configures `@page { size: A4 portrait; margin: 8mm; }`.
+  - Enforces `.printable-sheet` compact padding (12px 16px), single-page boundaries (`page-break-inside: avoid !important`, `break-inside: avoid !important`), compact table cells (4px 6px), and tight signature spacing to guarantee that invoices, customer statements, and cow passports fit onto **one single page** without spilling onto a second page.
 
 ---
 

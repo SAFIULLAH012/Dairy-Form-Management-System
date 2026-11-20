@@ -146,6 +146,15 @@ export const AnimalsPage: React.FC<AnimalsPageProps> = ({ autoOpenNonce }) => {
       return;
     }
 
+    const targetTag = formData.id.trim().toUpperCase();
+    const isDuplicate = animals.some(a => 
+      a.id?.toUpperCase() === targetTag && (!editingAnimal || editingAnimal.id?.toUpperCase() !== targetTag)
+    );
+    if (isDuplicate) {
+      alert(`⚠️ Tag Number "${formData.id.trim()}" is already taken by another animal in the farm!\n\nDuplicate tag numbers are not allowed. Please enter a unique tag number.`);
+      return;
+    }
+
     try {
       let stage = 'Adult', reproStatus = 'Milking', milkStatus = 'Milking';
       switch(formData.simpleState) {

@@ -20,6 +20,22 @@ export async function startServer() {
   // 2. Build Express Application
   const app = createApp(container);
 
+  // Explicitly serve sql-wasm.wasm with correct binary MIME type
+  app.get('/sql-wasm.wasm', (_req, res) => {
+    const wasmPaths = [
+      path.resolve(__dirname, 'public', 'sql-wasm.wasm'),
+      path.resolve(__dirname, 'dist', 'sql-wasm.wasm'),
+      path.resolve(__dirname, 'node_modules', 'sql.js', 'dist', 'sql-wasm.wasm'),
+    ];
+    for (const p of wasmPaths) {
+      if (fs.existsSync(p)) {
+        res.type('application/wasm');
+        return res.sendFile(p);
+      }
+    }
+    res.status(404).send('sql-wasm.wasm not found');
+  });
+
   // 3. Mount Static Assets / Vite Middleware
   const distPath = path.resolve(__dirname, 'dist');
   const hasDist = fs.existsSync(path.resolve(distPath, 'index.html'));

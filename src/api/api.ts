@@ -359,6 +359,17 @@ export const api = {
     }
   },
 
+  async updateBreedingRecord(id: string, data: any) {
+    try {
+      return await fetchJson<any>(`/api/breeding/records/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      });
+    } catch {
+      return getLocalApp().updateBreedingRecord(id, data);
+    }
+  },
+
   async recordCalving(data: any) {
     try {
       return await fetchJson<any>('/api/breeding/calving', {

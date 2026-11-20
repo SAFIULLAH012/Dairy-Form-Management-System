@@ -20,9 +20,17 @@ export class WebDatabaseAdapter implements IDatabaseAdapter {
   private storageKey = 'dairy_farm_db_wasm';
 
   async init(): Promise<void> {
-    const SQL = await initSqlJs({
-      locateFile: file => (typeof window !== 'undefined' ? `${window.location.origin}/${file}` : `/${file}`),
-    });
+    let SQL: any;
+    try {
+      SQL = await initSqlJs({
+        locateFile: file => (typeof window !== 'undefined' ? `${window.location.origin}/${file}` : `/${file}`),
+      });
+    } catch (wasmErr) {
+      console.warn('Local WASM init failed, falling back to CDN:', wasmErr);
+      SQL = await initSqlJs({
+        locateFile: () => 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.12.0/sql-wasm.wasm',
+      });
+    }
 
     let savedData: Uint8Array | null = null;
 

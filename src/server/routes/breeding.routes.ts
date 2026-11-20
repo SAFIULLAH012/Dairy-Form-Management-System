@@ -27,6 +27,21 @@ export function createBreedingRoutes(container: AppContainer): Router {
     }
   });
 
+  router.put('/breeding/records/:id', async (req: Request, res: Response) => {
+    try {
+      const existing = (await breedingRepo.listRecords()).find(r => r.id === req.params.id);
+      if (!existing) return res.status(404).json({ error: 'Record not found' });
+      const updated = await breedingRepo.updateRecord({
+        ...existing,
+        ...req.body,
+        id: req.params.id,
+      });
+      res.json(updated);
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
   router.post('/breeding/calving', async (req: Request, res: Response) => {
     try {
       await healthBreedingService.recordCalvingWorkflow(req.body);
