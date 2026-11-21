@@ -31,17 +31,23 @@ namespace DairyFarmERP
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
+            baseDir = AppDomain.CurrentDomain.BaseDirectory;
+
             bool isFirstInstance;
             using (Mutex mutex = new Mutex(true, "Global\\DairyFarmERP_TrayInstanceMutex", out isFirstInstance))
             {
                 if (!isFirstInstance)
                 {
-                    // Re-open window if user clicks exe again
+                    // If the backend server is dead or unresponsive, restart it so the window can open properly
+                    if (!CheckServerHealth())
+                    {
+                        KillOtherLauncherInstances();
+                        FreePortIfOccupied(PORT);
+                        StartBackendServer();
+                    }
                     LaunchAppWindow();
                     return;
                 }
-
-                baseDir = AppDomain.CurrentDomain.BaseDirectory;
 
                 // Automatically ensure custom Desktop shortcut with round farm icon is created
                 EnsureDesktopShortcut();
@@ -84,13 +90,6 @@ namespace DairyFarmERP
                 trayIcon.ContextMenu = menu;
                 trayIcon.DoubleClick += (s, e) => LaunchAppWindow();
 
-                trayIcon.ShowBalloonTip(
-                    3000,
-                    "BA Farm",
-                    "BA Farm is active. Access it anytime from the system tray or double-click to open.",
-                    ToolTipIcon.Info
-                );
-
                 Application.ApplicationExit += (s, e) =>
                 {
                     ShutdownApp();
@@ -98,6 +97,23 @@ namespace DairyFarmERP
 
                 Application.Run();
             }
+        }
+
+        private static void KillOtherLauncherInstances()
+        {
+            try
+            {
+                int currentId = Process.GetCurrentProcess().Id;
+                Process[] procs = Process.GetProcessesByName("DairyFarmERP");
+                foreach (Process p in procs)
+                {
+                    if (p.Id != currentId)
+                    {
+                        try { p.Kill(); } catch { }
+                    }
+                }
+            }
+            catch { }
         }
 
         private static bool StartBackendServer()
@@ -202,19 +218,21 @@ namespace DairyFarmERP
         {
             try
             {
+                // Verify server is alive; if not, spin it up before launching browser
+                if (!CheckServerHealth())
+                {
+                    StartBackendServer();
+                }
+
                 string browserPath = FindBrowserExecutable();
-                string userDataDir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "BAFarm",
-                    "AppProfile"
-                );
 
                 if (!string.IsNullOrEmpty(browserPath))
                 {
+                    // Clean application window: --app URL without PWA registration delay or profile morphing
                     ProcessStartInfo psi = new ProcessStartInfo
                     {
                         FileName = browserPath,
-                        Arguments = "--app=\"" + APP_URL + "\" --new-window --window-size=1366,850 --user-data-dir=\"" + userDataDir + "\" --app-id=BAFarmERP --no-first-run --no-default-browser-check",
+                        Arguments = "--app=\"" + APP_URL + "\" --new-window --window-size=1366,850",
                         UseShellExecute = false
                     };
                     Process.Start(psi);
@@ -283,17 +301,31 @@ namespace DairyFarmERP
 
         private static string FindBrowserExecutable()
         {
-            string p1 = @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe";
-            if (File.Exists(p1)) return p1;
+            // 1. Prefer Google Chrome (instant dedicated app window, no PWA conversion flicker)
+            string chrome1 = @"C:\Program Files\Google\Chrome\Application\chrome.exe";
+            if (File.Exists(chrome1)) return chrome1;
 
-            string p2 = @"C:\Program Files\Microsoft\Edge\Application\msedge.exe";
-            if (File.Exists(p2)) return p2;
+            string chrome2 = @"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe";
+            if (File.Exists(chrome2)) return chrome2;
 
-            string chrome = @"C:\Program Files\Google\Chrome\Application\chrome.exe";
-            if (File.Exists(chrome)) return chrome;
+            string localChrome = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                @"Google\Chrome\Application\chrome.exe"
+            );
+            if (File.Exists(localChrome)) return localChrome;
 
-            string chromeX86 = @"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe";
-            if (File.Exists(chromeX86)) return chromeX86;
+            // 2. Microsoft Edge as fallback
+            string edge1 = @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe";
+            if (File.Exists(edge1)) return edge1;
+
+            string edge2 = @"C:\Program Files\Microsoft\Edge\Application\msedge.exe";
+            if (File.Exists(edge2)) return edge2;
+
+            string localEdge = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                @"Microsoft\Edge\Application\msedge.exe"
+            );
+            if (File.Exists(localEdge)) return localEdge;
 
             return null;
         }
