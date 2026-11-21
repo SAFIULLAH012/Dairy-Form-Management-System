@@ -271,6 +271,40 @@ export const api = {
     }
   },
 
+  async updateInventoryItem(id: string, data: any) {
+    try {
+      return await fetchJson<any>(`/api/inventory/items/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      });
+    } catch (err: any) {
+      if (err?.isApiError) throw err;
+      return getLocalApp().saveInventoryItem({ ...data, id });
+    }
+  },
+
+  async deleteInventoryItem(id: string) {
+    try {
+      return await fetchJson<any>(`/api/inventory/items/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+    } catch (err: any) {
+      if (err?.isApiError) throw err;
+      return getLocalApp().deleteInventoryItem(id);
+    }
+  },
+
+  async deleteInventoryCategory(category: string) {
+    try {
+      return await fetchJson<any>(`/api/inventory/categories/${encodeURIComponent(category)}`, {
+        method: 'DELETE',
+      });
+    } catch (err: any) {
+      if (err?.isApiError) throw err;
+      return getLocalApp().deleteInventoryCategory(category);
+    }
+  },
+
   async recordStockMovement(data: any) {
     try {
       return await fetchJson<any>('/api/inventory/transactions', {
@@ -681,6 +715,17 @@ export const api = {
       });
     } catch {
       return getLocalApp().restoreBackup(payload);
+    }
+  },
+
+  async resetAllData() {
+    try {
+      return await fetchJson<any>('/api/system/reset-all-data', {
+        method: 'POST',
+      });
+    } catch (err: any) {
+      if (err?.isApiError) throw err;
+      return getLocalApp().resetAllData();
     }
   },
 

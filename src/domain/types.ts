@@ -135,6 +135,8 @@ export interface InventoryItem {
   unit: 'KG' | 'MAUND' | 'VIAL' | 'LITRE' | 'DOSE' | 'ITEM';
   minStockThreshold: number;
   avgDailyConsumption?: number;
+  unitCost?: number;
+  totalValue?: number;
   updatedAt: string;
 }
 

@@ -1,6 +1,6 @@
 # 🧠 BA DAIRY FARM ERP — MASTER CODEBASE MEMORY & ARCHITECTURE MAP
 > **File:** `CODEBASE_MEMORY.md`  
-> **Last Updated:** 2026-11-20  
+> **Last Updated:** 2026-11-21  
 > **Repository:** `SAFIULLAH012/Dairy-Form-Management-System`  
 > **Target Environment:** Windows 10/11 Desktop, Port 3001 / In-Memory WASM SQLite, React 18, Vite 8, TypeScript  
 
@@ -74,7 +74,7 @@ graph TD
 | [`src/components/Sidebar.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/components/Sidebar.tsx) | Desktop side navigation with farm logo badge and pending notification indicators. | `currentTab`, `onSelectTab`, `pendingCount`, `NavItem` types |
 | [`src/components/Header.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/components/Header.tsx) | Top app header with active page title, mobile toggle, tasks shortcut, and Quick Add button. | `onQuickAdd`, `onOpenTasks`, `pendingCount` |
 | [`src/components/QuickAddModal.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/components/QuickAddModal.tsx) | 13-action quick-launch matrix covering all major farm transactions. | `onNavigate(tab: NavItem)` |
-| [`src/components/AnimalProfileModal.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/components/AnimalProfileModal.tsx) | Detailed animal passport popup modal with 14-day production graph and print passport button. | `animalId`, `isOpen`, `onClose`, `.printable-sheet` |
+| [`src/components/AnimalProfileModal.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/components/AnimalProfileModal.tsx) | Detailed animal dossier popup modal with 14-day production graph. Print Passport button removed. | `animalId`, `isOpen`, `onClose` |
 | [`src/components/AnimalSearchInput.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/components/AnimalSearchInput.tsx) | Autocomplete animal selector with live dropdown filtering, clear button, and outside click. | `value`, `onChange`, `animals`, `sexFilter` |
 | [`src/components/IndividualMilkModal.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/components/IndividualMilkModal.tsx) | Per-cow shift milking logger with batch saving and status tracking. | Cow-level yield data entries |
 | [`src/components/ErrorBoundary.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/components/ErrorBoundary.tsx) | React lifecycle error boundary preventing UI crashes. | Fallback UI with reload option |
@@ -87,12 +87,12 @@ graph TD
 | **Dashboard** | [`DashboardPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/DashboardPage.tsx) | N/A (Overview) | Live herd KPI cards, daily milk summary, financial pulse |
 | **Female Cattle** | [`AnimalsPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/AnimalsPage.tsx) | `handleOpenAdd()` | Herd directory, status switcher, sale/deceased modals, timeline |
 | **Male Animals** | [`MaleAnimalsPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/MaleAnimalsPage.tsx) | `handleOpenAdd()` | Breeding bull and male calf registry with growth stages |
-| **Visual Profiles** | [`CowProfilesPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/CowProfilesPage.tsx) | N/A (Visual Grid) | **Print Passport:** Certified Bovine Pedigree & Medical Passport |
+| **Visual Profiles** | [`CowProfilesPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/CowProfilesPage.tsx) | N/A (Visual Grid) | Complete health, breeding, pregnancy dossier panel. Print Passport removed. |
 | **Milk Production** | [`MilkPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/MilkPage.tsx) | `setShowTotalModal(true)` | Bulk shift milk records, weighted Fat/SNF %, lock/unlock audit |
 | **Milk Sales** | [`SalesPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/SalesPage.tsx) | `setShowInvoiceModal(true)` | **Print Delivery Slip:** Quality lab tests, terms, dual seals. Customer autocomplete + Erase All Data |
 | **Customer Ledgers** | [`CustomersPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/CustomersPage.tsx) | `handleOpenAdd()` | **Print Statement:** Bank-grade account ledger with payment history |
 | **Feed Management**| [`FeedPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/FeedPage.tsx) | `setShowAddModal(true)` | Maund/KG conversion ($1\text{ M} = 40\text{ KG}$), active cow count sync |
-| **Inventory** | [`InventoryPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/InventoryPage.tsx) | `setShowTransactionModal(true)`| Multi-category stock movements (`STOCK_IN`/`OUT`/`WASTAGE`), depletion alerts |
+| **Inventory** | [`InventoryPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/InventoryPage.tsx) | `setShowTransactionModal(true)`| WAC pricing, item/category delete, edit modal, opening stock+cost on add, WAC preview on STOCK_IN |
 | **Veterinary Health**| [`HealthPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/HealthPage.tsx) | `handleOpenAdd()` | Disease records, medications, dosages, clinical follow-ups |
 | **Vaccinations** | [`VaccinationPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/VaccinationPage.tsx) | `setShowAddModal(true)` | Immunization schedule (FMD, BQ, HS), auto next due dates |
 | **Breeding & Calves**| [`BreedingPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/BreedingPage.tsx) | `setShowEventModal(true)` | 283-day calving timer, 60-day dry-off alert, 21-day heat cycles |
@@ -100,7 +100,7 @@ graph TD
 | **Staff & Payroll** | [`WorkersPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/WorkersPage.tsx) | `setShowAddWorkerModal(true)` | Employee registry, salary advances, deductions, net salary ledger |
 | **Expenses** | [`ExpensesPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/ExpensesPage.tsx) | `setShowAddModal(true)` | Categorized outlays with date range filters |
 | **Financial Reports**| [`ReportsPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/ReportsPage.tsx) | N/A (Report View) | **Print Statement:** Executive Boardroom Financial Statement with produced vs. sold reconciliation & unit economics |
-| **System Settings** | [`SettingsPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/SettingsPage.tsx) | N/A (Config) | Farm identity setup, universal JSON database backup & restore |
+| **System Settings** | [`SettingsPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/SettingsPage.tsx) | N/A (Config) | Farm config, backup/restore, **Danger Zone (Factory Reset)** — wipes all 23 tables |
 
 ---
 
@@ -219,6 +219,30 @@ All documents share the **BA Dairy Farm Boardroom Print Standard** implemented i
   - **Immunization Records:** Vaccinations administered, doses, and next booster due dates.
 
 ### 7. Strict Duplicate Tag Number Prevention
+
+### 9. Weighted Average Cost (WAC/AVCO) Inventory Pricing
+- **Files:** [`src/pages/InventoryPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/InventoryPage.tsx), [`src/domain/services/FeedInventoryService.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/domain/services/FeedInventoryService.ts), [`src/infrastructure/database/repositories.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/infrastructure/database/repositories.ts), [`src/domain/types.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/domain/types.ts), [`src/infrastructure/database/migrations.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/infrastructure/database/migrations.ts)
+- **Formula:**
+  - Opening stock: `totalValue = initialQty × unitCost`
+  - On STOCK_IN: `newWAC = (currStock × currUnitCost + inQty × inUnitCost) / (currStock + inQty)`
+  - e.g. 100 KG @ Rs.3 + 50 KG @ Rs.1 = Rs.350 / 150 KG = **Rs.2.3333/KG**
+- **UI features:** Live WAC preview card in Stock Movement modal; opening quantity + cost fields in Add Item modal with live total value preview.
+- **DB columns added (migration 005_inventory_weighted_cost):** `unit_cost REAL DEFAULT 0`, `total_value REAL DEFAULT 0` on `inventory_items`.
+- **Feed integration:** `FeedPage.tsx` auto-populates `pricePerKg` from matched `item.unitCost` (WAC).
+
+### 10. Inventory Item & Category Management (Edit / Delete)
+- **Files:** [`src/pages/InventoryPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/InventoryPage.tsx), [`src/server/routes/inventory.routes.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/server/routes/inventory.routes.ts), [`src/domain/repositories.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/domain/repositories.ts), [`src/domain/services/LocalAppService.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/domain/services/LocalAppService.ts), [`src/api/api.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/api/api.ts)
+- **API endpoints added:** `PUT /api/inventory/items/:id`, `DELETE /api/inventory/items/:id`, `DELETE /api/inventory/categories/:category`
+- **UI:** Edit button (pencil) on each table row opens edit modal; trash button opens confirm modal; category filter row has "Delete Category & All Items" button when a non-ALL filter is active.
+
+### 11. Factory Reset / Delete All System Data (Settings Danger Zone)
+- **Files:** [`src/pages/SettingsPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/SettingsPage.tsx), [`src/server/routes/system.routes.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/server/routes/system.routes.ts), [`src/domain/services/LocalAppService.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/domain/services/LocalAppService.ts), [`src/api/api.ts`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/api/api.ts)
+- **API endpoint:** `POST /api/system/reset-all-data` — DELETEs all rows from 23 database tables with foreign keys toggled safely.
+- **UI:** New **"⚠ Danger Zone"** tab in Settings (red active state). Contains a confirm modal requiring typing exactly `DELETE ALL DATA`. On confirm, calls `api.resetAllData()`, clears `localStorage` + `sessionStorage`, and reloads page.
+
+### 12. Cow Profile Print Passport Removed
+- **Files:** [`src/pages/CowProfilesPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/CowProfilesPage.tsx), [`src/components/AnimalProfileModal.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/components/AnimalProfileModal.tsx)
+- **Change:** Removed `Printer` import, `Print Passport` button, and `hidden print:flex` passport header from both cow profile views. The `.printable-sheet` wrapper class remains for other print-compatible pages.
 - **Files:** [`src/pages/AnimalsPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/AnimalsPage.tsx), [`src/pages/MaleAnimalsPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/MaleAnimalsPage.tsx)
 - **Features:**
   - Checks `tag1` against all existing active and historical animals across the farm before form submission.

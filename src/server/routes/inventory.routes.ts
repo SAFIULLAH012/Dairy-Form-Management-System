@@ -24,6 +24,43 @@ export function createInventoryRoutes(container: AppContainer): Router {
     }
   });
 
+  router.put('/items/:id', async (req: Request, res: Response) => {
+    try {
+      const existing = await inventoryRepo.findItemById(req.params.id);
+      if (!existing) return res.status(404).json({ error: 'Item not found' });
+      const updated = await inventoryRepo.saveItem({
+        ...existing,
+        ...req.body,
+        id: req.params.id,
+      });
+      res.json(updated);
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  router.delete('/items/:id', async (req: Request, res: Response) => {
+    try {
+      if (inventoryRepo.deleteItem) {
+        await inventoryRepo.deleteItem(req.params.id);
+      }
+      res.json({ success: true, message: 'Item deleted successfully.' });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  router.delete('/categories/:category', async (req: Request, res: Response) => {
+    try {
+      if (inventoryRepo.deleteCategory) {
+        await inventoryRepo.deleteCategory(req.params.category);
+      }
+      res.json({ success: true, message: `Category ${req.params.category} deleted successfully.` });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
   router.post('/transactions', async (req: Request, res: Response) => {
     try {
       const saved = await feedInventoryService.recordStockMovement(req.body);

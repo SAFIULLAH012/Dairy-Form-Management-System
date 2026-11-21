@@ -543,6 +543,8 @@ export class SQLiteInventoryRepository implements IInventoryRepository {
       unit: r.unit,
       minStockThreshold: r.min_stock_threshold,
       avgDailyConsumption: r.avg_daily_consumption,
+      unitCost: r.unit_cost != null ? Number(r.unit_cost) : 0,
+      totalValue: r.total_value != null ? Number(r.total_value) : Number((r.current_stock * (r.unit_cost || 0)).toFixed(2)),
       updatedAt: r.updated_at,
     }));
   }
@@ -558,6 +560,8 @@ export class SQLiteInventoryRepository implements IInventoryRepository {
       unit: r.unit,
       minStockThreshold: r.min_stock_threshold,
       avgDailyConsumption: r.avg_daily_consumption,
+      unitCost: r.unit_cost != null ? Number(r.unit_cost) : 0,
+      totalValue: r.total_value != null ? Number(r.total_value) : Number((r.current_stock * (r.unit_cost || 0)).toFixed(2)),
       updatedAt: r.updated_at,
     };
   }
@@ -573,6 +577,8 @@ export class SQLiteInventoryRepository implements IInventoryRepository {
       unit: r.unit,
       minStockThreshold: r.min_stock_threshold,
       avgDailyConsumption: r.avg_daily_consumption,
+      unitCost: r.unit_cost != null ? Number(r.unit_cost) : 0,
+      totalValue: r.total_value != null ? Number(r.total_value) : Number((r.current_stock * (r.unit_cost || 0)).toFixed(2)),
       updatedAt: r.updated_at,
     };
   }
@@ -582,10 +588,12 @@ export class SQLiteInventoryRepository implements IInventoryRepository {
     const avgDailyConsumption = Number(item.avgDailyConsumption || 0);
     const currentStock = Number(item.currentStock || 0);
     const minStockThreshold = Number(item.minStockThreshold || 0);
+    const unitCost = Number(item.unitCost || 0);
+    const totalValue = Number(item.totalValue != null ? item.totalValue : (currentStock * unitCost).toFixed(2));
     this.db.run(
       `INSERT OR REPLACE INTO inventory_items (
-        id, name, category, current_stock, unit, min_stock_threshold, avg_daily_consumption, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        id, name, category, current_stock, unit, min_stock_threshold, avg_daily_consumption, unit_cost, total_value, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         item.id,
         item.name,
@@ -594,10 +602,27 @@ export class SQLiteInventoryRepository implements IInventoryRepository {
         item.unit,
         minStockThreshold,
         avgDailyConsumption,
+        unitCost,
+        totalValue,
         updatedAt,
       ]
     );
-    return { ...item, updatedAt, avgDailyConsumption, currentStock, minStockThreshold };
+    return { ...item, updatedAt, avgDailyConsumption, currentStock, minStockThreshold, unitCost, totalValue };
+  }
+
+  async deleteItem(id: string): Promise<boolean> {
+    this.db.run('DELETE FROM inventory_transactions WHERE item_id = ?', [id]);
+    this.db.run('DELETE FROM inventory_items WHERE id = ?', [id]);
+    return true;
+  }
+
+  async deleteCategory(category: string): Promise<boolean> {
+    const items = this.db.all<{ id: string }>('SELECT id FROM inventory_items WHERE category = ?', [category]);
+    for (const it of items) {
+      this.db.run('DELETE FROM inventory_transactions WHERE item_id = ?', [it.id]);
+    }
+    this.db.run('DELETE FROM inventory_items WHERE category = ?', [category]);
+    return true;
   }
 
   async recordTransaction(tx: InventoryTransaction): Promise<InventoryTransaction> {

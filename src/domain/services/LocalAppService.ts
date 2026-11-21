@@ -283,6 +283,22 @@ export class LocalAppService {
     return this.inventoryRepo.saveItem(data);
   }
 
+  async deleteInventoryItem(id: string) {
+    await this.ensureInit();
+    if (this.inventoryRepo.deleteItem) {
+      return this.inventoryRepo.deleteItem(id);
+    }
+    return true;
+  }
+
+  async deleteInventoryCategory(category: string) {
+    await this.ensureInit();
+    if (this.inventoryRepo.deleteCategory) {
+      return this.inventoryRepo.deleteCategory(category);
+    }
+    return true;
+  }
+
   async recordStockMovement(data: any) {
     await this.ensureInit();
     return this.feedService.recordStockMovement(data);
@@ -582,5 +598,45 @@ export class LocalAppService {
   async exportMilkCsv() {
     await this.ensureInit();
     return this.csvService.exportMilkCsv();
+  }
+
+  async resetAllData() {
+    await this.ensureInit();
+    const tables = [
+      'animals',
+      'animal_identifiers',
+      'status_history',
+      'milk_shifts',
+      'milk_total_entries',
+      'milk_individual_entries',
+      'milk_corrections_audit',
+      'feed_transactions',
+      'inventory_transactions',
+      'inventory_items',
+      'health_cases',
+      'vaccination_records',
+      'breeding_records',
+      'growth_measurements',
+      'delivery_invoices',
+      'payments',
+      'customers',
+      'worker_transactions',
+      'workers',
+      'expenses',
+      'farm_tasks',
+      'audit_logs',
+      'attachment_metadata',
+    ];
+    this.db.run('PRAGMA foreign_keys = OFF;');
+    for (const t of tables) {
+      try {
+        this.db.run(`DELETE FROM ${t};`);
+      } catch {
+        // ignore missing tables
+      }
+    }
+    this.db.run('PRAGMA foreign_keys = ON;');
+    this.db.save();
+    return { success: true };
   }
 }

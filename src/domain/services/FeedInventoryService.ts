@@ -127,10 +127,31 @@ export class FeedInventoryService {
 
     const savedTx = await this.inventoryRepo.recordTransaction(tx);
 
-    // Update item current stock
+    // Moving Weighted Average Cost (WAC) Calculation
+    let updatedUnitCost = item.unitCost != null ? Number(item.unitCost) : 0;
+    let updatedTotalValue = item.totalValue != null ? Number(item.totalValue) : Number((item.currentStock * updatedUnitCost).toFixed(2));
+
+    if (params.type === 'STOCK_IN') {
+      const incomingValue = qty * cost;
+      const combinedTotalValue = (item.currentStock * updatedUnitCost) + incomingValue;
+      if (newStock > 0) {
+        updatedUnitCost = Number((combinedTotalValue / newStock).toFixed(4));
+        updatedTotalValue = Number(combinedTotalValue.toFixed(2));
+      } else {
+        updatedUnitCost = cost;
+        updatedTotalValue = 0;
+      }
+    } else {
+      // For STOCK_OUT, WASTAGE, etc., unit cost remains steady and total value updates proportionally
+      updatedTotalValue = Number((newStock * updatedUnitCost).toFixed(2));
+    }
+
+    // Update item current stock, weighted unit cost and total value
     const updatedItem = await this.inventoryRepo.saveItem({
       ...item,
       currentStock: Number(newStock.toFixed(2)),
+      unitCost: updatedUnitCost,
+      totalValue: updatedTotalValue,
       updatedAt: now,
     });
 

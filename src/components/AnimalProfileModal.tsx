@@ -6,7 +6,6 @@ import {
   Beaker,
   Heart,
   Calendar,
-  Printer,
   Sparkles,
   Dna,
   Clock,
@@ -159,47 +158,25 @@ export const AnimalProfileModal: React.FC<AnimalProfileModalProps> = ({ animalId
 
   return (
     <Modal
-      title={`Cow Dossier & Passport: ${animal?.id || animalId}`}
+      title={`Cow Profile: ${animal?.id || animalId}`}
       isOpen={isOpen}
       onClose={onClose}
       footer={
         <div className="flex items-center justify-between w-full">
-          <span className="text-[11px] text-stone-500">Official BA Dairy Herd Management Dossier</span>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={onClose}
-              className="px-3 py-1.5 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-lg cursor-pointer"
-            >
-              Close
-            </button>
-            <button
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg shadow-xs transition-colors cursor-pointer"
-            >
-              <Printer className="w-4 h-4" />
-              <span>Print Passport</span>
-            </button>
-          </div>
+          <span className="text-[11px] text-stone-500">BA Dairy Herd Management Dossier</span>
+          <button
+            onClick={onClose}
+            className="px-3 py-1.5 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-lg cursor-pointer"
+          >
+            Close
+          </button>
         </div>
       }
     >
       {loading ? (
         <div className="py-10 text-center text-stone-500 animate-pulse">Loading profile data...</div>
       ) : (
-        <div className="printable-sheet space-y-5">
-          {/* Official Printable Header */}
-          <div className="hidden print:flex items-center justify-between border-b-2 border-emerald-800 pb-3 mb-4">
-            <div>
-              <h1 className="text-xl font-black text-emerald-950 uppercase tracking-wide">BA Dairy Farm</h1>
-              <p className="text-xs text-stone-500">Official Bovine Pedigree, Lactation & Medical Passport</p>
-            </div>
-            <div className="text-right">
-              <span className="px-2.5 py-1 bg-emerald-100 text-emerald-900 border border-emerald-300 rounded font-bold text-[10px] uppercase">
-                Verified Herd Passport
-              </span>
-              <div className="text-[10px] text-stone-400 mt-1">Printed: {new Date().toLocaleDateString()}</div>
-            </div>
-          </div>
+        <div className="space-y-5">
 
           {/* Header Stats & Quick Repro Modifier */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

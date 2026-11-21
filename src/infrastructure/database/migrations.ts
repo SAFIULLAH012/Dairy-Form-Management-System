@@ -143,6 +143,8 @@ export const migrations: Migration[] = [
           unit TEXT NOT NULL,
           min_stock_threshold REAL NOT NULL,
           avg_daily_consumption REAL,
+          unit_cost REAL DEFAULT 0,
+          total_value REAL DEFAULT 0,
           updated_at TEXT NOT NULL
         );
 
@@ -481,6 +483,22 @@ export const migrations: Migration[] = [
         db.exec(`ALTER TABLE feed_transactions ADD COLUMN cow_count INTEGER DEFAULT 0;`);
       } catch (err) {
         console.log('Column cow_count may already exist');
+      }
+    },
+  },
+  {
+    version: 5,
+    name: '005_inventory_weighted_cost',
+    up: (db: IDatabaseAdapter) => {
+      try {
+        db.exec(`ALTER TABLE inventory_items ADD COLUMN unit_cost REAL DEFAULT 0;`);
+      } catch (err) {
+        console.log('Column unit_cost may already exist');
+      }
+      try {
+        db.exec(`ALTER TABLE inventory_items ADD COLUMN total_value REAL DEFAULT 0;`);
+      } catch (err) {
+        console.log('Column total_value may already exist');
       }
     },
   },

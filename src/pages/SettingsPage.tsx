@@ -11,10 +11,11 @@ import {
   History,
   AlertTriangle,
   CheckCircle,
+  Trash2,
 } from 'lucide-react';
 
 export const SettingsPage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'farm' | 'groups' | 'health' | 'backup' | 'audit'>('farm');
+  const [activeTab, setActiveTab] = useState<'farm' | 'groups' | 'health' | 'backup' | 'audit' | 'danger'>('farm');
   const [settings, setSettings] = useState<any | null>(null);
   const [groups, setGroups] = useState<string[]>([]);
   const [healthData, setHealthData] = useState<any | null>(null);
@@ -27,6 +28,11 @@ export const SettingsPage: React.FC = () => {
   // Backup & Restore
   const [restorePreview, setRestorePreview] = useState<any | null>(null);
   const [restorePayload, setRestorePayload] = useState<any | null>(null);
+
+  // Factory Reset
+  const [showResetModal, setShowResetModal] = useState(false);
+  const [resetConfirmText, setResetConfirmText] = useState('');
+  const RESET_PHRASE = 'DELETE ALL DATA';
 
   const loadAll = async () => {
     try {
@@ -148,6 +154,28 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
+  const handleFactoryReset = async () => {
+    if (resetConfirmText !== RESET_PHRASE) {
+      alert(`Please type exactly: ${RESET_PHRASE}`);
+      return;
+    }
+    try {
+      setLoading(true);
+      await (api as any).resetAllData();
+      // Clear browser/local storage
+      try { localStorage.clear(); } catch {}
+      try { sessionStorage.clear(); } catch {}
+      setShowResetModal(false);
+      setResetConfirmText('');
+      alert('✅ All farm data has been wiped clean. The system is ready for a fresh start.\n\nThe page will now reload.');
+      window.location.reload();
+    } catch (err: any) {
+      alert('Factory reset failed: ' + (err.message || err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="space-y-4 animate-in fade-in duration-150">
       {/* Settings Navigation Tabs */}
@@ -158,13 +186,16 @@ export const SettingsPage: React.FC = () => {
           { id: 'health', label: 'Database Health' },
           { id: 'backup', label: 'Backup & Restore' },
           { id: 'audit', label: 'Audit Logs' },
+          { id: 'danger', label: '⚠ Danger Zone' },
         ].map(tab => (
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id as any)}
             className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
               activeTab === tab.id
-                ? 'bg-[#16734b] text-white shadow-xs'
+                ? tab.id === 'danger'
+                  ? 'bg-rose-600 text-white shadow-xs'
+                  : 'bg-[#16734b] text-white shadow-xs'
                 : 'text-stone-600 hover:bg-stone-100'
             }`}
           >
@@ -515,6 +546,105 @@ export const SettingsPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* TAB 6: Danger Zone — Factory Reset */}
+      {activeTab === 'danger' && (
+        <div className="bg-white p-5 rounded-xl border-2 border-rose-200 shadow-xs space-y-5">
+          <div className="border-b border-rose-100 pb-3">
+            <h3 className="font-bold text-sm text-rose-800 flex items-center gap-1.5">
+              <Trash2 className="w-4 h-4 text-rose-600" />
+              Danger Zone — Factory Reset
+            </h3>
+            <p className="text-xs text-stone-500 mt-1">
+              This section contains irreversible operations. Proceed with extreme caution.
+            </p>
+          </div>
+
+          <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl space-y-3">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+              <div>
+                <h4 className="font-bold text-xs text-rose-900">Delete All System Data</h4>
+                <p className="text-[11px] text-rose-700 mt-1">
+                  Permanently deletes ALL farm data including animals, milk records, feed logs, inventory, health
+                  records, vaccinations, breeding records, customers, deliveries, payments, workers, expenses, and
+                  audit logs. The application will be reset to a clean state.
+                </p>
+                <p className="text-[11px] font-bold text-rose-800 mt-2">
+                  ⚠ This action is irreversible. Export a backup first if needed.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <button
+                onClick={() => { setResetConfirmText(''); setShowResetModal(true); }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg cursor-pointer shadow-xs transition-colors"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Reset / Delete Entire System Data
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Factory Reset Confirmation Modal */}
+      <Modal
+        title="⚠ CONFIRM FACTORY RESET"
+        isOpen={showResetModal}
+        onClose={() => setShowResetModal(false)}
+        footer={
+          <>
+            <button
+              onClick={() => setShowResetModal(false)}
+              className="px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-lg cursor-pointer"
+            >
+              Cancel — Keep My Data
+            </button>
+            <button
+              onClick={handleFactoryReset}
+              disabled={resetConfirmText !== RESET_PHRASE}
+              className={`px-4 py-2 text-xs font-bold rounded-lg cursor-pointer transition-colors ${
+                resetConfirmText === RESET_PHRASE
+                  ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                  : 'bg-rose-200 text-rose-400 cursor-not-allowed'
+              }`}
+            >
+              Permanently Delete All Data
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4 text-xs">
+          <div className="flex items-start gap-2 p-3 bg-rose-50 border border-rose-200 rounded-lg">
+            <AlertTriangle className="w-4 h-4 text-rose-600 mt-0.5 shrink-0" />
+            <div>
+              <div className="font-bold text-rose-900">You are about to permanently erase ALL data from this system.</div>
+              <div className="text-rose-700 mt-1">
+                This includes every animal, milk record, feed log, inventory item, health event, vaccination, breeding
+                record, customer, delivery, payment, worker, expense, and audit entry.
+              </div>
+            </div>
+          </div>
+          <div>
+            <label className="block text-stone-700 font-bold mb-1">
+              To confirm, type exactly: <span className="text-rose-700 font-mono">{RESET_PHRASE}</span>
+            </label>
+            <input
+              type="text"
+              value={resetConfirmText}
+              onChange={e => setResetConfirmText(e.target.value)}
+              placeholder={RESET_PHRASE}
+              className={`w-full px-3 py-2 border-2 rounded-lg font-mono font-bold text-sm ${
+                resetConfirmText === RESET_PHRASE
+                  ? 'border-rose-500 bg-rose-50 text-rose-800'
+                  : 'border-stone-300'
+              }`}
+            />
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };
+

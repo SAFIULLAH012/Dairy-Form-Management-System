@@ -66,6 +66,8 @@ export interface IInventoryRepository {
   findItemById(id: string): Promise<InventoryItem | null>;
   findItemByName(name: string): Promise<InventoryItem | null>;
   saveItem(item: InventoryItem): Promise<InventoryItem>;
+  deleteItem?(id: string): Promise<boolean>;
+  deleteCategory?(category: string): Promise<boolean>;
   recordTransaction(tx: InventoryTransaction): Promise<InventoryTransaction>;
   listTransactions(itemId?: string, limit?: number): Promise<InventoryTransaction[]>;
 }
