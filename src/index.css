@@ -5,6 +5,12 @@
   margin: 8mm;
 }
 
+/* Landscape page for Cow Master Report — toggled by body class */
+@page landscape-report {
+  size: A4 landscape;
+  margin: 10mm;
+}
+
 @media print {
   /* Hide application shell, sidebars, headers, toolbars, buttons and modals backdrops */
   aside,
@@ -116,5 +122,97 @@
     padding-top: 4px !important;
     margin-top: 16px !important;
     text-align: center !important;
+  }
+
+  /* ══════════════════════════════════════════════
+     AUDIT REPORT — 1-page A4 portrait
+  ══════════════════════════════════════════════ */
+  .audit-printable {
+    box-shadow: none !important;
+    border: 1px solid #d1d5db !important;
+    border-radius: 4px !important;
+    padding: 0 !important;
+    margin: 0 auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    background: #ffffff !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    font-size: 8.5pt !important;
+  }
+
+  .audit-printable .p-5 {
+    padding: 8px 10px !important;
+  }
+
+  .audit-printable .space-y-4 > * + * {
+    margin-top: 6px !important;
+  }
+
+  .audit-printable .text-3xl {
+    font-size: 18pt !important;
+  }
+
+  .audit-printable .text-2xl {
+    font-size: 14pt !important;
+  }
+
+  .audit-printable .text-xl {
+    font-size: 11pt !important;
+  }
+
+  /* ══════════════════════════════════════════════
+     ALL COWS MASTER REPORT — Landscape A4
+  ══════════════════════════════════════════════ */
+  .cow-master-printable {
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    font-size: 7.5pt !important;
+    line-height: 1.2 !important;
+  }
+
+  .cow-report-header {
+    padding: 6px 10px !important;
+    background: #103b2a !important;
+    color: #ffffff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .cow-report-footer {
+    padding: 4px 10px !important;
+    background: #f9fafb !important;
+    border-top: 1px solid #e5e7eb !important;
+    font-size: 7pt !important;
+  }
+
+  .cow-master-table th {
+    font-size: 7pt !important;
+    padding: 3px 4px !important;
+    background: #f3f4f6 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .cow-master-table td {
+    font-size: 7.5pt !important;
+    padding: 2px 4px !important;
+    border-bottom: 0.5px solid #e5e7eb !important;
+    vertical-align: middle !important;
+  }
+
+  /* Page number via CSS counter */
+  .cow-master-printable::after {
+    content: "";
+    display: block;
+  }
+
+  @page :first {
+    /* first page can have slightly different settings if needed */
   }
 }

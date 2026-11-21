@@ -18,6 +18,8 @@ import { RemindersPage } from './pages/RemindersPage.tsx';
 import { WorkersPage } from './pages/WorkersPage.tsx';
 import { ExpensesPage } from './pages/ExpensesPage.tsx';
 import { ReportsPage } from './pages/ReportsPage.tsx';
+import { AuditReportPage } from './pages/AuditReportPage.tsx';
+import { AllCowsMasterReportPage } from './pages/AllCowsMasterReportPage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { api } from './api/api.ts';
@@ -66,6 +68,8 @@ export default function App() {
     workers: 'Workers, Advances & Salary',
     expenses: 'Farm Expenses & Cash Out',
     reports: 'Financial & Operational Reports',
+    audit: '📋 Custom Date Farm Audit',
+    cowmaster: '🐄 All Cows Master Report',
     settings: 'Farm Settings, Health & Backup',
   };
 
@@ -123,6 +127,8 @@ export default function App() {
             {currentTab === 'workers' && <WorkersPage autoOpenNonce={quickActionNonce} />}
             {currentTab === 'expenses' && <ExpensesPage autoOpenNonce={quickActionNonce} />}
             {currentTab === 'reports' && <ReportsPage />}
+            {currentTab === 'audit' && <AuditReportPage />}
+            {currentTab === 'cowmaster' && <AllCowsMasterReportPage />}
             {currentTab === 'settings' && <SettingsPage />}
           </ErrorBoundary>
         </main>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { api } from '../api/api.ts';
 import {
   LayoutDashboard,
@@ -19,6 +19,8 @@ import {
   ChevronRight,
   ShieldAlert,
   LayoutGrid,
+  ClipboardList,
+  FileSpreadsheet,
 } from 'lucide-react';
 
 export type NavItem =
@@ -38,6 +40,8 @@ export type NavItem =
   | 'workers'
   | 'expenses'
   | 'reports'
+  | 'audit'
+  | 'cowmaster'
   | 'settings';
 
 interface SidebarProps {
@@ -73,7 +77,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       group: 'Herd Management',
       items: [
-        { id: 'cowprofiles', label: '🐄 All Cow Profiles', icon: LayoutGrid },
+        { id: 'cowprofiles', label: 'ðŸ„ All Cow Profiles', icon: LayoutGrid },
         { id: 'animals', label: 'Female Cows / Animals', icon: ChevronRight },
         { id: 'male', label: 'Male Animals', icon: ChevronRight },
         { id: 'breeding', label: 'Breeding & Calves', icon: GitBranch },
@@ -97,6 +101,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: 'expenses', label: 'Expenses & Cash Out', icon: Receipt },
         { id: 'workers', label: 'Workers & Advances', icon: UserCheck },
         { id: 'reports', label: 'Financial & Herd Reports', icon: BarChart3 },
+      ],
+    },
+    {
+      group: 'Reports & Audit',
+      items: [
+        { id: 'audit', label: 'Farm Audit Report', icon: ClipboardList },
+        { id: 'cowmaster', label: 'All Cows Master Report', icon: FileSpreadsheet },
       ],
     },
     {
@@ -126,7 +137,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="p-4 border-b border-[#1b583f] flex items-center justify-between">
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-xl">🐄</span>
+              <span className="text-xl">ðŸ„</span>
               <span className="font-extrabold text-base tracking-wide text-white truncate max-w-[190px]">
                 {farmName}
               </span>
@@ -187,3 +198,4 @@ export const Sidebar: React.FC<SidebarProps> = ({
     </>
   );
 };
+
