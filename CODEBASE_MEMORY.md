@@ -243,6 +243,15 @@ All documents share the **BA Dairy Farm Boardroom Print Standard** implemented i
 ### 12. Cow Profile Print Passport Removed
 - **Files:** [`src/pages/CowProfilesPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/CowProfilesPage.tsx), [`src/components/AnimalProfileModal.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/components/AnimalProfileModal.tsx)
 - **Change:** Removed `Printer` import, `Print Passport` button, and `hidden print:flex` passport header from both cow profile views. The `.printable-sheet` wrapper class remains for other print-compatible pages.
+
+### 13. Targeted Auto-Open Action & Sidebar Label Encoding Fix
+- **Files:** [`src/App.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/App.tsx), [`src/components/Sidebar.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/components/Sidebar.tsx)
+- **Problem 1 (Unwanted Form Modals Auto-Opening Across Tabs):**
+  - *Root Cause:* `quickActionNonce` was a single shared counter in `App.tsx` passed unconditionally as `autoOpenNonce={quickActionNonce}` to all 12 page components. When Quick Add navigated to "Add Cow" (`animals`), `quickActionNonce` incremented to `1`. When the user later switched to any other tab (e.g. `deliveries` / Milk Sales), that page mounted with `autoOpenNonce = 1` and its `useEffect([autoOpenNonce])` fired, opening its form automatically.
+  - *Solution:* Replaced generic counter with target-scoped state: `autoOpenTarget: { tab: NavItem, nonce: number } | null`. Pages now receive `autoOpenNonce={autoOpenTarget?.tab === '<target>' ? autoOpenTarget.nonce : 0}`. Furthermore, any regular navigation via `Sidebar.onSelectTab`, `Dashboard.onNavigate`, or `Header.onOpenTasks` immediately clears `autoOpenTarget` to `null`.
+- **Problem 2 (Garbled Label Next to All Cow Profiles):**
+  - *Root Cause:* Encoding issue corrupted the cow emoji `🐄` in `Sidebar.tsx` into mojibake `ðŸ „ All Cow Profiles`.
+  - *Solution:* Restored clean text `All Cow Profiles` in `Sidebar.tsx` and standardized page titles in `App.tsx`.
 - **Files:** [`src/pages/AnimalsPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/AnimalsPage.tsx), [`src/pages/MaleAnimalsPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/MaleAnimalsPage.tsx)
 - **Features:**
   - Checks `tag1` against all existing active and historical animals across the farm before form submission.
