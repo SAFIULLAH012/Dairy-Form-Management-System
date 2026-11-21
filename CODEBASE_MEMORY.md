@@ -252,6 +252,18 @@ All documents share the **BA Dairy Farm Boardroom Print Standard** implemented i
 - **Problem 2 (Garbled Label Next to All Cow Profiles):**
   - *Root Cause:* Encoding issue corrupted the cow emoji `🐄` in `Sidebar.tsx` into mojibake `ðŸ „ All Cow Profiles`.
   - *Solution:* Restored clean text `All Cow Profiles` in `Sidebar.tsx` and standardized page titles in `App.tsx`.
+
+### 14. Launcher Self-Healing & Browser Window Optimization
+- **Files:** [`scripts/launcher/DairyFarmERP.cs`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/scripts/launcher/DairyFarmERP.cs)
+- **Problem 1 (Application Not Opening, Edge Stays on Blank / Connection Error):**
+  - *Root Cause:* If the backend Node.js process terminated or crashed while `DairyFarmERP.exe` remained running in the background/tray, clicking the desktop shortcut triggered the `!isFirstInstance` branch. That branch previously called `LaunchAppWindow()` blindly without checking if the server was running. Because port 3001 was dead, the browser opened to a dead connection and the app failed to load.
+  - *Solution:* Updated `Main()` and `LaunchAppWindow()` to check `CheckServerHealth()`. If the server is offline, stale launcher processes are purged and `StartBackendServer()` is executed immediately before launching the window.
+- **Problem 2 (Edge Opens, Delays, and Converts into an Application):**
+  - *Root Cause:* The launcher previously prioritized Microsoft Edge and passed `--app-id=BAFarmERP` along with an isolated `--user-data-dir`. The `--app-id` argument triggered Edge's PWA registration pipeline, which first opens a normal Edge browser tab, checks for installed web apps, and after 2-4 seconds converts/morphs into an app frame.
+  - *Solution:*
+    1. Prioritized Google Chrome first (opens instantaneously in dedicated borderless app window with zero PWA conversion delay).
+    2. Removed `--app-id` and `--user-data-dir` flags so Edge also opens `--app="http://127.0.0.1:3001"` directly without morphing or profile initialization delays.
+    3. Purged stale `AppData\Local\BAFarm\AppProfile` cache directory.
 - **Files:** [`src/pages/AnimalsPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/AnimalsPage.tsx), [`src/pages/MaleAnimalsPage.tsx`](file:///c:/Users/Seefoo%20Sial/Downloads/dairyform/src/pages/MaleAnimalsPage.tsx)
 - **Features:**
   - Checks `tag1` against all existing active and historical animals across the farm before form submission.
