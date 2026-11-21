@@ -12,18 +12,28 @@ import {
   AlertTriangle,
   CheckCircle,
   Trash2,
+  Clock,
+  Pencil,
+  Milk,
 } from 'lucide-react';
 
 export const SettingsPage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'farm' | 'groups' | 'health' | 'backup' | 'audit' | 'danger'>('farm');
+  const [activeTab, setActiveTab] = useState<'farm' | 'groups' | 'shifts' | 'health' | 'backup' | 'audit' | 'danger'>('farm');
   const [settings, setSettings] = useState<any | null>(null);
   const [groups, setGroups] = useState<string[]>([]);
+  const [shifts, setShifts] = useState<any[]>([]);
   const [healthData, setHealthData] = useState<any | null>(null);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Groups Form
   const [newGroupInput, setNewGroupInput] = useState('');
+
+  // Shifts Form
+  const [newShiftName, setNewShiftName] = useState('');
+  const [newShiftTime, setNewShiftTime] = useState('06:00');
+  const [editingShift, setEditingShift] = useState<any | null>(null);
+  const [showEditShiftModal, setShowEditShiftModal] = useState(false);
 
   // Backup & Restore
   const [restorePreview, setRestorePreview] = useState<any | null>(null);
@@ -37,16 +47,18 @@ export const SettingsPage: React.FC = () => {
   const loadAll = async () => {
     try {
       setLoading(true);
-      const [s, g, h, a] = await Promise.all([
+      const [s, g, h, a, sh] = await Promise.all([
         api.getSettings(),
         api.getGroups(),
         api.getDatabaseHealth(),
         api.getAuditLogs(),
+        api.getMilkShifts().catch(() => []),
       ]);
       setSettings(s);
       setGroups(g);
       setHealthData(h);
       setAuditLogs(a);
+      setShifts(sh || []);
     } catch (err) {
       console.error('Error loading settings:', err);
     } finally {
@@ -57,6 +69,59 @@ export const SettingsPage: React.FC = () => {
   useEffect(() => {
     loadAll();
   }, []);
+
+  const handleAddShift = async () => {
+    const name = newShiftName.trim();
+    if (!name) {
+      alert('Please enter a shift name (e.g. Morning, Afternoon, Evening).');
+      return;
+    }
+    if (!newShiftTime) {
+      alert('Please select a shift time.');
+      return;
+    }
+    try {
+      const shiftObj = {
+        id: `shift_${Date.now()}`,
+        name,
+        startTime: newShiftTime,
+        endTime: '',
+        active: true,
+        reminderMinutes: 15,
+      };
+      await api.saveMilkShift(shiftObj);
+      const updated = await api.getMilkShifts();
+      setShifts(updated);
+      setNewShiftName('');
+      setNewShiftTime('06:00');
+    } catch (err: any) {
+      alert(err.message || 'Error saving shift');
+    }
+  };
+
+  const handleUpdateShift = async () => {
+    if (!editingShift || !editingShift.name.trim()) return;
+    try {
+      await api.saveMilkShift(editingShift);
+      const updated = await api.getMilkShifts();
+      setShifts(updated);
+      setShowEditShiftModal(false);
+      setEditingShift(null);
+    } catch (err: any) {
+      alert(err.message || 'Error updating shift');
+    }
+  };
+
+  const handleDeleteShift = async (id: string, name: string) => {
+    if (!window.confirm(`Are you sure you want to delete the "${name}" milking shift?`)) return;
+    try {
+      await api.deleteMilkShift(id);
+      const updated = await api.getMilkShifts();
+      setShifts(updated);
+    } catch (err: any) {
+      alert(err.message || 'Error deleting shift');
+    }
+  };
 
   const handleSaveFarmSettings = async () => {
     if (!settings) return;
@@ -183,6 +248,7 @@ export const SettingsPage: React.FC = () => {
         {[
           { id: 'farm', label: 'Farm Settings' },
           { id: 'groups', label: 'Animal Groups' },
+          { id: 'shifts', label: 'Milking Shifts' },
           { id: 'health', label: 'Database Health' },
           { id: 'backup', label: 'Backup & Restore' },
           { id: 'audit', label: 'Audit Logs' },
@@ -352,7 +418,143 @@ export const SettingsPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 3: Database Health */}
+      {/* TAB 3: Milking Shifts */}
+      {activeTab === 'shifts' && (
+        <div className="bg-white p-5 rounded-xl border border-stone-200 shadow-xs space-y-4">
+          <div className="flex items-center justify-between border-b border-stone-100 pb-2">
+            <div>
+              <h3 className="font-bold text-sm text-stone-900 flex items-center gap-1.5">
+                <Milk className="w-4 h-4 text-emerald-700" />
+                <span>Custom Milking Shifts</span>
+              </h3>
+              <span className="text-xs text-stone-500">
+                Create shifts here. They populate the daily milk log dropdown and trigger automated on-screen milking reminders.
+              </span>
+            </div>
+            <span className="text-xs font-bold text-stone-600 bg-stone-100 px-2.5 py-1 rounded-full">
+              {shifts.length} Active Shifts
+            </span>
+          </div>
+
+          {/* Add Shift Form */}
+          <div className="flex flex-wrap gap-2.5 items-end p-3 bg-stone-50 rounded-xl border border-stone-200">
+            <div>
+              <label className="block text-[11px] font-bold text-stone-600 mb-1">Shift Name *</label>
+              <input
+                type="text"
+                placeholder="e.g. Morning, Afternoon, Evening"
+                value={newShiftName}
+                onChange={e => setNewShiftName(e.target.value)}
+                className="w-56 px-3 py-1.5 border border-stone-300 rounded-lg text-xs font-bold"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-stone-600 mb-1">Shift Time *</label>
+              <input
+                type="time"
+                value={newShiftTime}
+                onChange={e => setNewShiftTime(e.target.value)}
+                className="px-3 py-1.5 border border-stone-300 rounded-lg text-xs font-mono font-bold"
+              />
+            </div>
+            <button
+              onClick={handleAddShift}
+              className="px-4 py-1.5 bg-[#16734b] text-white font-bold text-xs rounded-lg hover:bg-[#125e3d] cursor-pointer shadow-xs"
+            >
+              Add Milking Shift
+            </button>
+          </div>
+
+          {/* Shift Cards Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+            {shifts.length === 0 ? (
+              <div className="col-span-3 p-6 text-center text-xs text-stone-400 border border-dashed border-stone-200 rounded-xl">
+                No milking shifts defined. Add your first shift above (e.g. Morning at 05:00).
+              </div>
+            ) : (
+              shifts.map(s => (
+                <div
+                  key={s.id}
+                  className="p-3 bg-white rounded-xl border border-stone-200 shadow-xs flex items-center justify-between text-xs hover:border-emerald-300 transition-colors"
+                >
+                  <div>
+                    <div className="font-black text-stone-900 text-sm">{s.name}</div>
+                    <div className="flex items-center gap-1 text-[11px] font-mono text-emerald-800 font-bold mt-0.5">
+                      <Clock className="w-3 h-3 text-emerald-600" />
+                      <span>{s.startTime}</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => {
+                        setEditingShift({ ...s });
+                        setShowEditShiftModal(true);
+                      }}
+                      className="p-1 text-stone-500 hover:text-emerald-700 hover:bg-stone-100 rounded cursor-pointer"
+                      title="Edit shift"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => handleDeleteShift(s.id, s.name)}
+                      className="p-1 text-stone-400 hover:text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
+                      title="Delete shift"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Edit Shift Modal */}
+      <Modal
+        title={`Edit Milking Shift: ${editingShift?.name || ''}`}
+        isOpen={showEditShiftModal}
+        onClose={() => setShowEditShiftModal(false)}
+        footer={
+          <>
+            <button
+              onClick={() => setShowEditShiftModal(false)}
+              className="px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-lg cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleUpdateShift}
+              className="px-4 py-2 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg cursor-pointer"
+            >
+              Save Changes
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          <div>
+            <label className="block text-stone-600 font-bold mb-1">Shift Name *</label>
+            <input
+              type="text"
+              value={editingShift?.name || ''}
+              onChange={e => setEditingShift({ ...editingShift, name: e.target.value })}
+              className="w-full px-3 py-1.5 border border-stone-300 rounded-lg font-bold"
+            />
+          </div>
+          <div>
+            <label className="block text-stone-600 font-bold mb-1">Shift Time *</label>
+            <input
+              type="time"
+              value={editingShift?.startTime || ''}
+              onChange={e => setEditingShift({ ...editingShift, startTime: e.target.value })}
+              className="w-full px-3 py-1.5 border border-stone-300 rounded-lg font-mono font-bold"
+            />
+          </div>
+        </div>
+      </Modal>
+
+      {/* TAB 4: Database Health */}
       {activeTab === 'health' && healthData && (
         <div className="bg-white p-5 rounded-xl border border-stone-200 shadow-xs space-y-4">
           <div className="flex items-center justify-between border-b border-stone-100 pb-2">

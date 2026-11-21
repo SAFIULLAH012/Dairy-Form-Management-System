@@ -1,21 +1,29 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/api.ts';
 import { Modal } from '../components/Modal.tsx';
-import { Stethoscope, Plus, CheckCircle, Clock, AlertCircle } from 'lucide-react';
+import { AnimalSearchInput } from '../components/AnimalSearchInput.tsx';
+import { Stethoscope, Syringe, Plus, CheckCircle, Clock, AlertTriangle, Search, X } from 'lucide-react';
 
 interface HealthPageProps {
   autoOpenNonce?: number;
 }
 
 export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
+  const [activeTab, setActiveTab] = useState<'clinical' | 'vaccinations'>('clinical');
   const [cases, setCases] = useState<any[]>([]);
+  const [vaccinations, setVaccinations] = useState<any[]>([]);
   const [cows, setCows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('');
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [editingCase, setEditingCase] = useState<any | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
 
-  const [formData, setFormData] = useState({
+  // Modals
+  const [showCaseModal, setShowCaseModal] = useState(false);
+  const [editingCase, setEditingCase] = useState<any | null>(null);
+  const [showVacModal, setShowVacModal] = useState(false);
+
+  // Health Case Form
+  const [caseForm, setCaseForm] = useState({
     animalId: '',
     date: new Date().toISOString().slice(0, 10),
     problem: '',
@@ -32,20 +40,39 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
     notes: '',
   });
 
+  // Vaccination Form
+  const [vacForm, setVacForm] = useState({
+    animalId: '',
+    vaccineType: 'FMD',
+    lastDate: new Date().toISOString().slice(0, 10),
+    nextDueDate: new Date(Date.now() + 180 * 86400000).toISOString().slice(0, 10),
+    product: 'Aftovaxpur',
+    dose: '2ml SC',
+    provider: 'Government Livestock Dept',
+    cost: '',
+    notes: '',
+  });
+
   const loadData = async () => {
     try {
       setLoading(true);
-      const [list, animals] = await Promise.all([
+      const [list, vacList, animals] = await Promise.all([
         api.getHealthCases(undefined, statusFilter || undefined),
+        api.getVaccinations(),
         api.getAnimals(),
       ]);
       setCases(list);
+      setVaccinations(vacList);
       setCows(animals);
-      if (animals.length > 0 && !formData.animalId) {
-        setFormData(prev => ({ ...prev, animalId: animals[0].id }));
+
+      if (animals.length > 0 && !caseForm.animalId) {
+        setCaseForm(prev => ({ ...prev, animalId: animals[0].id }));
+      }
+      if (animals.length > 0 && !vacForm.animalId) {
+        setVacForm(prev => ({ ...prev, animalId: animals[0].id }));
       }
     } catch (err) {
-      console.error('Error loading health cases:', err);
+      console.error('Error loading health data:', err);
     } finally {
       setLoading(false);
     }
@@ -57,13 +84,17 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
 
   useEffect(() => {
     if (autoOpenNonce) {
-      handleOpenAdd();
+      if (activeTab === 'vaccinations') {
+        setShowVacModal(true);
+      } else {
+        handleOpenAddCase();
+      }
     }
   }, [autoOpenNonce]);
 
-  const handleOpenAdd = () => {
+  const handleOpenAddCase = () => {
     setEditingCase(null);
-    setFormData({
+    setCaseForm({
       animalId: cows[0]?.id || '',
       date: new Date().toISOString().slice(0, 10),
       problem: '',
@@ -79,12 +110,12 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
       recoveryDate: '',
       notes: '',
     });
-    setShowAddModal(true);
+    setShowCaseModal(true);
   };
 
-  const handleOpenEdit = (c: any) => {
+  const handleOpenEditCase = (c: any) => {
     setEditingCase(c);
-    setFormData({
+    setCaseForm({
       animalId: c.animalId,
       date: c.date,
       problem: c.problem,
@@ -100,19 +131,19 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
       recoveryDate: c.recoveryDate || '',
       notes: c.notes || '',
     });
-    setShowAddModal(true);
+    setShowCaseModal(true);
   };
 
   const handleSaveCase = async () => {
-    if (!formData.problem.trim()) {
+    if (!caseForm.problem.trim()) {
       alert('Problem description is required.');
       return;
     }
 
     try {
       const payload: any = {
-        ...formData,
-        cost: formData.cost ? parseFloat(formData.cost) : undefined,
+        ...caseForm,
+        cost: caseForm.cost ? parseFloat(caseForm.cost) : undefined,
         source: editingCase?.source || 'MANUAL',
       };
 
@@ -122,126 +153,313 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
         await api.createHealthCase(payload);
       }
 
-      setShowAddModal(false);
+      setShowCaseModal(false);
       loadData();
     } catch (err: any) {
       alert(err.message || 'Error saving health case');
     }
   };
 
+  const handleSaveVaccination = async () => {
+    if (vacForm.nextDueDate && vacForm.lastDate && vacForm.nextDueDate < vacForm.lastDate) {
+      alert('Next due date cannot be earlier than the vaccination date.');
+      return;
+    }
+    const parsedCost = vacForm.cost ? parseFloat(vacForm.cost) : undefined;
+    if (vacForm.cost && isNaN(parsedCost!)) {
+      alert('Please enter a valid numeric cost.');
+      return;
+    }
+
+    try {
+      await api.recordVaccination({
+        ...vacForm,
+        cost: parsedCost != null ? Math.max(0, parsedCost) : undefined,
+      });
+
+      setShowVacModal(false);
+      loadData();
+    } catch (err: any) {
+      alert(err.message || 'Error recording vaccination');
+    }
+  };
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const overdueVacs = vaccinations.filter(v => v.nextDueDate && v.nextDueDate < todayStr);
+
+  const filteredCases = cases.filter(c => {
+    const q = searchTerm.toLowerCase();
+    return (
+      !q ||
+      String(c.animalId || '').toLowerCase().includes(q) ||
+      String(c.problem || '').toLowerCase().includes(q) ||
+      String(c.medicine || '').toLowerCase().includes(q)
+    );
+  });
+
+  const filteredVacs = vaccinations.filter(v => {
+    const q = searchTerm.toLowerCase();
+    return (
+      !q ||
+      String(v.animalId || '').toLowerCase().includes(q) ||
+      String(v.vaccineType || '').toLowerCase().includes(q) ||
+      String(v.product || '').toLowerCase().includes(q)
+    );
+  });
+
   return (
-    <div className="space-y-4 animate-in fade-in duration-150">
-      {/* Top action toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 rounded-xl border border-stone-200 shadow-xs">
-        <div className="flex items-center gap-2">
-          <label className="text-xs text-stone-600 font-medium">Status Filter:</label>
-          <select
-            value={statusFilter}
-            onChange={e => setStatusFilter(e.target.value)}
-            className="text-xs px-2.5 py-1.5 bg-stone-50 border border-stone-200 rounded-lg text-stone-700 font-medium"
+    <div className="h-full flex flex-col overflow-hidden gap-2.5 animate-in fade-in duration-150">
+      {/* Top Toolbar */}
+      <div className="shrink-0 bg-white p-3 rounded-xl border border-stone-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
+        {/* Sub-tabs */}
+        <div className="flex items-center gap-1 bg-stone-100 p-1 rounded-lg">
+          <button
+            onClick={() => setActiveTab('clinical')}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
+              activeTab === 'clinical'
+                ? 'bg-white text-emerald-800 shadow-xs'
+                : 'text-stone-600 hover:text-stone-900'
+            }`}
           >
-            <option value="">All Statuses</option>
-            <option value="Open">Open</option>
-            <option value="Under Treatment">Under Treatment</option>
-            <option value="Follow-up">Follow-up</option>
-            <option value="Recovered">Recovered</option>
-            <option value="Closed">Closed</option>
-          </select>
+            <Stethoscope className="w-3.5 h-3.5" />
+            <span>Clinical Health Cases</span>
+            <span className="px-1.5 py-0.2 bg-emerald-100 text-emerald-800 rounded-full text-[10px]">
+              {cases.length}
+            </span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('vaccinations')}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
+              activeTab === 'vaccinations'
+                ? 'bg-white text-emerald-800 shadow-xs'
+                : 'text-stone-600 hover:text-stone-900'
+            }`}
+          >
+            <Syringe className="w-3.5 h-3.5" />
+            <span>Vaccination & Deworming</span>
+            <span className="px-1.5 py-0.2 bg-blue-100 text-blue-800 rounded-full text-[10px]">
+              {vaccinations.length}
+            </span>
+            {overdueVacs.length > 0 && (
+              <span className="px-1.5 py-0.2 bg-rose-100 text-rose-700 rounded-full text-[10px] font-bold">
+                {overdueVacs.length} due
+              </span>
+            )}
+          </button>
         </div>
 
-        <button
-          onClick={handleOpenAdd}
-          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg shadow-xs transition-colors cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          <span>New Health Case</span>
-        </button>
+        {/* Search & Actions */}
+        <div className="flex items-center gap-2.5">
+          <div className="relative min-w-[180px] max-w-xs">
+            <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-stone-400" />
+            <input
+              type="text"
+              placeholder={activeTab === 'clinical' ? 'Search cases...' : 'Search vaccines...'}
+              value={searchTerm}
+              onChange={e => setSearchTerm(e.target.value)}
+              className="w-full pl-8 pr-3 py-1.5 text-xs bg-stone-50 border border-stone-200 rounded-lg focus:outline-none focus:border-emerald-600 focus:bg-white"
+            />
+            {searchTerm && (
+              <button onClick={() => setSearchTerm('')} className="absolute right-2 top-2 cursor-pointer">
+                <X className="w-3 h-3 text-stone-400" />
+              </button>
+            )}
+          </div>
+
+          {activeTab === 'clinical' ? (
+            <>
+              <select
+                value={statusFilter}
+                onChange={e => setStatusFilter(e.target.value)}
+                className="text-xs px-2.5 py-1.5 bg-stone-50 border border-stone-200 rounded-lg text-stone-700 font-medium"
+              >
+                <option value="">All Statuses</option>
+                <option value="Open">Open</option>
+                <option value="Under Treatment">Under Treatment</option>
+                <option value="Follow-up">Follow-up</option>
+                <option value="Recovered">Recovered</option>
+                <option value="Closed">Closed</option>
+              </select>
+
+              <button
+                onClick={handleOpenAddCase}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg shadow-xs transition-colors cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>New Case</span>
+              </button>
+            </>
+          ) : (
+            <button
+              onClick={() => {
+                setVacForm({
+                  animalId: cows[0]?.id || '',
+                  vaccineType: 'FMD',
+                  lastDate: new Date().toISOString().slice(0, 10),
+                  nextDueDate: new Date(Date.now() + 180 * 86400000).toISOString().slice(0, 10),
+                  product: 'Aftovaxpur',
+                  dose: '2ml SC',
+                  provider: 'Government Livestock Dept',
+                  cost: '',
+                  notes: '',
+                });
+                setShowVacModal(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg shadow-xs transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Record Vaccination</span>
+            </button>
+          )}
+        </div>
       </div>
 
-      <div className="p-3 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-600">
-        💉 When an active cow is marked <b>Sick</b> during morning or evening milk collection, a
-        health case and next-day follow-up reminder are automatically created here.
-      </div>
-
-      {/* Table */}
-      <div className="bg-white rounded-xl border border-stone-200 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-stone-700">
-            <thead className="bg-stone-50 text-[11px] font-bold uppercase tracking-wider text-stone-500 border-b border-stone-200">
-              <tr>
-                <th className="p-3">Date</th>
-                <th className="p-3">Animal ID</th>
-                <th className="p-3">Problem / Issue</th>
-                <th className="p-3">Treatment / Medicine</th>
-                <th className="p-3">Follow-up Date</th>
-                <th className="p-3">Cost (Rs.)</th>
-                <th className="p-3">Status</th>
-                <th className="p-3 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {cases.length === 0 ? (
+      {/* Main Content Area */}
+      <div className="flex-1 min-h-0 bg-white rounded-xl border border-stone-200 shadow-xs overflow-hidden flex flex-col">
+        {activeTab === 'clinical' ? (
+          /* Clinical Cases Table */
+          <div className="flex-1 min-h-0 overflow-y-auto">
+            <table className="w-full text-left text-xs text-stone-700">
+              <thead className="sticky top-0 z-10 bg-stone-50 text-[11px] font-bold uppercase tracking-wider text-stone-500 border-b border-stone-200">
                 <tr>
-                  <td colSpan={8} className="p-8 text-center text-stone-400">
-                    No veterinary cases found.
-                  </td>
+                  <th className="p-3">Date</th>
+                  <th className="p-3">Animal ID</th>
+                  <th className="p-3">Problem / Symptoms</th>
+                  <th className="p-3">Treatment / Medicine</th>
+                  <th className="p-3">Follow-up Date</th>
+                  <th className="p-3">Cost</th>
+                  <th className="p-3">Status</th>
+                  <th className="p-3 text-right">Actions</th>
                 </tr>
-              ) : (
-                cases.map(c => (
-                  <tr key={c.id} className="hover:bg-stone-50/70">
-                    <td className="p-3 font-semibold text-stone-900">{c.date}</td>
-                    <td className="p-3 font-bold text-emerald-800">{c.animalId}</td>
-                    <td className="p-3">
-                      <span className="font-bold text-stone-900 block">{c.problem}</span>
-                      {c.symptoms && (
-                        <span className="text-[10px] text-stone-500">{c.symptoms}</span>
-                      )}
-                    </td>
-                    <td className="p-3 text-stone-600">
-                      {c.medicine ? `${c.medicine} (${c.dose || '-'})` : '-'}
-                    </td>
-                    <td className="p-3 font-medium text-stone-600">{c.followUpDate || '-'}</td>
-                    <td className="p-3 font-mono">{c.cost ? `Rs. ${c.cost}` : '-'}</td>
-                    <td className="p-3">
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          c.status === 'Open'
-                            ? 'bg-rose-100 text-rose-800'
-                            : c.status === 'Under Treatment'
-                            ? 'bg-amber-100 text-amber-800'
-                            : c.status === 'Recovered'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-stone-100 text-stone-700'
-                        }`}
-                      >
-                        {c.status}
-                      </span>
-                    </td>
-                    <td className="p-3 text-right">
-                      <button
-                        onClick={() => handleOpenEdit(c)}
-                        className="px-2.5 py-1 text-xs font-semibold text-stone-700 bg-stone-100 hover:bg-stone-200 rounded cursor-pointer"
-                      >
-                        Update
-                      </button>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {filteredCases.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="p-8 text-center text-stone-400">
+                      No clinical health cases found.
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                ) : (
+                  filteredCases.map(c => (
+                    <tr key={c.id} className="hover:bg-stone-50/70">
+                      <td className="p-3 font-semibold text-stone-900">{c.date}</td>
+                      <td className="p-3 font-bold text-emerald-800">{c.animalId}</td>
+                      <td className="p-3">
+                        <span className="font-bold text-stone-900 block">{c.problem}</span>
+                        {c.symptoms && (
+                          <span className="text-[10px] text-stone-500">{c.symptoms}</span>
+                        )}
+                      </td>
+                      <td className="p-3 text-stone-600">
+                        {c.medicine ? `${c.medicine} (${c.dose || '-'})` : '-'}
+                      </td>
+                      <td className="p-3 font-medium text-stone-600">{c.followUpDate || '-'}</td>
+                      <td className="p-3 font-mono">{c.cost ? `Rs. ${Number(c.cost).toLocaleString()}` : '-'}</td>
+                      <td className="p-3">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            c.status === 'Open'
+                              ? 'bg-rose-100 text-rose-800'
+                              : c.status === 'Under Treatment'
+                              ? 'bg-amber-100 text-amber-800'
+                              : c.status === 'Recovered'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-stone-100 text-stone-700'
+                          }`}
+                        >
+                          {c.status}
+                        </span>
+                      </td>
+                      <td className="p-3 text-right">
+                        <button
+                          onClick={() => handleOpenEditCase(c)}
+                          className="px-2.5 py-1 text-xs font-semibold text-stone-700 bg-stone-100 hover:bg-stone-200 rounded cursor-pointer"
+                        >
+                          Update
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          /* Vaccination Table */
+          <div className="flex-1 min-h-0 overflow-y-auto">
+            <table className="w-full text-left text-xs text-stone-700">
+              <thead className="sticky top-0 z-10 bg-stone-50 text-[11px] font-bold uppercase tracking-wider text-stone-500 border-b border-stone-200">
+                <tr>
+                  <th className="p-3">Animal ID</th>
+                  <th className="p-3">Vaccine / Disease</th>
+                  <th className="p-3">Product & Dose</th>
+                  <th className="p-3">Administered Date</th>
+                  <th className="p-3">Next Due Date</th>
+                  <th className="p-3">Provider</th>
+                  <th className="p-3">Cost</th>
+                  <th className="p-3">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {filteredVacs.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="p-8 text-center text-stone-400">
+                      No vaccination or deworming records found.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredVacs.map(v => {
+                    const isOverdue = v.nextDueDate && v.nextDueDate < todayStr;
+                    return (
+                      <tr key={v.id} className="hover:bg-stone-50/70">
+                        <td className="p-3 font-bold text-emerald-800">{v.animalId}</td>
+                        <td className="p-3 font-semibold text-stone-900">{v.vaccineType || v.vaccine}</td>
+                        <td className="p-3 text-stone-600">
+                          {v.product || '-'} {v.dose && <span className="text-stone-400">({v.dose})</span>}
+                        </td>
+                        <td className="p-3 font-medium text-stone-700">{v.lastDate || v.administeredDate}</td>
+                        <td className="p-3 font-bold">
+                          {v.nextDueDate ? (
+                            <span className={isOverdue ? 'text-rose-600' : 'text-emerald-700'}>
+                              {v.nextDueDate}
+                            </span>
+                          ) : (
+                            '-'
+                          )}
+                        </td>
+                        <td className="p-3 text-stone-600">{v.provider || '-'}</td>
+                        <td className="p-3 font-mono">{v.cost ? `Rs. ${Number(v.cost).toLocaleString()}` : '-'}</td>
+                        <td className="p-3">
+                          {isOverdue ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">
+                              <AlertTriangle className="w-3 h-3 text-rose-600" /> Overdue
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                              <CheckCircle className="w-3 h-3 text-emerald-600" /> Up-to-date
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
-      {/* Add / Edit Modal */}
+      {/* Record / Edit Health Case Modal */}
       <Modal
-        title={editingCase ? `Update Health Case: ${editingCase.animalId}` : 'New Health Case'}
-        isOpen={showAddModal}
-        onClose={() => setShowAddModal(false)}
+        title={editingCase ? `Update Health Case: ${editingCase.animalId}` : 'New Clinical Health Case'}
+        isOpen={showCaseModal}
+        onClose={() => setShowCaseModal(false)}
         footer={
           <>
             <button
-              onClick={() => setShowAddModal(false)}
+              onClick={() => setShowCaseModal(false)}
               className="px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-lg cursor-pointer"
             >
               Cancel
@@ -250,7 +468,7 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
               onClick={handleSaveCase}
               className="px-4 py-2 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg cursor-pointer"
             >
-              Save Health Case
+              Save Case
             </button>
           </>
         }
@@ -260,8 +478,8 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
             <div>
               <label className="block text-stone-600 font-semibold mb-1">Animal *</label>
               <select
-                value={formData.animalId}
-                onChange={e => setFormData({ ...formData, animalId: e.target.value })}
+                value={caseForm.animalId}
+                onChange={e => setCaseForm({ ...caseForm, animalId: e.target.value })}
                 className="w-full px-3 py-1.5 border border-stone-200 rounded-lg bg-white"
               >
                 {cows.map(cow => (
@@ -275,8 +493,8 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
               <label className="block text-stone-600 font-semibold mb-1">Date *</label>
               <input
                 type="date"
-                value={formData.date}
-                onChange={e => setFormData({ ...formData, date: e.target.value })}
+                value={caseForm.date}
+                onChange={e => setCaseForm({ ...caseForm, date: e.target.value })}
                 className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
               />
             </div>
@@ -287,8 +505,8 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
             <input
               type="text"
               placeholder="e.g. Mastitis in left rear quarter, off-feed, fever"
-              value={formData.problem}
-              onChange={e => setFormData({ ...formData, problem: e.target.value })}
+              value={caseForm.problem}
+              onChange={e => setCaseForm({ ...caseForm, problem: e.target.value })}
               className="w-full px-3 py-2 border border-stone-300 rounded-lg font-medium"
             />
           </div>
@@ -299,8 +517,8 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
               <input
                 type="text"
                 placeholder="e.g. Penicillin, Flunixin"
-                value={formData.medicine}
-                onChange={e => setFormData({ ...formData, medicine: e.target.value })}
+                value={caseForm.medicine}
+                onChange={e => setCaseForm({ ...caseForm, medicine: e.target.value })}
                 className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
               />
             </div>
@@ -309,8 +527,8 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
               <input
                 type="text"
                 placeholder="e.g. 20ml IM daily"
-                value={formData.dose}
-                onChange={e => setFormData({ ...formData, dose: e.target.value })}
+                value={caseForm.dose}
+                onChange={e => setCaseForm({ ...caseForm, dose: e.target.value })}
                 className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
               />
             </div>
@@ -320,8 +538,8 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
             <div>
               <label className="block text-stone-600 font-semibold mb-1">Status</label>
               <select
-                value={formData.status}
-                onChange={e => setFormData({ ...formData, status: e.target.value as any })}
+                value={caseForm.status}
+                onChange={e => setCaseForm({ ...caseForm, status: e.target.value as any })}
                 className="w-full px-3 py-1.5 border border-stone-200 rounded-lg bg-white"
               >
                 <option value="Open">Open</option>
@@ -335,8 +553,8 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
               <label className="block text-stone-600 font-semibold mb-1">Follow-up Date</label>
               <input
                 type="date"
-                value={formData.followUpDate}
-                onChange={e => setFormData({ ...formData, followUpDate: e.target.value })}
+                value={caseForm.followUpDate}
+                onChange={e => setCaseForm({ ...caseForm, followUpDate: e.target.value })}
                 className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
               />
             </div>
@@ -348,8 +566,8 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
               <input
                 type="text"
                 placeholder="e.g. Dr. Tariq"
-                value={formData.provider}
-                onChange={e => setFormData({ ...formData, provider: e.target.value })}
+                value={caseForm.provider}
+                onChange={e => setCaseForm({ ...caseForm, provider: e.target.value })}
                 className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
               />
             </div>
@@ -358,8 +576,8 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
               <input
                 type="number"
                 placeholder="0"
-                value={formData.cost}
-                onChange={e => setFormData({ ...formData, cost: e.target.value })}
+                value={caseForm.cost}
+                onChange={e => setCaseForm({ ...caseForm, cost: e.target.value })}
                 className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
               />
             </div>
@@ -369,8 +587,139 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
             <label className="block text-stone-600 font-semibold mb-1">Diagnosis Notes</label>
             <textarea
               rows={2}
-              value={formData.notes}
-              onChange={e => setFormData({ ...formData, notes: e.target.value })}
+              value={caseForm.notes}
+              onChange={e => setCaseForm({ ...caseForm, notes: e.target.value })}
+              className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+            />
+          </div>
+        </div>
+      </Modal>
+
+      {/* Record Vaccination Modal */}
+      <Modal
+        title="Record Vaccination or Deworming"
+        isOpen={showVacModal}
+        onClose={() => setShowVacModal(false)}
+        footer={
+          <>
+            <button
+              onClick={() => setShowVacModal(false)}
+              className="px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-lg cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleSaveVaccination}
+              className="px-4 py-2 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg cursor-pointer"
+            >
+              Save Vaccination
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          <div>
+            <label className="block text-stone-600 font-semibold mb-1">Animal Ear Tag / ID *</label>
+            <AnimalSearchInput
+              animals={cows}
+              value={vacForm.animalId}
+              onChange={id => setVacForm({ ...vacForm, animalId: id })}
+              placeholder="Search ID, tag, breed..."
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-stone-600 font-semibold mb-1">Vaccine / Disease *</label>
+              <select
+                value={vacForm.vaccineType}
+                onChange={e => setVacForm({ ...vacForm, vaccineType: e.target.value })}
+                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg bg-white"
+              >
+                <option value="FMD">Foot and Mouth (FMD)</option>
+                <option value="HS">Hemorrhagic Septicemia (HS)</option>
+                <option value="BQ">Blackleg / Black Quarter (BQ)</option>
+                <option value="Anthrax">Anthrax</option>
+                <option value="Brucellosis">Brucellosis (RB51/S19)</option>
+                <option value="Deworming">Internal Dewormer (Albendazole/Ivermectin)</option>
+                <option value="Theileria">Theileriosis (Tick Fever)</option>
+                <option value="Other">Other Vaccine</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-stone-600 font-semibold mb-1">Product / Brand</label>
+              <input
+                type="text"
+                placeholder="e.g. Aftovaxpur"
+                value={vacForm.product}
+                onChange={e => setVacForm({ ...vacForm, product: e.target.value })}
+                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-stone-600 font-semibold mb-1">Date Given *</label>
+              <input
+                type="date"
+                value={vacForm.lastDate}
+                onChange={e => setVacForm({ ...vacForm, lastDate: e.target.value })}
+                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-stone-600 font-semibold mb-1">Next Due Date *</label>
+              <input
+                type="date"
+                value={vacForm.nextDueDate}
+                onChange={e => setVacForm({ ...vacForm, nextDueDate: e.target.value })}
+                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-stone-600 font-semibold mb-1">Dose & Route</label>
+              <input
+                type="text"
+                placeholder="e.g. 2ml SC"
+                value={vacForm.dose}
+                onChange={e => setVacForm({ ...vacForm, dose: e.target.value })}
+                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-stone-600 font-semibold mb-1">Cost (Rs.)</label>
+              <input
+                type="number"
+                placeholder="0"
+                value={vacForm.cost}
+                onChange={e => setVacForm({ ...vacForm, cost: e.target.value })}
+                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-stone-600 font-semibold mb-1">Administered By / Provider</label>
+            <input
+              type="text"
+              placeholder="e.g. Govt Vet Hospital / Staff Tech"
+              value={vacForm.provider}
+              onChange={e => setVacForm({ ...vacForm, provider: e.target.value })}
+              className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+            />
+          </div>
+
+          <div>
+            <label className="block text-stone-600 font-semibold mb-1">Notes</label>
+            <textarea
+              rows={2}
+              placeholder="e.g. Batch #, reaction or follow-up notes"
+              value={vacForm.notes}
+              onChange={e => setVacForm({ ...vacForm, notes: e.target.value })}
               className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
             />
           </div>

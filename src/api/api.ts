@@ -145,6 +145,29 @@ export const api = {
     }
   },
 
+  async saveMilkShift(shift: any) {
+    try {
+      return await fetchJson<any>('/api/milk/shifts', {
+        method: 'POST',
+        body: JSON.stringify(shift),
+      });
+    } catch (err: any) {
+      if (err?.isApiError) throw err;
+      return getLocalApp().saveMilkShift(shift);
+    }
+  },
+
+  async deleteMilkShift(id: string) {
+    try {
+      return await fetchJson<any>(`/api/milk/shifts/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+    } catch (err: any) {
+      if (err?.isApiError) throw err;
+      return getLocalApp().deleteMilkShift(id);
+    }
+  },
+
   async getMilkTotals(fromDate?: string, toDate?: string) {
     try {
       const query = new URLSearchParams();

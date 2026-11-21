@@ -51,6 +51,7 @@ export interface IMilkRepository {
   listAnimalMilkHistory(animalId: string, limit?: number): Promise<MilkIndividualEntry[]>;
   getShifts(): Promise<MilkShiftConfig[]>;
   saveShift(shift: MilkShiftConfig): Promise<MilkShiftConfig>;
+  deleteShift?(id: string): Promise<boolean>;
   recordCorrection(record: MilkCorrectionRecord): Promise<void>;
   listCorrections(date?: string, shift?: string): Promise<MilkCorrectionRecord[]>;
 }

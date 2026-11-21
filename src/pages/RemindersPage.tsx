@@ -11,8 +11,8 @@ interface RemindersPageProps {
 
 const moduleToTab: Record<string, NavItem> = {
   health: 'health',
-  vaccine: 'vaccination',
-  vaccination: 'vaccination',
+  vaccine: 'health',
+  vaccination: 'health',
   milk: 'milk',
   milking: 'milk',
   feed: 'feed',
@@ -25,8 +25,8 @@ const moduleToTab: Record<string, NavItem> = {
   worker: 'workers',
   expenses: 'expenses',
   expense: 'expenses',
-  animal: 'animals',
-  animals: 'animals',
+  animal: 'cowprofiles',
+  animals: 'cowprofiles',
 };
 
 export const RemindersPage: React.FC<RemindersPageProps> = ({ onNavigateToModule, autoOpenNonce }) => {

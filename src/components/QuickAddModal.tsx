@@ -24,17 +24,14 @@ interface QuickAddModalProps {
 
 export const QuickAddModal: React.FC<QuickAddModalProps> = ({ isOpen, onClose, onNavigate }) => {
   const actions = [
-    { label: '🐄 Female Animal', tab: 'animals' as NavItem, icon: ChevronRight, desc: 'Register dairy cow / heifer' },
-    { label: '🐂 Male Animal', tab: 'male' as NavItem, icon: ChevronRight, desc: 'Register bull / male calf' },
+    { label: '🐄 Add Cattle / Animal', tab: 'cowprofiles' as NavItem, icon: ChevronRight, desc: 'Register dairy cow, heifer or bull' },
     { label: '🥛 Daily Milk Record', tab: 'milk' as NavItem, icon: Milk, desc: 'Log morning / evening yield' },
     { label: '🌾 Feed Consumption', tab: 'feed' as NavItem, icon: Wheat, desc: 'Distribute silage / concentrate' },
     { label: '📦 Stock Movement', tab: 'inventory' as NavItem, icon: Package, desc: 'Stock in / out / wastage' },
-    { label: '💉 Veterinary Case', tab: 'health' as NavItem, icon: Stethoscope, desc: 'Clinical diagnosis & treatment' },
-    { label: '🛡️ Vaccination / Deworming', tab: 'vaccination' as NavItem, icon: Syringe, desc: 'Immunization schedule' },
+    { label: '💉 Health & Vaccination', tab: 'health' as NavItem, icon: Stethoscope, desc: 'Clinical diagnosis & vaccines' },
     { label: '🔄 Breeding / Insemination', tab: 'breeding' as NavItem, icon: GitBranch, desc: 'AI service or calving' },
-    { label: '🚚 Milk Sale Invoice', tab: 'deliveries' as NavItem, icon: Truck, desc: 'Issue delivery receipt' },
-    { label: '👥 New Milk Customer', tab: 'customers' as NavItem, icon: Users, desc: 'Commercial dairy buyer' },
-    { label: '🧾 Farm Expense', tab: 'expenses' as NavItem, icon: Receipt, desc: 'Operational outlay' },
+    { label: '🚚 Milk Sale Invoice', tab: 'deliveries' as NavItem, icon: Truck, desc: 'Issue instant cash receipt' },
+    { label: '🧾 Farm Expense', tab: 'expenses' as NavItem, icon: Receipt, desc: 'Operational cash outlay' },
     { label: '👷 Farm Worker', tab: 'workers' as NavItem, icon: UserCheck, desc: 'Employee / salary staff' },
     { label: '🔔 Reminder / Task', tab: 'tasks' as NavItem, icon: Bell, desc: 'Action item & follow-up' },
   ];

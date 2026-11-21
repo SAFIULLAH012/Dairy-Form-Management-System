@@ -1,28 +1,66 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Sidebar, NavItem } from './components/Sidebar.tsx';
 import { Header } from './components/Header.tsx';
 import { QuickAddModal } from './components/QuickAddModal.tsx';
 import { DashboardPage } from './pages/DashboardPage.tsx';
-import { AnimalsPage } from './pages/AnimalsPage.tsx';
-import { MaleAnimalsPage } from './pages/MaleAnimalsPage.tsx';
 import { CowProfilesPage } from './pages/CowProfilesPage.tsx';
 import { MilkPage } from './pages/MilkPage.tsx';
 import { SalesPage } from './pages/SalesPage.tsx';
-import { CustomersPage } from './pages/CustomersPage.tsx';
 import { FeedPage } from './pages/FeedPage.tsx';
 import { InventoryPage } from './pages/InventoryPage.tsx';
 import { HealthPage } from './pages/HealthPage.tsx';
-import { VaccinationPage } from './pages/VaccinationPage.tsx';
 import { BreedingPage } from './pages/BreedingPage.tsx';
 import { RemindersPage } from './pages/RemindersPage.tsx';
 import { WorkersPage } from './pages/WorkersPage.tsx';
 import { ExpensesPage } from './pages/ExpensesPage.tsx';
-import { ReportsPage } from './pages/ReportsPage.tsx';
-import { AuditReportPage } from './pages/AuditReportPage.tsx';
-import { AllCowsMasterReportPage } from './pages/AllCowsMasterReportPage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { api } from './api/api.ts';
+import { Bell, X, ArrowRight, Milk } from 'lucide-react';
+
+function playShiftReminderSound() {
+  try {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+
+    const osc1 = ctx.createOscillator();
+    const gain1 = ctx.createGain();
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(523.25, now);
+    gain1.gain.setValueAtTime(0.18, now);
+    gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+    osc1.connect(gain1);
+    gain1.connect(ctx.destination);
+    osc1.start(now);
+    osc1.stop(now + 0.35);
+
+    const osc2 = ctx.createOscillator();
+    const gain2 = ctx.createGain();
+    osc2.type = 'sine';
+    osc2.frequency.setValueAtTime(659.25, now + 0.18);
+    gain2.gain.setValueAtTime(0.22, now + 0.18);
+    gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+    osc2.connect(gain2);
+    gain2.connect(ctx.destination);
+    osc2.start(now + 0.18);
+    osc2.stop(now + 0.65);
+
+    const osc3 = ctx.createOscillator();
+    const gain3 = ctx.createGain();
+    osc3.type = 'triangle';
+    osc3.frequency.setValueAtTime(783.99, now + 0.38);
+    gain3.gain.setValueAtTime(0.25, now + 0.38);
+    gain3.gain.exponentialRampToValueAtTime(0.001, now + 1.1);
+    osc3.connect(gain3);
+    gain3.connect(ctx.destination);
+    osc3.start(now + 0.38);
+    osc3.stop(now + 1.1);
+  } catch {
+    // AudioContext blocked or unsupported
+  }
+}
 
 export default function App() {
   const [currentTab, setCurrentTab] = useState<NavItem>('dashboard');
@@ -30,6 +68,9 @@ export default function App() {
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const [autoOpenTarget, setAutoOpenTarget] = useState<{ tab: NavItem; nonce: number } | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
+  const [activeShiftAlert, setActiveShiftAlert] = useState<{ shiftName: string; time: string } | null>(null);
+
+  const alertedKeysRef = useRef<Set<string>>(new Set());
 
   const handleQuickAddNavigate = (tab: NavItem) => {
     setCurrentTab(tab);
@@ -51,30 +92,103 @@ export default function App() {
     return () => clearInterval(interval);
   }, []);
 
+  // Automated Shift Reminders: Check system clock against saved milking shifts
+  useEffect(() => {
+    const checkMilkingShifts = async () => {
+      try {
+        const shifts = await api.getMilkShifts();
+        if (!Array.isArray(shifts) || shifts.length === 0) return;
+        const now = new Date();
+        const currentHH = String(now.getHours()).padStart(2, '0');
+        const currentMM = String(now.getMinutes()).padStart(2, '0');
+        const currentTime = `${currentHH}:${currentMM}`;
+        const todayStr = now.toISOString().slice(0, 10);
+
+        for (const shift of shifts) {
+          if (!shift.active) continue;
+          const shiftTime = (shift.startTime || '').slice(0, 5);
+          if (shiftTime === currentTime) {
+            const alertKey = `${shift.id || shift.name}_${todayStr}_${currentTime}`;
+            if (!alertedKeysRef.current.has(alertKey)) {
+              alertedKeysRef.current.add(alertKey);
+              setActiveShiftAlert({ shiftName: shift.name, time: shiftTime });
+              playShiftReminderSound();
+              break;
+            }
+          }
+        }
+      } catch {
+        // ignore offline errors
+      }
+    };
+
+    checkMilkingShifts();
+    const shiftInterval = setInterval(checkMilkingShifts, 20000);
+    return () => clearInterval(shiftInterval);
+  }, []);
+
+  // Auto-dismiss alert after 15 seconds
+  useEffect(() => {
+    if (!activeShiftAlert) return;
+    const t = setTimeout(() => {
+      setActiveShiftAlert(null);
+    }, 15000);
+    return () => clearTimeout(t);
+  }, [activeShiftAlert]);
+
   const pageTitles: Record<NavItem, string> = {
     dashboard: 'Farm Dashboard',
-    animals: 'Female Herd Management',
-    male: 'Male Animals',
     cowprofiles: 'All Cow Profiles',
+    breeding: 'Breeding, Calving & Calf Growth',
+    health: 'Health, Treatments & Vaccination Schedule',
     milk: 'Daily Milk Production',
-    deliveries: 'Milk Sales & Invoices',
-    customers: 'Customers & Receivables',
+    deliveries: 'Milk Sales & Instant Cash Invoices',
     feed: 'Daily Feed (Maund/KG)',
     inventory: 'Inventory & Stock Management',
-    health: 'Health & Veterinary Cases',
-    vaccination: 'Vaccination & Deworming Schedule',
-    breeding: 'Breeding, Calving & Calf Growth',
-    tasks: 'Task & Reminder Engine',
-    workers: 'Workers, Advances & Salary',
     expenses: 'Farm Expenses & Cash Out',
-    reports: 'Financial & Operational Reports',
-    audit: 'Custom Date Farm Audit',
-    cowmaster: 'All Cows Master Report',
-    settings: 'Farm Settings, Health & Backup',
+    workers: 'Workers, Advances & Salary',
+    tasks: 'Task & Reminder Engine',
+    settings: 'Farm Settings, Milking Shifts & Backup',
   };
 
   return (
-    <div className="min-h-screen bg-[#f3f6f4] text-stone-900 flex font-sans antialiased">
+    <div className="h-screen max-h-screen w-screen overflow-hidden bg-[#f3f6f4] text-stone-900 flex font-sans antialiased">
+      {/* Automated Milking Shift Alert Banner */}
+      {activeShiftAlert && (
+        <div className="fixed top-4 right-4 z-50 animate-in slide-in-from-top-4 duration-300">
+          <div className="bg-[#103b2a] text-white px-4 py-3 rounded-2xl shadow-2xl border border-emerald-500/40 flex items-center gap-3 max-w-md">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center shrink-0 text-emerald-300">
+              <Milk className="w-5 h-5 animate-bounce" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-300 uppercase tracking-wide">
+                <Bell className="w-3.5 h-3.5 animate-pulse" />
+                <span>Shift Reminder · {activeShiftAlert.time}</span>
+              </div>
+              <div className="text-sm font-extrabold truncate">
+                Reminder: {activeShiftAlert.shiftName} Milking Shift
+              </div>
+            </div>
+            <button
+              onClick={() => {
+                setCurrentTab('milk');
+                setActiveShiftAlert(null);
+              }}
+              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold flex items-center gap-1 shadow cursor-pointer transition-colors"
+            >
+              <span>Record</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => setActiveShiftAlert(null)}
+              className="p-1 text-stone-400 hover:text-white rounded-lg transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Sidebar Navigation */}
       <Sidebar
         currentTab={currentTab}
@@ -89,10 +203,10 @@ export default function App() {
       />
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 lg:pl-64">
+      <div className="flex-1 flex flex-col min-w-0 lg:pl-64 h-screen max-h-screen overflow-hidden">
         {/* Top Header */}
         <Header
-          title={pageTitles[currentTab]}
+          title={pageTitles[currentTab] || 'Farm Management'}
           onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
           onOpenTasks={() => {
             setCurrentTab('tasks');
@@ -103,7 +217,7 @@ export default function App() {
         />
 
         {/* Content body */}
-        <main className="flex-1 p-4 lg:p-6 overflow-x-hidden">
+        <main className="flex-1 p-3 lg:p-4 overflow-hidden flex flex-col min-h-0">
           <ErrorBoundary>
             {currentTab === 'dashboard' && (
               <DashboardPage
@@ -114,21 +228,14 @@ export default function App() {
                 onOpenQuickAdd={() => setIsQuickAddOpen(true)}
               />
             )}
-            {currentTab === 'animals' && (
-              <AnimalsPage autoOpenNonce={autoOpenTarget?.tab === 'animals' ? autoOpenTarget.nonce : 0} />
+            {currentTab === 'cowprofiles' && (
+              <CowProfilesPage autoOpenNonce={autoOpenTarget?.tab === 'cowprofiles' ? autoOpenTarget.nonce : 0} />
             )}
-            {currentTab === 'male' && (
-              <MaleAnimalsPage autoOpenNonce={autoOpenTarget?.tab === 'male' ? autoOpenTarget.nonce : 0} />
-            )}
-            {currentTab === 'cowprofiles' && <CowProfilesPage />}
             {currentTab === 'milk' && (
               <MilkPage autoOpenNonce={autoOpenTarget?.tab === 'milk' ? autoOpenTarget.nonce : 0} />
             )}
             {currentTab === 'deliveries' && (
               <SalesPage autoOpenNonce={autoOpenTarget?.tab === 'deliveries' ? autoOpenTarget.nonce : 0} />
-            )}
-            {currentTab === 'customers' && (
-              <CustomersPage autoOpenNonce={autoOpenTarget?.tab === 'customers' ? autoOpenTarget.nonce : 0} />
             )}
             {currentTab === 'feed' && (
               <FeedPage autoOpenNonce={autoOpenTarget?.tab === 'feed' ? autoOpenTarget.nonce : 0} />
@@ -138,9 +245,6 @@ export default function App() {
             )}
             {currentTab === 'health' && (
               <HealthPage autoOpenNonce={autoOpenTarget?.tab === 'health' ? autoOpenTarget.nonce : 0} />
-            )}
-            {currentTab === 'vaccination' && (
-              <VaccinationPage autoOpenNonce={autoOpenTarget?.tab === 'vaccination' ? autoOpenTarget.nonce : 0} />
             )}
             {currentTab === 'breeding' && (
               <BreedingPage autoOpenNonce={autoOpenTarget?.tab === 'breeding' ? autoOpenTarget.nonce : 0} />
@@ -160,9 +264,6 @@ export default function App() {
             {currentTab === 'expenses' && (
               <ExpensesPage autoOpenNonce={autoOpenTarget?.tab === 'expenses' ? autoOpenTarget.nonce : 0} />
             )}
-            {currentTab === 'reports' && <ReportsPage />}
-            {currentTab === 'audit' && <AuditReportPage />}
-            {currentTab === 'cowmaster' && <AllCowsMasterReportPage />}
             {currentTab === 'settings' && <SettingsPage />}
           </ErrorBoundary>
         </main>

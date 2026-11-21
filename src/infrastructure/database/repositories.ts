@@ -403,12 +403,23 @@ export class SQLiteMilkRepository implements IMilkRepository {
   }
 
   async saveShift(shift: MilkShiftConfig): Promise<MilkShiftConfig> {
+    const shiftWithId: MilkShiftConfig = {
+      ...shift,
+      id: shift.id || `SHIFT_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+      active: shift.active !== undefined ? shift.active : true,
+      reminderMinutes: shift.reminderMinutes !== undefined ? shift.reminderMinutes : 30,
+    };
     this.db.run(
       `INSERT OR REPLACE INTO milk_shifts (id, name, start_time, end_time, active, reminder_minutes)
        VALUES (?, ?, ?, ?, ?, ?)`,
-      [shift.id, shift.name, shift.startTime, shift.endTime, shift.active ? 1 : 0, shift.reminderMinutes]
+      [shiftWithId.id, shiftWithId.name, shiftWithId.startTime, shiftWithId.endTime, shiftWithId.active ? 1 : 0, shiftWithId.reminderMinutes]
     );
-    return shift;
+    return shiftWithId;
+  }
+
+  async deleteShift(id: string): Promise<boolean> {
+    this.db.run('DELETE FROM milk_shifts WHERE id = ?', [id]);
+    return true;
   }
 
   async recordCorrection(record: MilkCorrectionRecord): Promise<void> {

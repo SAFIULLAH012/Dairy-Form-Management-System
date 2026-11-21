@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { api } from '../api/api.ts';
 import { calculateAge, addDays } from '../domain/calculations.ts';
+import { Modal } from '../components/Modal.tsx';
 import {
   Search,
   X,
@@ -22,6 +23,8 @@ import {
   Clock,
   Check,
   ChevronDown,
+  Plus,
+  Upload,
 } from 'lucide-react';
 
 // ─── Mini bar chart using canvas-free SVG ───────────────────────────────────
@@ -719,19 +722,48 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
 };
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
-export const CowProfilesPage: React.FC = () => {
+interface CowProfilesPageProps {
+  autoOpenNonce?: number;
+}
+
+export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce }) => {
   const [animals, setAnimals] = useState<any[]>([]);
+  const [groups, setGroups] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [sexFilter, setSexFilter] = useState<'All' | 'Female' | 'Male'>('All');
   const [statusFilter, setStatusFilter] = useState('Active');
   const [selectedAnimal, setSelectedAnimal] = useState<any | null>(null);
 
+  // Add Animal State
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [formData, setFormData] = useState({
+    id: '',
+    sex: 'Female' as 'Female' | 'Male',
+    dob: new Date().toISOString().slice(0, 10),
+    breed: 'Cross',
+    originType: 'Farm Born',
+    purchasePrice: '',
+    supplier: '',
+    group: 'High',
+    simpleState: 'Milking',
+    maleState: 'Adult Sire',
+    notes: '',
+    photoUrl: '',
+  });
+
   const loadAll = async () => {
     setLoading(true);
     try {
-      const data = await api.getAnimals({ status: statusFilter || undefined });
+      const [data, grpList] = await Promise.all([
+        api.getAnimals({ status: statusFilter || undefined }),
+        api.getGroups().catch(() => ['High', 'Medium', 'Low', 'Dry']),
+      ]);
       setAnimals(data);
+      setGroups(grpList);
+      if (grpList.length > 0 && !formData.group) {
+        setFormData(prev => ({ ...prev, group: grpList[0] }));
+      }
     } catch (err) {
       console.error('Failed to load animals', err);
     } finally {
@@ -743,9 +775,142 @@ export const CowProfilesPage: React.FC = () => {
     loadAll();
   }, [statusFilter]);
 
+  useEffect(() => {
+    if (autoOpenNonce) {
+      setShowAddModal(true);
+    }
+  }, [autoOpenNonce]);
+
+  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      alert('Image size should be under 2MB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setFormData(prev => ({ ...prev, photoUrl: reader.result as string }));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveAnimal = async () => {
+    const tag = formData.id.trim();
+    if (!tag) {
+      alert('Animal Tag ID is required.');
+      return;
+    }
+
+    const isDuplicate = animals.some(a => a.id?.toUpperCase() === tag.toUpperCase());
+    if (isDuplicate) {
+      alert(`⚠️ Tag "${tag}" is already registered on this farm! Tag ID must be unique.`);
+      return;
+    }
+
+    let stage = 'Adult';
+    let reproStatus = 'Milking';
+    let milkStatus = 'Milking';
+
+    if (formData.sex === 'Female') {
+      switch (formData.simpleState) {
+        case 'Calf':
+          stage = 'Calf';
+          reproStatus = 'Nil';
+          milkStatus = 'Not Milking';
+          break;
+        case 'Heifer':
+          stage = 'Heifer';
+          reproStatus = 'Open';
+          milkStatus = 'Not Milking';
+          break;
+        case 'Milking':
+          stage = 'Adult';
+          reproStatus = 'Milking';
+          milkStatus = 'Milking';
+          break;
+        case 'Pregnant':
+          stage = 'Adult';
+          reproStatus = 'Pregnant';
+          milkStatus = 'Dry';
+          break;
+        case 'Dry':
+          stage = 'Adult';
+          reproStatus = 'Open';
+          milkStatus = 'Dry';
+          break;
+      }
+    } else {
+      milkStatus = 'Not Milking';
+      switch (formData.maleState) {
+        case 'Bull Calf':
+          stage = 'Calf';
+          reproStatus = 'Immature';
+          break;
+        case 'Young Bull':
+          stage = 'Heifer';
+          reproStatus = 'Immature';
+          break;
+        default:
+          stage = 'Adult';
+          reproStatus = 'Active Sire';
+          break;
+      }
+    }
+
+    const payload: any = {
+      id: tag,
+      cowNumber: tag,
+      tag1: tag,
+      sex: formData.sex,
+      dob: formData.dob || new Date().toISOString().slice(0, 10),
+      breed: formData.breed?.trim() || 'Cross',
+      group: formData.group || (groups[0] || 'High'),
+      stage,
+      reproStatus,
+      milkStatus,
+      status: 'Active',
+      notes: formData.notes?.trim() || undefined,
+      photoUrl: formData.photoUrl || undefined,
+    };
+
+    if (formData.originType === 'Purchased') {
+      const parsedPrice = parseFloat(formData.purchasePrice || '0');
+      payload.purchasePrice = isNaN(parsedPrice) ? 0 : Math.max(0, parsedPrice);
+      payload.supplier = formData.supplier.trim();
+      payload.purchaseDate = new Date().toISOString().slice(0, 10);
+    } else {
+      payload.purchasePrice = 0;
+      payload.supplier = '';
+    }
+
+    try {
+      await api.createAnimal(payload);
+      setShowAddModal(false);
+      setFormData({
+        id: '',
+        sex: 'Female',
+        dob: new Date().toISOString().slice(0, 10),
+        breed: 'Cross',
+        originType: 'Farm Born',
+        purchasePrice: '',
+        supplier: '',
+        group: groups[0] || 'High',
+        simpleState: 'Milking',
+        maleState: 'Adult Sire',
+        notes: '',
+        photoUrl: '',
+      });
+      loadAll();
+    } catch (err: any) {
+      alert(err.message || 'Error saving animal');
+    }
+  };
+
   const filtered = animals.filter(a => {
     const q = searchTerm.toLowerCase();
-    const matchSearch = !q ||
+    const matchSearch =
+      !q ||
       String(a.id || '').toLowerCase().includes(q) ||
       String(a.tag1 || '').toLowerCase().includes(q) ||
       String(a.breed || '').toLowerCase().includes(q) ||
@@ -755,14 +920,14 @@ export const CowProfilesPage: React.FC = () => {
   });
 
   return (
-    <div className="space-y-4 animate-in fade-in duration-150">
+    <div className="h-full flex flex-col overflow-hidden gap-3 animate-in fade-in duration-150">
       {/* Toolbar */}
-      <div className="bg-white border border-stone-200 rounded-xl p-4 shadow-sm flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[220px] max-w-sm">
+      <div className="shrink-0 bg-white border border-stone-200 rounded-xl p-3 shadow-xs flex flex-wrap items-center gap-2.5">
+        <div className="relative flex-1 min-w-[200px] max-w-sm">
           <Search className="w-4 h-4 absolute left-3 top-2.5 text-stone-400" />
           <input
             type="text"
-            placeholder="Search ID, tag, breed, cow number..."
+            placeholder="Search ID, tag, breed, number..."
             value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
             className="w-full pl-9 pr-3 py-1.5 text-xs bg-stone-50 border border-stone-200 rounded-lg focus:outline-none focus:border-emerald-600 focus:bg-white"
@@ -780,7 +945,9 @@ export const CowProfilesPage: React.FC = () => {
             <button
               key={s}
               onClick={() => setSexFilter(s)}
-              className={`px-3 py-1.5 cursor-pointer transition-colors ${sexFilter === s ? 'bg-[#16734b] text-white' : 'bg-white text-stone-600 hover:bg-stone-50'}`}
+              className={`px-3 py-1.5 cursor-pointer transition-colors ${
+                sexFilter === s ? 'bg-[#16734b] text-white' : 'bg-white text-stone-600 hover:bg-stone-50'
+              }`}
             >
               {s === 'Female' ? '♀ Female' : s === 'Male' ? '♂ Male' : 'All'}
             </button>
@@ -799,33 +966,243 @@ export const CowProfilesPage: React.FC = () => {
           <option value="">All Statuses</option>
         </select>
 
-        <span className="ml-auto text-xs font-bold text-stone-500">
+        <span className="text-xs font-bold text-stone-500">
           {filtered.length} animals
         </span>
+
+        {/* Add Animal Button */}
+        <button
+          onClick={() => setShowAddModal(true)}
+          className="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg shadow-xs transition-colors cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Add Animal</span>
+        </button>
       </div>
 
-      {/* Grid */}
-      {loading ? (
-        <div className="flex items-center justify-center h-64">
-          <div className="animate-spin rounded-full h-10 w-10 border-4 border-emerald-600 border-t-transparent" />
-        </div>
-      ) : filtered.length === 0 ? (
-        <div className="bg-white border border-stone-200 rounded-xl p-16 text-center text-stone-400">
-          <div className="text-4xl mb-3">🐄</div>
-          <div className="font-bold text-stone-600 mb-1">No animals found</div>
-          <div className="text-xs">Add animals using Female Cows or Male Animals tabs in the sidebar.</div>
-        </div>
-      ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-          {filtered.map(animal => (
-            <CowCard
-              key={animal.id || Math.random()}
-              animal={animal}
-              onClick={() => setSelectedAnimal(animal)}
+      {/* Grid Container */}
+      <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+        {loading ? (
+          <div className="flex items-center justify-center h-48">
+            <div className="animate-spin rounded-full h-8 w-8 border-3 border-emerald-600 border-t-transparent" />
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="bg-white border border-stone-200 rounded-xl p-12 text-center text-stone-400">
+            <div className="text-4xl mb-3">🐄</div>
+            <div className="font-bold text-stone-600 mb-1">No animals found</div>
+            <div className="text-xs">Click "+ Add Animal" to register a female or male cattle.</div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
+            {filtered.map(animal => (
+              <CowCard
+                key={animal.id || Math.random()}
+                animal={animal}
+                onClick={() => setSelectedAnimal(animal)}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Add Animal Modal */}
+      <Modal
+        title="Register New Cattle Profile"
+        isOpen={showAddModal}
+        onClose={() => setShowAddModal(false)}
+        footer={
+          <>
+            <button
+              onClick={() => setShowAddModal(false)}
+              className="px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-lg cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleSaveAnimal}
+              className="px-4 py-2 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg cursor-pointer"
+            >
+              Save Animal
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-xs max-h-[72vh] overflow-y-auto pr-1">
+          {/* Sex toggle */}
+          <div>
+            <label className="block text-stone-700 font-bold mb-1">Sex / Gender *</label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setFormData({ ...formData, sex: 'Female' })}
+                className={`py-2 px-3 rounded-lg border font-bold text-center cursor-pointer transition-colors ${
+                  formData.sex === 'Female'
+                    ? 'bg-pink-50 border-pink-400 text-pink-700'
+                    : 'bg-stone-50 border-stone-200 text-stone-600'
+                }`}
+              >
+                ♀ Female (Cow / Heifer)
+              </button>
+              <button
+                type="button"
+                onClick={() => setFormData({ ...formData, sex: 'Male' })}
+                className={`py-2 px-3 rounded-lg border font-bold text-center cursor-pointer transition-colors ${
+                  formData.sex === 'Male'
+                    ? 'bg-sky-50 border-sky-400 text-sky-700'
+                    : 'bg-stone-50 border-stone-200 text-stone-600'
+                }`}
+              >
+                ♂ Male (Bull / Sire)
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-stone-600 font-semibold mb-1">Ear Tag / ID Number *</label>
+              <input
+                type="text"
+                placeholder="e.g. COW-101 or 405"
+                value={formData.id}
+                onChange={e => setFormData({ ...formData, id: e.target.value })}
+                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg font-bold"
+              />
+            </div>
+            <div>
+              <label className="block text-stone-600 font-semibold mb-1">Breed *</label>
+              <input
+                type="text"
+                placeholder="e.g. Sahiwal, Holstein, Cross"
+                value={formData.breed}
+                onChange={e => setFormData({ ...formData, breed: e.target.value })}
+                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-stone-600 font-semibold mb-1">Date of Birth</label>
+              <input
+                type="date"
+                value={formData.dob}
+                onChange={e => setFormData({ ...formData, dob: e.target.value })}
+                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-stone-600 font-semibold mb-1">Group / Shed</label>
+              <select
+                value={formData.group}
+                onChange={e => setFormData({ ...formData, group: e.target.value })}
+                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg bg-white"
+              >
+                {groups.map(g => (
+                  <option key={g} value={g}>{g}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Life Stage */}
+          {formData.sex === 'Female' ? (
+            <div>
+              <label className="block text-stone-600 font-semibold mb-1">Current Production State</label>
+              <select
+                value={formData.simpleState}
+                onChange={e => setFormData({ ...formData, simpleState: e.target.value })}
+                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg bg-white"
+              >
+                <option value="Milking">Milking Cow</option>
+                <option value="Pregnant">Pregnant & Dry</option>
+                <option value="Dry">Dry Cow</option>
+                <option value="Heifer">Heifer (Not Yet Calved)</option>
+                <option value="Calf">Calf</option>
+              </select>
+            </div>
+          ) : (
+            <div>
+              <label className="block text-stone-600 font-semibold mb-1">Male Life Stage</label>
+              <select
+                value={formData.maleState}
+                onChange={e => setFormData({ ...formData, maleState: e.target.value })}
+                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg bg-white"
+              >
+                <option value="Adult Sire">Adult Breeding Bull</option>
+                <option value="Young Bull">Young Growing Bull</option>
+                <option value="Bull Calf">Bull Calf</option>
+              </select>
+            </div>
+          )}
+
+          {/* Origin */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-stone-600 font-semibold mb-1">Origin</label>
+              <select
+                value={formData.originType}
+                onChange={e => setFormData({ ...formData, originType: e.target.value })}
+                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg bg-white"
+              >
+                <option value="Farm Born">Farm Born</option>
+                <option value="Purchased">Purchased</option>
+              </select>
+            </div>
+            {formData.originType === 'Purchased' && (
+              <div>
+                <label className="block text-stone-600 font-semibold mb-1">Purchase Price (Rs.)</label>
+                <input
+                  type="number"
+                  placeholder="e.g. 250000"
+                  value={formData.purchasePrice}
+                  onChange={e => setFormData({ ...formData, purchasePrice: e.target.value })}
+                  className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                />
+              </div>
+            )}
+          </div>
+
+          {formData.originType === 'Purchased' && (
+            <div>
+              <label className="block text-stone-600 font-semibold mb-1">Seller / Supplier Name</label>
+              <input
+                type="text"
+                placeholder="Market or Seller name"
+                value={formData.supplier}
+                onChange={e => setFormData({ ...formData, supplier: e.target.value })}
+                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+              />
+            </div>
+          )}
+
+          {/* Notes */}
+          <div>
+            <label className="block text-stone-600 font-semibold mb-1">Notes / Identification Marks</label>
+            <textarea
+              rows={2}
+              placeholder="e.g. White spot on forehead, high pedigree"
+              value={formData.notes}
+              onChange={e => setFormData({ ...formData, notes: e.target.value })}
+              className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
             />
-          ))}
+          </div>
+
+          {/* Photo */}
+          <div>
+            <label className="block text-stone-600 font-semibold mb-1">Photo (Optional)</label>
+            <div className="flex items-center gap-3">
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-stone-100 hover:bg-stone-200 rounded-lg cursor-pointer text-stone-700 font-medium">
+                <Upload className="w-3.5 h-3.5" />
+                <span>Upload Image</span>
+                <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
+              </label>
+              {formData.photoUrl && (
+                <img src={formData.photoUrl} alt="Preview" className="w-10 h-10 rounded-lg object-cover border" />
+              )}
+            </div>
+          </div>
         </div>
-      )}
+      </Modal>
 
       {/* Profile Slide-in Panel */}
       {selectedAnimal && (

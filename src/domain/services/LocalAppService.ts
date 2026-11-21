@@ -232,6 +232,19 @@ export class LocalAppService {
     return this.milkRepo.getShifts();
   }
 
+  async saveMilkShift(shift: any) {
+    await this.ensureInit();
+    return this.milkRepo.saveShift(shift);
+  }
+
+  async deleteMilkShift(id: string) {
+    await this.ensureInit();
+    if (this.milkRepo.deleteShift) {
+      return this.milkRepo.deleteShift(id);
+    }
+    return true;
+  }
+
   async getMilkTotals(fromDate?: string, toDate?: string) {
     await this.ensureInit();
     return this.milkRepo.listTotalEntries(fromDate, toDate);

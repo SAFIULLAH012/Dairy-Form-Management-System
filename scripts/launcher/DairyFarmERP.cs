@@ -228,11 +228,22 @@ namespace DairyFarmERP
 
                 if (!string.IsNullOrEmpty(browserPath))
                 {
-                    // Clean application window: --app URL without PWA registration delay or profile morphing
+                    string profileDir = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "BA Farm",
+                        "browser_profile"
+                    );
+                    try
+                    {
+                        if (!Directory.Exists(profileDir)) Directory.CreateDirectory(profileDir);
+                    }
+                    catch { }
+
+                    // Clean application window: dedicated isolated profile without PWA morphing or collisions
                     ProcessStartInfo psi = new ProcessStartInfo
                     {
                         FileName = browserPath,
-                        Arguments = "--app=\"" + APP_URL + "\" --new-window --window-size=1366,850",
+                        Arguments = "--app=\"" + APP_URL + "\" --new-window --window-size=1366,850 --user-data-dir=\"" + profileDir + "\" --no-first-run --no-default-browser-check",
                         UseShellExecute = false
                     };
                     Process.Start(psi);

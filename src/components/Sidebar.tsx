@@ -25,23 +25,16 @@ import {
 
 export type NavItem =
   | 'dashboard'
-  | 'animals'
-  | 'male'
   | 'cowprofiles'
+  | 'breeding'
+  | 'health'
   | 'milk'
-  | 'deliveries'
-  | 'customers'
   | 'feed'
   | 'inventory'
-  | 'health'
-  | 'vaccination'
-  | 'breeding'
-  | 'tasks'
-  | 'workers'
+  | 'deliveries'
   | 'expenses'
-  | 'reports'
-  | 'audit'
-  | 'cowmaster'
+  | 'workers'
+  | 'tasks'
   | 'settings';
 
 interface SidebarProps {
@@ -79,11 +72,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       group: 'Herd Management',
       items: [
         { id: 'cowprofiles', label: 'All Cow Profiles', icon: LayoutGrid },
-        { id: 'animals', label: 'Female Cows / Animals', icon: ChevronRight },
-        { id: 'male', label: 'Male Animals', icon: ChevronRight },
         { id: 'breeding', label: 'Breeding & Calves', icon: GitBranch },
         { id: 'health', label: 'Health & Vet', icon: Stethoscope },
-        { id: 'vaccination', label: 'Vaccination Schedule', icon: Syringe },
       ],
     },
     {
@@ -98,17 +88,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       group: 'Sales & Finance',
       items: [
         { id: 'deliveries', label: 'Milk Sales & Invoices', icon: Truck },
-        { id: 'customers', label: 'Customers & Receivables', icon: Users },
         { id: 'expenses', label: 'Expenses & Cash Out', icon: Receipt },
         { id: 'workers', label: 'Workers & Advances', icon: UserCheck },
-        { id: 'reports', label: 'Financial & Herd Reports', icon: BarChart3 },
-      ],
-    },
-    {
-      group: 'Reports & Audit',
-      items: [
-        { id: 'audit', label: 'Farm Audit Report', icon: ClipboardList },
-        { id: 'cowmaster', label: 'All Cows Master Report', icon: FileSpreadsheet },
       ],
     },
     {

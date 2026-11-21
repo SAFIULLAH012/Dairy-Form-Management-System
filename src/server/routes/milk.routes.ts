@@ -15,6 +15,26 @@ export function createMilkRoutes(container: AppContainer): Router {
     }
   });
 
+  router.post('/shifts', async (req: Request, res: Response) => {
+    try {
+      const saved = await milkRepo.saveShift(req.body);
+      res.json(saved);
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  router.delete('/shifts/:id', async (req: Request, res: Response) => {
+    try {
+      if (milkRepo.deleteShift) {
+        await milkRepo.deleteShift(req.params.id);
+      }
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
   router.get('/total', async (req: Request, res: Response) => {
     try {
       const fromDate = req.query.fromDate as string | undefined;
