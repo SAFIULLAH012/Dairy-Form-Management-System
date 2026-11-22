@@ -25,6 +25,7 @@ import {
   ChevronDown,
   Plus,
   Upload,
+  Wheat,
 } from 'lucide-react';
 
 // ─── Mini bar chart using canvas-free SVG ───────────────────────────────────
@@ -111,7 +112,7 @@ const CowCard: React.FC<{ animal: any; onClick: () => void }> = ({ animal, onCli
           <div className="font-extrabold text-stone-900 text-sm truncate group-hover:text-emerald-700 transition-colors">
             {animal.id}
           </div>
-          {animal.tag1 && (
+          {animal.tag1 && animal.tag1 !== animal.id && (
             <div className="text-[10px] text-stone-400 flex items-center gap-1 mt-0.5">
               <Tag className="w-2.5 h-2.5" /> {animal.tag1}
             </div>
@@ -152,19 +153,24 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
   const [breedingRecords, setBreedingRecords] = useState<any[]>([]);
   const [vaccinations, setVaccinations] = useState<any[]>([]);
   const [timeline, setTimeline] = useState<any[]>([]);
+  const [feedHistory, setFeedHistory] = useState<any[]>([]);
+  const [groupCowCount, setGroupCowCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [updatingRepro, setUpdatingRepro] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
     try {
-      const [anim, milk, health, breeding, vacs, hist] = await Promise.all([
+      const targetGroup = initialAnimal.group || 'High';
+      const [anim, milk, health, breeding, vacs, hist, feedTxs, grpAnimals] = await Promise.all([
         api.getAnimal(initialAnimal.id),
         api.getAnimalMilkHistory(initialAnimal.id),
         api.getHealthCases(initialAnimal.id),
         api.getBreedingRecords(initialAnimal.id),
         api.getVaccinations(initialAnimal.id),
         api.getTimeline(initialAnimal.id),
+        api.getFeedTransactions(undefined, undefined, targetGroup).catch(() => []),
+        api.getAnimals({ status: 'Active', group: targetGroup }).catch(() => []),
       ]);
       if (anim) setCurAnimal(anim);
       setMilkHistory(milk || []);
@@ -172,6 +178,8 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
       setBreedingRecords(breeding || []);
       setVaccinations(vacs || []);
       setTimeline(hist || []);
+      setFeedHistory(feedTxs || []);
+      setGroupCowCount((grpAnimals && grpAnimals.length) || 1);
     } catch (e) {
       console.error('Failed to load animal detail', e);
     } finally {
@@ -182,6 +190,27 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
   useEffect(() => {
     loadData();
   }, [initialAnimal.id]);
+
+  // Feed & Daily Cost Calculations (Rozana Khercha)
+  let totalFeedMaund = 0;
+  let totalFeedKg = 0;
+  let totalFeedCost = 0;
+  const distinctFeedDays = new Set<string>();
+
+  for (const f of feedHistory) {
+    const cCount = f.cowCount > 0 ? f.cowCount : (groupCowCount || 1);
+    const m = (f.maund || 0) / cCount;
+    const k = (f.kg || f.maund * 40 || 0) / cCount;
+    const c = (f.totalCost || 0) / cCount;
+    totalFeedMaund += m;
+    totalFeedKg += k;
+    totalFeedCost += c;
+    if (f.date) distinctFeedDays.add(f.date);
+  }
+
+  const daysFedCount = Math.max(1, distinctFeedDays.size);
+  const avgDailyMaund = feedHistory.length > 0 ? totalFeedMaund / daysFedCount : 0;
+  const avgDailyCost = feedHistory.length > 0 ? totalFeedCost / daysFedCount : 0;
 
   // Breeding & Pregnancy Calculations
   const sortedBreeding = [...breedingRecords].sort(
@@ -540,6 +569,117 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
               </div>
             )}
 
+            {/* ─── DAILY FEED INTAKE & FEED COST (ROZANA KHERCHA) ────────────────────── */}
+            <div className="bg-white border border-stone-200 rounded-xl p-4 space-y-3.5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Wheat className="w-4 h-4 text-amber-600" />
+                  <span className="font-bold text-stone-800 text-sm">
+                    Feed Intake & Daily Feed Cost ({curAnimal.group || 'High'} Group)
+                  </span>
+                </div>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                  {groupCowCount > 0 ? `${groupCowCount} Cows in Group` : 'Per-Cow Share'}
+                </span>
+              </div>
+
+              {/* Feed Cost & Intake Summary Cards */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-2.5 text-center">
+                  <span className="text-[10px] text-amber-800 font-bold uppercase tracking-wider block">
+                    Daily Intake (Avg)
+                  </span>
+                  <div className="text-base font-black text-amber-950 mt-0.5">
+                    {avgDailyMaund.toFixed(2)} Mann
+                  </div>
+                  <span className="text-[10px] text-amber-700 font-medium">
+                    ({(avgDailyMaund * 40).toFixed(1)} KG / day)
+                  </span>
+                </div>
+
+                <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-2.5 text-center">
+                  <span className="text-[10px] text-emerald-800 font-bold uppercase tracking-wider block">
+                    Daily Feed Cost
+                  </span>
+                  <div className="text-base font-black text-emerald-950 mt-0.5">
+                    ₨ {Math.round(avgDailyCost).toLocaleString()}
+                  </div>
+                  <span className="text-[10px] text-emerald-700 font-medium">per cow / day</span>
+                </div>
+
+                <div className="bg-stone-50 border border-stone-200 rounded-xl p-2.5 text-center">
+                  <span className="text-[10px] text-stone-500 font-bold uppercase tracking-wider block">
+                    Total Feed Consumed
+                  </span>
+                  <div className="text-sm font-extrabold text-stone-900 mt-0.5">
+                    {totalFeedMaund.toFixed(1)} Mann
+                  </div>
+                  <span className="text-[10px] text-stone-500">
+                    ({Math.round(totalFeedKg).toLocaleString()} KG)
+                  </span>
+                </div>
+
+                <div className="bg-stone-50 border border-stone-200 rounded-xl p-2.5 text-center">
+                  <span className="text-[10px] text-stone-500 font-bold uppercase tracking-wider block">
+                    Total Feed Expense
+                  </span>
+                  <div className="text-sm font-extrabold text-stone-900 mt-0.5">
+                    ₨ {Math.round(totalFeedCost).toLocaleString()}
+                  </div>
+                  <span className="text-[10px] text-stone-500">{feedHistory.length} logs</span>
+                </div>
+              </div>
+
+              {/* Informational Distribution Notice */}
+              <div className="p-2.5 bg-amber-50/40 border border-amber-200/80 rounded-lg text-[11px] text-stone-600">
+                🌾 <b>Group Equal Distribution:</b> Feed given to <b>{curAnimal.group || 'High'} Group</b> is divided equally across the herd ({groupCowCount > 0 ? `${groupCowCount} cows` : 'all cows'}). Each cow's profile reflects her exact daily intake and cost.
+              </div>
+
+              {/* Feed History Breakdown Table */}
+              {feedHistory.length > 0 ? (
+                <div className="space-y-1 max-h-48 overflow-y-auto pr-1">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-stone-100 text-[10px] font-bold uppercase text-stone-500 border-b border-stone-200 sticky top-0">
+                      <tr>
+                        <th className="p-2">Date</th>
+                        <th className="p-2">Feed / Ration</th>
+                        <th className="p-2 text-right">Group Total</th>
+                        <th className="p-2 text-right">This Cow Share</th>
+                        <th className="p-2 text-right">Daily Cost</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-stone-100">
+                      {feedHistory.slice(0, 15).map((f: any, idx: number) => {
+                        const count = f.cowCount > 0 ? f.cowCount : (groupCowCount || 1);
+                        const cMaund = (f.maund || 0) / count;
+                        const cKg = (f.kg || (f.maund || 0) * 40) / count;
+                        const cCost = (f.totalCost || 0) / count;
+                        return (
+                          <tr key={idx} className="hover:bg-stone-50">
+                            <td className="p-2 font-medium text-stone-700">{f.date}</td>
+                            <td className="p-2 font-bold text-stone-800">{f.feedType}</td>
+                            <td className="p-2 text-right text-stone-500 text-[11px]">
+                              {f.maund} Mann ({count} cows)
+                            </td>
+                            <td className="p-2 text-right font-extrabold text-amber-900">
+                              {cMaund.toFixed(2)} Mann ({cKg.toFixed(1)} KG)
+                            </td>
+                            <td className="p-2 text-right font-black text-emerald-800">
+                              ₨ {Math.round(cCost).toLocaleString()}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="text-center py-4 text-xs text-stone-400 bg-stone-50 rounded-lg border border-dashed border-stone-200">
+                  No feed consumption logged for {curAnimal.group || 'this'} group yet. Log feed in the Feed tab to track daily cost.
+                </div>
+              )}
+            </div>
+
             {/* ─── HEALTH REPORT & CLINICAL DOSSIER ───────────────────────────────────── */}
             <div className="bg-white border border-stone-200 rounded-xl p-4 space-y-3">
               <div className="flex items-center justify-between">
@@ -684,12 +824,12 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
               <div className="font-bold text-stone-700 text-xs mb-3 uppercase tracking-wide">Animal Details</div>
               <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
                 {[
-                  ['ID', curAnimal.id],
-                  ['Cow #', curAnimal.cowNumber || '–'],
-                  ['Tag 1', curAnimal.tag1 || '–'],
-                  ['Tag 2', curAnimal.tag2 || '–'],
+                  ['Ear Tag / ID', curAnimal.id],
                   ['DOB', curAnimal.dob || '–'],
                   ['Breed', curAnimal.breed || '–'],
+                  ['Group', curAnimal.group || '–'],
+                  ['Stage', curAnimal.stage || '–'],
+                  ['Origin', curAnimal.originType || (curAnimal.purchasePrice ? 'Purchased' : 'Farm Born')],
                   ['Supplier', curAnimal.supplier || '–'],
                   ['Purchase Date', curAnimal.purchaseDate || '–'],
                   ['Purchase Price', curAnimal.purchasePrice ? `₨${curAnimal.purchasePrice.toLocaleString()}` : '–'],
