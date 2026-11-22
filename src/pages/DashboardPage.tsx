@@ -51,9 +51,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
     index: number;
   } | null>(null);
 
-  // Chart time filter
-  const [chartFilter, setChartFilter] = useState<'1W'|'1M'|'3M'|'1Y'|'ALL'>('1M');
-
   // Expense Quick Modal
   const [showExpenseModal, setShowExpenseModal] = useState(false);
   const [expenseForm, setExpenseForm] = useState({
@@ -355,126 +352,60 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
 
       {/* ── Middle Section: Herd Lifecycle + Live Stock Inventory Widget ── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5 flex-1 min-h-0 overflow-hidden">
-        {/* ── Chart + Herd Census Card (2 cols) — Premium Neon Green ── */}
-        <div className="bg-[#07160F] p-3 lg:p-3.5 rounded-[16px] border border-[#00F59B]/15 shadow-xl lg:col-span-2 flex flex-col min-h-0 overflow-hidden">
-          {/* ── 1. Daily Milk Collection Curve — Premium Neon Green ── */}
+        {/* Herd Census & Analytics (2 cols) */}
+        <div className="bg-white p-3 lg:p-3.5 rounded-[16px] border border-[#E7ECE8] shadow-xs lg:col-span-2 flex flex-col min-h-0 overflow-hidden">
+          {/* ── 1. Daily Milk Collection Curve (Elevated to Upper Position) ── */}
           <div className="flex flex-col flex-1 min-h-0">
-
-            {/* Header Row */}
-            <div className="flex items-center justify-between pb-2 shrink-0">
-              <div className="flex items-center gap-2">
-                <div className="w-6 h-6 rounded-lg bg-[#00F59B]/10 border border-[#00F59B]/20 flex items-center justify-center">
-                  <Activity className="w-3.5 h-3.5 text-[#00F59B]" />
+            <div className="flex items-center justify-between border-b border-[#E7ECE8] pb-1.5 shrink-0">
+              <div className="flex items-center gap-1.5">
+                <div className="w-6 h-6 rounded-lg bg-[#F1FAF5] text-[#124B38] flex items-center justify-center">
+                  <Activity className="w-3.5 h-3.5" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-[11px] text-white flex items-center gap-1">
+                  <h3 className="font-extrabold text-[11px] text-[#202923] flex items-center gap-1">
                     <span>Daily Milk Collection Curve</span>
                   </h3>
-                  <p className="text-[9px] text-[#00F59B]/50">
-                    Live yield trajectory · hover any point for details
+                  <p className="text-[9px] text-[#77827B]">
+                    Dynamic milk yield trajectory with interactive day inspection
                   </p>
                 </div>
               </div>
 
-              {/* Right: time filters + badges */}
-              <div className="flex items-center gap-2">
-                {/* Time Filter Pills */}
-                <div className="flex items-center gap-0.5 bg-[#00F59B]/5 border border-[#00F59B]/10 rounded-lg p-0.5">
-                  {(['1W','1M','3M','1Y','ALL'] as const).map(f => (
-                    <button
-                      key={f}
-                      onClick={() => { setChartFilter(f); setHoveredPoint(null); }}
-                      className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold transition-all cursor-pointer ${
-                        chartFilter === f
-                          ? 'bg-[#00F59B] text-[#07160F]'
-                          : 'text-[#00F59B]/50 hover:text-[#00F59B]'
-                      }`}
-                    >{f}</button>
-                  ))}
-                </div>
-                {/* Stats badges */}
-                {financialStats?.dailyTrend?.length > 0 && (() => {
-                  const td = financialStats.dailyTrend;
-                  const avg = (td.reduce((s: number, t: any) => s + (t.litres || 0), 0) / Math.max(1, td.length)).toFixed(1);
-                  return (
-                    <span className="px-2 py-0.5 rounded-md bg-[#00F59B]/10 text-[#00F59B] font-bold text-[9px] border border-[#00F59B]/20">
-                      Avg {avg} L/d
+              {/* Chart Meta Badges */}
+              <div className="flex items-center gap-1.5 text-[10px]">
+                {financialStats?.dailyTrend?.length > 0 && (
+                  <>
+                    <span className="px-2 py-0.5 rounded-md bg-[#F5F7F6] text-[#202923] font-bold border border-[#E7ECE8]">
+                      Avg: <strong className="text-[#124B38]">{(financialStats.dailyTrend.reduce((s: number, t: any) => s + (t.litres || 0), 0) / Math.max(1, financialStats.dailyTrend.length)).toFixed(1)} L/d</strong>
                     </span>
-                  );
-                })()}
+                    <span className="px-2 py-0.5 rounded-md bg-[#F1FAF5] text-[#124B38] font-bold border border-[#DDF5E9]">
+                      {financialStats.dailyTrend.length} Days
+                    </span>
+                  </>
+                )}
               </div>
             </div>
 
-            {/* Interactive SVG Chart */}
-            <div className="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden">
+            {/* Interactive SVG Curve Container (flex-1 min-h-0 fits dynamically without scrolling) */}
+            <div className="relative pt-1 pb-1 flex-1 min-h-0 flex items-center justify-center overflow-hidden">
               {financialStats?.dailyTrend?.length > 0 ? (
                 (() => {
-                  // --- filter trend by chartFilter ---
-                  const allTrend: any[] = financialStats.dailyTrend;
-                  const now = new Date();
-                  const cutoffDays: Record<string, number> = { '1W': 7, '1M': 30, '3M': 90, '1Y': 365 };
-                  const trend = chartFilter === 'ALL' ? allTrend : allTrend.filter((t: any) => {
-                    if (!cutoffDays[chartFilter]) return true;
-                    const d = new Date(t.date);
-                    return (now.getTime() - d.getTime()) / 86400000 <= cutoffDays[chartFilter];
-                  });
-                  const useTrend = trend.length > 0 ? trend : allTrend;
-
-                  const maxVal = Math.max(1, ...useTrend.map((t: any) => t.litres || 0));
-                  const W = 680; const H = 110;
-                  const baselineY = 92; const topY = 12;
+                  const trend = financialStats.dailyTrend;
+                  const maxVal = Math.max(1, ...trend.map((t: any) => t.litres || 0));
+                  const W = 680;
+                  const H = 95;
+                  const baselineY = 78;
+                  const topY = 16;
                   const hRange = baselineY - topY;
 
-                  const points = useTrend.map((t: any, i: number) => {
-                    const x = 24 + (i / Math.max(1, useTrend.length - 1)) * (W - 48);
+                  const points = trend.map((t: any, i: number) => {
+                    const x = 20 + (i / Math.max(1, trend.length - 1)) * (W - 40);
                     const y = baselineY - ((t.litres || 0) / maxVal) * hRange;
                     return { ...t, x, y, index: i };
                   });
 
-                  // Smooth bezier path
-                  const buildPath = (pts: any[]) => {
-                    if (pts.length < 2) return `M ${pts[0].x} ${pts[0].y}`;
-                    let d = `M ${pts[0].x} ${pts[0].y}`;
-                    for (let i = 1; i < pts.length; i++) {
-                      const prev = pts[i - 1];
-                      const curr = pts[i];
-                      const cp1x = prev.x + (curr.x - prev.x) * 0.4;
-                      const cp1y = prev.y;
-                      const cp2x = curr.x - (curr.x - prev.x) * 0.4;
-                      const cp2y = curr.y;
-                      d += ` C ${cp1x} ${cp1y} ${cp2x} ${cp2y} ${curr.x} ${curr.y}`;
-                    }
-                    return d;
-                  };
-
-                  const linePath = buildPath(points);
-
-                  // Area path: same bezier but closed to baseline
-                  const areaPath = linePath
-                    + ` L ${points[points.length - 1].x} ${baselineY}`
-                    + ` L ${points[0].x} ${baselineY} Z`;
-
-                  // Arrowhead at last point in direction of last segment
-                  const last = points[points.length - 1];
-                  const prev2 = points[Math.max(0, points.length - 2)];
-                  const angle = Math.atan2(last.y - prev2.y, last.x - prev2.x);
-                  const arrowLen = 11;
-                  const arrowWing = 5;
-                  // tip is slightly past the last point along the direction
-                  const tipX = last.x + Math.cos(angle) * 4;
-                  const tipY = last.y + Math.sin(angle) * 4;
-                  const leftX = tipX - Math.cos(angle) * arrowLen + Math.sin(angle) * arrowWing;
-                  const leftY = tipY - Math.sin(angle) * arrowLen - Math.cos(angle) * arrowWing;
-                  const rightX = tipX - Math.cos(angle) * arrowLen - Math.sin(angle) * arrowWing;
-                  const rightY = tipY - Math.sin(angle) * arrowLen + Math.cos(angle) * arrowWing;
-
-                  // % change vs prev point (for tooltip)
-                  const pctChange = (p: any) => {
-                    if (p.index === 0) return null;
-                    const prevL = points[p.index - 1].litres || 0;
-                    if (prevL === 0) return null;
-                    return (((p.litres || 0) - prevL) / prevL * 100).toFixed(1);
-                  };
+                  const polylinePoints = points.map((p: any) => `${p.x},${p.y}`).join(' ');
+                  const areaPoints = `${points[0].x},${baselineY} ` + polylinePoints + ` ${points[points.length - 1].x},${baselineY}`;
 
                   return (
                     <div className="w-full h-full relative flex items-center">
@@ -489,201 +420,151 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                           let minDist = Math.abs(mouseX - points[0].x);
                           for (let i = 1; i < points.length; i++) {
                             const dist = Math.abs(mouseX - points[i].x);
-                            if (dist < minDist) { minDist = dist; closest = points[i]; }
+                            if (dist < minDist) {
+                              minDist = dist;
+                              closest = points[i];
+                            }
                           }
                           setHoveredPoint(closest);
                         }}
                         onMouseLeave={() => setHoveredPoint(null)}
                       >
                         <defs>
-                          {/* Neon green area gradient */}
-                          <linearGradient id="neonAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#00F59B" stopOpacity="0.22" />
-                            <stop offset="75%" stopColor="#00F59B" stopOpacity="0.04" />
-                            <stop offset="100%" stopColor="#00F59B" stopOpacity="0" />
+                          <linearGradient id="milkCurveGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#124B38" stopOpacity="0.22" />
+                            <stop offset="100%" stopColor="#124B38" stopOpacity="0.0" />
                           </linearGradient>
-                          {/* Bar gradient */}
-                          <linearGradient id="neonBarGrad" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#00F59B" stopOpacity="0.5" />
-                            <stop offset="100%" stopColor="#00F59B" stopOpacity="0.04" />
-                          </linearGradient>
-                          {/* Neon glow filter */}
-                          <filter id="neonGlow" x="-20%" y="-20%" width="140%" height="140%">
-                            <feGaussianBlur stdDeviation="2.5" result="coloredBlur"/>
-                            <feMerge>
-                              <feMergeNode in="coloredBlur"/>
-                              <feMergeNode in="SourceGraphic"/>
-                            </feMerge>
-                          </filter>
-                          {/* Strong glow for arrowhead */}
-                          <filter id="arrowGlow" x="-40%" y="-40%" width="180%" height="180%">
-                            <feGaussianBlur stdDeviation="3.5" result="coloredBlur"/>
-                            <feMerge>
-                              <feMergeNode in="coloredBlur"/>
-                              <feMergeNode in="SourceGraphic"/>
-                            </feMerge>
-                          </filter>
                         </defs>
 
-                        {/* Subtle horizontal grid lines */}
-                        {[0.25, 0.5, 0.75].map(f => {
-                          const gy = topY + (1 - f) * hRange;
-                          return (
-                            <line key={f} x1="12" y1={gy} x2={W - 12} y2={gy}
-                              stroke="#00F59B" strokeWidth="0.4" strokeOpacity="0.12"
-                              strokeDasharray="4 6" />
-                          );
-                        })}
-                        {/* Baseline */}
-                        <line x1="12" y1={baselineY} x2={W - 12} y2={baselineY}
-                          stroke="#00F59B" strokeWidth="0.6" strokeOpacity="0.18" />
+                        {/* Baseline Grid Line */}
+                        <line x1="12" y1={baselineY} x2={W - 12} y2={baselineY} stroke="#E7ECE8" strokeWidth="1" />
 
-                        {/* Area fill */}
-                        <path d={areaPath} fill="url(#neonAreaGrad)" />
+                        {/* Area Fill */}
+                        <polygon points={areaPoints} fill="url(#milkCurveGrad)" />
 
-                        {/* Vertical bars */}
+                        {/* Histogram Guides & Column Bars under dots */}
                         {points.map((p: any) => {
                           const isH = hoveredPoint?.index === p.index;
-                          const bw = Math.max(3, Math.min(10, (W - 48) / points.length * 0.45));
                           return (
-                            <rect key={`bar-${p.date}`}
-                              x={p.x - bw / 2} y={p.y}
-                              width={bw} height={baselineY - p.y}
-                              rx={2}
-                              fill={isH ? 'url(#neonBarGrad)' : 'url(#neonBarGrad)'}
-                              opacity={isH ? 0.85 : 0.35}
-                              className="transition-all duration-150"
-                            />
+                            <g key={p.date}>
+                              {/* Histogram vertical stem line */}
+                              <line
+                                x1={p.x}
+                                y1={baselineY}
+                                x2={p.x}
+                                y2={p.y}
+                                stroke={isH ? '#124B38' : '#E2E8F0'}
+                                strokeWidth={isH ? '2' : '1'}
+                                strokeDasharray={isH ? 'none' : '2 2'}
+                              />
+                              {/* Histogram bar */}
+                              <rect
+                                x={p.x - 2}
+                                y={p.y}
+                                width={4}
+                                height={baselineY - p.y}
+                                rx={1.5}
+                                fill={isH ? 'rgba(18, 75, 56, 0.35)' : 'rgba(18, 75, 56, 0.06)'}
+                              />
+                            </g>
                           );
                         })}
 
-                        {/* Main neon smooth line */}
-                        <path
-                          d={linePath}
+                        {/* Main Continuous Curve */}
+                        <polyline
                           fill="none"
-                          stroke="#00F59B"
+                          stroke="#124B38"
                           strokeWidth="2.5"
                           strokeLinecap="round"
                           strokeLinejoin="round"
-                          filter="url(#neonGlow)"
-                          className="transition-all duration-500"
+                          points={polylinePoints}
                         />
 
-                        {/* Dots on curve — amber/gold, different from line */}
+                        {/* Dots on Curve */}
                         {points.map((p: any) => {
                           const isH = hoveredPoint?.index === p.index;
-                          const isLast = p.index === points.length - 1;
-                          if (isLast) return null; // last point drawn separately as glow marker
                           return (
-                            <circle key={`dot-${p.date}`}
-                              cx={p.x} cy={p.y}
-                              r={isH ? 4.5 : 2}
-                              fill={isH ? '#FFB800' : '#F59E0B'}
-                              stroke={isH ? '#fff' : '#07160F'}
-                              strokeWidth={isH ? 1.5 : 1}
-                              filter={isH ? 'url(#neonGlow)' : undefined}
+                            <circle
+                              key={p.date}
+                              cx={p.x}
+                              cy={p.y}
+                              r={isH ? 4 : 2}
+                              fill={isH ? '#124B38' : '#1A7254'}
+                              stroke="#FFFFFF"
+                              strokeWidth={isH ? 2 : 1}
                               className="transition-all duration-100"
                             />
                           );
                         })}
 
-                        {/* Glowing endpoint marker at last point */}
-                        {points.length > 0 && (() => {
-                          const ep = points[points.length - 1];
-                          return (
-                            <g filter="url(#neonGlow)">
-                              <circle cx={ep.x} cy={ep.y} r="8" fill="#00F59B" fillOpacity="0.12" stroke="#00F59B" strokeWidth="1" strokeOpacity="0.4" />
-                              <circle cx={ep.x} cy={ep.y} r="4.5" fill="#00F59B" fillOpacity="0.3" stroke="#00F59B" strokeWidth="1.5" />
-                              <circle cx={ep.x} cy={ep.y} r="2.5" fill="#00F59B" />
-                            </g>
-                          );
-                        })()}
-
-                        {/* Arrowhead — continuation of line */}
-                        <polygon
-                          points={`${tipX},${tipY} ${leftX},${leftY} ${rightX},${rightY}`}
-                          fill="#00F59B"
-                          filter="url(#arrowGlow)"
-                        />
-
-                        {/* Hover vertical guide */}
+                        {/* Moving Arrow Marker over Active Dot */}
                         {hoveredPoint && (
-                          <line
-                            x1={hoveredPoint.x} y1={topY - 4}
-                            x2={hoveredPoint.x} y2={baselineY}
-                            stroke="#00F59B" strokeWidth="1"
-                            strokeDasharray="3 3" strokeOpacity="0.4"
-                          />
-                        )}
-
-                        {/* Hover dot highlight ring */}
-                        {hoveredPoint && hoveredPoint.index !== points.length - 1 && (
-                          <circle
-                            cx={hoveredPoint.x} cy={hoveredPoint.y}
-                            r="7" fill="none"
-                            stroke="#FFB800" strokeWidth="1.5" strokeOpacity="0.5"
-                            filter="url(#neonGlow)"
-                          />
+                          <g className="transition-all duration-100 ease-out pointer-events-none">
+                            {/* Downward pointing triangle/arrow above the dot */}
+                            <polygon
+                              points={`${hoveredPoint.x},${hoveredPoint.y - 5} ${hoveredPoint.x - 4},${hoveredPoint.y - 11} ${hoveredPoint.x + 4},${hoveredPoint.y - 11}`}
+                              fill="#124B38"
+                            />
+                            {/* Target highlight ring */}
+                            <circle
+                              cx={hoveredPoint.x}
+                              cy={hoveredPoint.y}
+                              r="6"
+                              fill="none"
+                              stroke="#124B38"
+                              strokeWidth="1.5"
+                              opacity="0.5"
+                            />
+                          </g>
                         )}
                       </svg>
 
-                      {/* Floating Tooltip */}
-                      {hoveredPoint && (() => {
-                        const pct = pctChange(hoveredPoint);
-                        const isUp = pct !== null && Number(pct) >= 0;
-                        return (
-                          <div
-                            className="absolute pointer-events-none z-30 transition-all duration-100 ease-out"
-                            style={{
-                              left: `${(hoveredPoint.x / W) * 100}%`,
-                              top: `${(hoveredPoint.y / H) * 100}%`,
-                              transform: 'translate(-50%, -130%)',
-                            }}
-                          >
-                            <div className="bg-[#07160F]/95 backdrop-blur border border-[#00F59B]/30 text-white px-3 py-2 rounded-xl shadow-2xl whitespace-nowrap"
-                              style={{ boxShadow: '0 0 20px rgba(0,245,155,0.15)' }}>
-                              <div className="flex items-center gap-1.5 text-[9px] font-bold text-[#00F59B]/80 mb-1">
-                                <Calendar className="w-2.5 h-2.5" />
-                                <span>{hoveredPoint.date}</span>
-                              </div>
-                              <div className="text-[13px] font-black text-white tracking-tight">
-                                {Number(hoveredPoint.litres || 0).toLocaleString()}
-                                <span className="text-[9px] font-bold text-[#00F59B]/70 ml-1">Litres</span>
-                              </div>
-                              {pct !== null && (
-                                <div className={`text-[9px] font-bold mt-0.5 ${isUp ? 'text-[#00F59B]' : 'text-[#FF6B6B]'}`}>
-                                  {isUp ? '▲' : '▼'} {Math.abs(Number(pct))}% vs prev day
-                                </div>
-                              )}
+                      {/* Floating Tooltip Pill Above The Moving Arrow */}
+                      {hoveredPoint && (
+                        <div
+                          className="absolute pointer-events-none transition-all duration-100 ease-out z-30"
+                          style={{
+                            left: `${(hoveredPoint.x / W) * 100}%`,
+                            top: `${(hoveredPoint.y / H) * 100}%`,
+                            transform: 'translate(-50%, -130%)',
+                          }}
+                        >
+                          <div className="bg-[#0C382B] text-white px-2.5 py-1 rounded-xl shadow-xl border border-[#1A7254] text-center whitespace-nowrap">
+                            <div className="text-[9px] font-bold text-[#A7F3D0] tracking-wide flex items-center justify-center gap-1">
+                              <Calendar className="w-2.5 h-2.5" />
+                              <span>{hoveredPoint.date}</span>
+                            </div>
+                            <div className="text-[11px] font-black tracking-tight text-white mt-0.5">
+                              {Number(hoveredPoint.litres || 0).toLocaleString()} <span className="text-[9px] font-bold text-[#DDF5E9]">Litres</span>
                             </div>
                           </div>
-                        );
-                      })()}
+                        </div>
+                      )}
                     </div>
                   );
                 })()
               ) : (
-                <div className="p-3 text-center text-xs text-[#00F59B]/40">
+                <div className="p-3 text-center text-xs text-[#77827B]">
                   No daily milk data recorded in this period.
                 </div>
               )}
             </div>
           </div>
 
-          {/* ── 2. Herd Census & Livestock Dynamics ── */}
-          <div className="border-t border-[#00F59B]/12 pt-2 shrink-0">
+          {/* ── 2. Herd Census & Livestock Dynamics (Tight, Balanced, Zero Overflow) ── */}
+          <div className="border-t border-[#E7ECE8] pt-2 shrink-0">
             <div className="flex items-center justify-between pb-1">
               <div>
-                <h4 className="font-extrabold text-[10.5px] text-white flex items-center gap-1">
+                <h4 className="font-extrabold text-[10.5px] text-[#202923] flex items-center gap-1">
                   <span>Herd Census &amp; Livestock Dynamics</span>
                 </h4>
-                <p className="text-[9px] text-[#00F59B]/50">
-                  Active Herd: <strong className="text-[#00F59B]/80">{herdStats?.femalesCount ?? 0} Adult Females</strong> · Stage Breakdown
+                <p className="text-[9px] text-[#77827B]">
+                  Active Herd: <strong>{herdStats?.femalesCount ?? 0} Adult Females</strong> • Stage Breakdown
                 </p>
               </div>
               <button
                 onClick={() => onNavigate('cowprofiles')}
-                className="text-[10.5px] font-bold text-[#00F59B] hover:text-white flex items-center gap-0.5 cursor-pointer transition-colors"
+                className="text-[10.5px] font-bold text-[#124B38] hover:underline flex items-center gap-0.5 cursor-pointer"
               >
                 <span>View Roster</span>
                 <ChevronRight className="w-3 h-3" />
@@ -692,42 +573,50 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
 
             {/* Herd Census Pills Grid (Compact) */}
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-center text-xs">
-              <div className="p-1.5 bg-white/5 rounded-xl border border-white/10">
-                <div className="text-[8px] text-white/50 font-bold uppercase tracking-wider">Females</div>
-                <div className="text-sm lg:text-base font-black text-white mt-0.5">{herdStats?.femalesCount ?? 0}</div>
+              <div className="p-1.5 bg-[#F5F7F6] rounded-xl border border-[#E7ECE8]">
+                <div className="text-[8px] text-[#77827B] font-bold uppercase tracking-wider">Females</div>
+                <div className="text-sm lg:text-base font-black text-[#202923] mt-0.5">
+                  {herdStats?.femalesCount ?? 0}
+                </div>
               </div>
-              <div className="p-1.5 bg-[#00F59B]/8 rounded-xl border border-[#00F59B]/20">
-                <div className="text-[8px] text-[#00F59B] font-bold uppercase tracking-wider">Milking</div>
-                <div className="text-sm lg:text-base font-black text-[#00F59B] mt-0.5">{herdStats?.milkingCount ?? 0}</div>
+              <div className="p-1.5 bg-[#F1FAF5] rounded-xl border border-[#DDF5E9]">
+                <div className="text-[8px] text-[#124B38] font-bold uppercase tracking-wider">Milking</div>
+                <div className="text-sm lg:text-base font-black text-[#124B38] mt-0.5">
+                  {herdStats?.milkingCount ?? 0}
+                </div>
               </div>
-              <div className="p-1.5 bg-[#E9A23B]/8 rounded-xl border border-[#E9A23B]/20">
+              <div className="p-1.5 bg-[#FFF8ED] rounded-xl border border-[#FBE3B5]">
                 <div className="text-[8px] text-[#E9A23B] font-bold uppercase tracking-wider">Pregnant</div>
-                <div className="text-sm lg:text-base font-black text-[#E9A23B] mt-0.5">{herdStats?.pregnantCount ?? 0}</div>
+                <div className="text-sm lg:text-base font-black text-[#E9A23B] mt-0.5">
+                  {herdStats?.pregnantCount ?? 0}
+                </div>
               </div>
-              <div className="p-1.5 bg-white/5 rounded-xl border border-white/10">
-                <div className="text-[8px] text-white/50 font-bold uppercase tracking-wider">Dry Cows</div>
-                <div className="text-sm lg:text-base font-black text-white mt-0.5">{herdStats?.dryCount ?? 0}</div>
+              <div className="p-1.5 bg-[#F5F7F6] rounded-xl border border-[#E7ECE8]">
+                <div className="text-[8px] text-[#77827B] font-bold uppercase tracking-wider">Dry Cows</div>
+                <div className="text-sm lg:text-base font-black text-[#202923] mt-0.5">
+                  {herdStats?.dryCount ?? 0}
+                </div>
               </div>
-              <div className="p-1.5 bg-[#7C3AED]/8 rounded-xl border border-[#7C3AED]/20">
-                <div className="text-[8px] text-[#A78BFA] font-bold uppercase tracking-wider">Young Stock</div>
-                <div className="text-sm lg:text-base font-black text-[#A78BFA] mt-0.5">
+              <div className="p-1.5 bg-[#F5F0FA] rounded-xl border border-[#E7D6F5]">
+                <div className="text-[8px] text-[#7C3AED] font-bold uppercase tracking-wider">Young Stock</div>
+                <div className="text-sm lg:text-base font-black text-[#7C3AED] mt-0.5">
                   {(herdStats?.heifersCount ?? 0) + (herdStats?.calvesCount ?? 0)}
                 </div>
               </div>
-              <div className="p-1.5 bg-[#DC5362]/8 rounded-xl border border-[#DC5362]/20">
-                <div className="text-[8px] text-[#F87171] font-bold uppercase tracking-wider">Sick Cases</div>
-                <div className="text-sm lg:text-base font-black text-[#F87171] mt-0.5">{openHealthCases}</div>
+              <div className="p-1.5 bg-[#FDF2F2] rounded-xl border border-[#F9D2D2]">
+                <div className="text-[8px] text-[#DC5362] font-bold uppercase tracking-wider">Sick Cases</div>
+                <div className="text-sm lg:text-base font-black text-[#DC5362] mt-0.5">{openHealthCases}</div>
               </div>
             </div>
 
             {/* Biological Herd Stage Distribution Bar */}
             {herdStats?.femalesCount > 0 && (
-              <div className="mt-1.5 pt-1 border-t border-[#00F59B]/8 flex items-center gap-2">
-                <span className="text-[8.5px] font-bold text-white/40 uppercase shrink-0">Split:</span>
-                <div className="flex-1 h-1.5 rounded-full bg-white/10 overflow-hidden flex">
+              <div className="mt-1.5 pt-1 border-t border-[#E7ECE8]/60 flex items-center gap-2">
+                <span className="text-[8.5px] font-bold text-[#77827B] uppercase shrink-0">Split:</span>
+                <div className="flex-1 h-1.5 rounded-full bg-[#E7ECE8] overflow-hidden flex">
                   <div
                     style={{ width: `${Math.round(((herdStats?.milkingCount || 0) / herdStats.femalesCount) * 100)}%` }}
-                    className="bg-[#00F59B] h-full"
+                    className="bg-[#124B38] h-full"
                     title={`Milking: ${herdStats?.milkingCount || 0}`}
                   />
                   <div
@@ -737,20 +626,19 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                   />
                   <div
                     style={{ width: `${Math.round(((herdStats?.dryCount || 0) / herdStats.femalesCount) * 100)}%` }}
-                    className="bg-white/30 h-full"
+                    className="bg-[#77827B] h-full"
                     title={`Dry: ${herdStats?.dryCount || 0}`}
                   />
                 </div>
                 <div className="flex items-center gap-2 text-[8.5px] font-bold shrink-0">
-                  <span className="text-[#00F59B]">● {Math.round(((herdStats?.milkingCount || 0) / herdStats.femalesCount) * 100)}% Milking</span>
+                  <span className="text-[#124B38]">● {Math.round(((herdStats?.milkingCount || 0) / herdStats.femalesCount) * 100)}% Milking</span>
                   <span className="text-[#E9A23B]">● {Math.round(((herdStats?.pregnantCount || 0) / herdStats.femalesCount) * 100)}% Pregnant</span>
-                  <span className="text-white/40">● {Math.round(((herdStats?.dryCount || 0) / herdStats.femalesCount) * 100)}% Dry</span>
+                  <span className="text-[#77827B]">● {Math.round(((herdStats?.dryCount || 0) / herdStats.femalesCount) * 100)}% Dry</span>
                 </div>
               </div>
             )}
           </div>
         </div>
-
 
         {/* ── Live Stock (Current Inventory) Widget (1 col, Reference A Style) ── */}
         <div className="bg-white p-4 rounded-[18px] border border-[#E7ECE8] shadow-xs flex flex-col justify-between overflow-hidden">
