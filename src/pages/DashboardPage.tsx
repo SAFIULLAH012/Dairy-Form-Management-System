@@ -659,7 +659,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
             </button>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1 py-1.5 text-xs">
+          <div className="flex-1 min-h-0 overflow-hidden space-y-2 pr-1 py-1.5 text-xs">
             {inventoryItems.length === 0 ? (
               <div className="p-6 text-center text-xs text-[#77827B]">
                 No inventory stock recorded yet.

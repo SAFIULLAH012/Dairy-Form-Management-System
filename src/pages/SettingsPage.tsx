@@ -281,7 +281,7 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       {/* TAB CONTENT */}
-      <div className="flex-1 min-h-0 overflow-y-auto">
+      <div className="flex-1 min-h-0 overflow-hidden">
 
         {/* TAB 1: Farm Profile */}
         {activeTab === 'farm' && settings && (
@@ -671,7 +671,7 @@ export const SettingsPage: React.FC = () => {
               <span className="text-[11px] font-semibold text-[#77827B]">{auditLogs.length} Entries</span>
             </div>
 
-            <div className="flex-1 overflow-y-auto">
+            <div className="flex-1 overflow-hidden">
               <table className="w-full text-left text-xs text-[#202923]">
                 <thead className="sticky top-0 z-10 bg-[#F5F7F6] border-b border-[#E7ECE8]">
                   <tr>

@@ -233,7 +233,7 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
 
       {/* Table */}
       <div className="flex-1 min-h-0 bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden flex flex-col">
-        <div className="flex-1 min-h-0 overflow-y-auto">
+        <div className="flex-1 min-h-0 overflow-hidden">
           <table className="w-full text-left text-xs text-[#202923]">
             <thead className="sticky top-0 z-10 bg-[#F5F7F6] border-b border-[#E7ECE8]">
               <tr>
