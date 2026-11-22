@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../api/api.ts';
 import { Modal } from './Modal.tsx';
-import { X, CheckCircle, AlertTriangle, ArrowLeft } from 'lucide-react';
+import { X, CheckCircle, AlertTriangle, ArrowLeft, Droplets, Sparkles, AlertCircle } from 'lucide-react';
 
 interface CowDraftEntry {
   litres: number | '';
@@ -81,10 +81,6 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
     }
   };
 
-  // Cow Tile state:
-  // GREEN (pending): entry needed
-  // GREY: completed normal
-  // RED: completed sick
   const getCowState = (cowId: string) => {
     const entry = drafts[cowId];
     if (!entry) return 'pending';
@@ -142,7 +138,6 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
 
   const metrics = calculateMetrics();
 
-  // Find exact remaining cows
   const remainingCows = cows.filter(c => {
     const st = getCowState(c.id);
     return st === 'pending';
@@ -225,48 +220,52 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
 
   if (!isOpen) return null;
 
-  // Group cows by Group
   const highCows = cows.filter(c => c.group === 'High');
   const lowCows = cows.filter(c => c.group === 'Low');
   const otherCows = cows.filter(c => c.group !== 'High' && c.group !== 'Low');
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-white overflow-hidden animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#F5F7F6] overflow-hidden animate-in fade-in duration-150">
       {/* Top Header */}
-      <div className="flex items-center justify-between px-4 py-3 bg-[#103b2a] text-white shrink-0 border-b border-[#1b583f] shadow-md">
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between px-6 py-3.5 bg-gradient-to-r from-[#0C382B] to-[#124B38] text-white shrink-0 border-b border-[#1A7254] shadow-md">
+        <div className="flex items-center gap-3">
           <button
             onClick={onClose}
-            className="p-1 text-emerald-200 hover:text-white rounded-lg cursor-pointer"
+            className="p-1.5 text-[#DDF5E9] hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div>
-            <h2 className="text-base font-extrabold tracking-tight">
-              Individual Cow Milk Grid
-            </h2>
-            <div className="text-[11px] text-emerald-300 font-medium">
-              {date} · {shift} Shift
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-extrabold tracking-tight">
+                Individual Cow Milking Grid
+              </h2>
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#DDF5E9]/20 text-[#DDF5E9] border border-[#DDF5E9]/30">
+                Live Audit
+              </span>
+            </div>
+            <div className="text-[11px] text-[#DDF5E9]/80 font-medium">
+              Tap any cow tile to log individual milk output or register health cases
             </div>
           </div>
         </div>
 
         {/* Date and Shift controls */}
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex items-center gap-2.5 text-xs">
           <input
             type="date"
             value={date}
             onChange={e => setDate(e.target.value)}
-            className="bg-[#164c36] text-white px-2 py-1 rounded-lg border border-[#1f684a] text-xs font-semibold"
+            className="bg-[#0C382B]/80 text-white px-3 py-1.5 rounded-xl border border-[#1A7254] text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-[#DDF5E9]"
           />
           <select
             value={shift}
             onChange={e => setShift(e.target.value)}
-            className="bg-[#164c36] text-white px-2 py-1 rounded-lg border border-[#1f684a] text-xs font-semibold"
+            className="bg-[#0C382B]/80 text-white px-3 py-1.5 rounded-xl border border-[#1A7254] text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-[#DDF5E9]"
           >
             {shiftsList.map(s => (
-              <option key={s.id} value={s.name}>
-                {s.name}
+              <option key={s.id} value={s.name} className="bg-[#0C382B] text-white">
+                {s.name} Shift
               </option>
             ))}
           </select>
@@ -274,60 +273,64 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
       </div>
 
       {/* Real-time Metrics Banner */}
-      <div className="bg-stone-50 border-b border-stone-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
-        <div className="flex items-center gap-4 flex-wrap font-medium text-stone-700">
-          <div>
-            Total Milk:{' '}
-            <span className="font-extrabold text-stone-900 text-sm">{metrics.totalLitres} L</span>
+      <div className="bg-white border-b border-[#E7ECE8] px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-xs shrink-0 shadow-2xs">
+        <div className="flex items-center gap-5 flex-wrap">
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#77827B]">Total Shift Milk:</span>
+            <span className="font-black text-[#124B38] text-base">{metrics.totalLitres} <span className="text-xs text-[#77827B]">L</span></span>
           </div>
-          <div>
-            Weighted Fat:{' '}
-            <span className="font-bold text-stone-900">
+          <div className="h-4 w-px bg-[#E7ECE8]"></div>
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#77827B]">Avg Fat:</span>
+            <span className="font-extrabold text-[#202923] text-sm">
               {metrics.weightedFat ? `${metrics.weightedFat}%` : '—'}
             </span>
           </div>
-          <div>
-            Weighted SNF:{' '}
-            <span className="font-bold text-stone-900">
+          <div className="h-4 w-px bg-[#E7ECE8]"></div>
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#77827B]">Avg SNF:</span>
+            <span className="font-extrabold text-[#202923] text-sm">
               {metrics.weightedSnf ? `${metrics.weightedSnf}%` : '—'}
             </span>
           </div>
         </div>
 
         {/* Status Legend & Counts */}
-        <div className="flex items-center gap-3 text-xs">
-          <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-xs bg-[#e8f5ec] border border-[#9bc8aa]"></span>
-            <span className="text-stone-600">Pending ({metrics.remainingCount})</span>
+        <div className="flex items-center gap-2 text-xs">
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F1FAF5] border border-[#DDF5E9]">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#16A36A]"></span>
+            <span className="text-[#124B38] font-bold text-[11px]">Pending ({metrics.remainingCount})</span>
           </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-xs bg-[#e5e8e6] border border-[#b9c2bc]"></span>
-            <span className="text-stone-600">Normal ({metrics.completedCount - metrics.sickCount})</span>
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F5F7F6] border border-[#E7ECE8]">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#77827B]"></span>
+            <span className="text-[#202923] font-bold text-[11px]">Milked ({metrics.completedCount - metrics.sickCount})</span>
           </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-xs bg-[#f5c7c4] border border-[#d98781]"></span>
-            <span className="text-stone-600 font-bold text-rose-700">Sick ({metrics.sickCount})</span>
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FDF2F2] border border-[#DC5362]/30">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#DC5362]"></span>
+            <span className="text-[#DC5362] font-bold text-[11px]">Sick / Alert ({metrics.sickCount})</span>
           </div>
         </div>
       </div>
 
       {/* Main Grid View */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-5 bg-stone-100/50">
+      <div className="flex-1 overflow-y-auto p-6 space-y-5">
         {/* Warning if remaining cows */}
         {remainingCows.length > 0 && (
-          <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+          <div className="p-3.5 bg-[#FFF8EC] border border-[#E9A23B]/30 rounded-[18px] text-xs text-[#202923] flex items-center justify-between shadow-2xs">
+            <div className="flex items-center gap-2.5">
+              <div className="w-7 h-7 rounded-lg bg-[#E9A23B]/20 flex items-center justify-center text-[#E9A23B] shrink-0">
+                <AlertTriangle className="w-4 h-4" />
+              </div>
               <span>
-                <b>{remainingCows.length} cows still require an entry.</b> Tap the green squares below to enter milk or reason.
+                <b className="text-[#202923]">{remainingCows.length} cows pending entry.</b> Tap the green squares below to enter milk yield or mark dry/sick.
               </span>
             </div>
-            <div className="flex gap-1 overflow-x-auto max-w-xs shrink-0">
+            <div className="flex gap-1.5 overflow-x-auto max-w-xs shrink-0">
               {remainingCows.slice(0, 4).map(c => (
                 <button
                   key={c.id}
                   onClick={() => handleOpenCowEntry(c.id)}
-                  className="px-2 py-0.5 bg-amber-200 hover:bg-amber-300 text-stone-900 font-bold text-[10px] rounded cursor-pointer"
+                  className="px-2.5 py-1 bg-white hover:bg-[#F1FAF5] text-[#124B38] border border-[#E7ECE8] font-extrabold text-[10px] rounded-lg shadow-2xs cursor-pointer transition-colors"
                 >
                   {c.id}
                 </button>
@@ -337,33 +340,38 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
         )}
 
         {/* High Group */}
-        <div className="bg-white p-3.5 rounded-xl border border-stone-200 shadow-xs">
-          <div className="flex items-center justify-between mb-2.5">
-            <h3 className="font-extrabold text-xs text-stone-800 uppercase tracking-wider flex items-center gap-2">
-              <span>High Group</span>
-              <span className="px-2 py-0.2 bg-emerald-100 text-emerald-800 rounded-full text-[10px] font-bold">
+        <div className="bg-white p-5 rounded-[22px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+          <div className="flex items-center justify-between mb-3.5">
+            <div className="flex items-center gap-2">
+              <h3 className="font-extrabold text-xs text-[#202923] uppercase tracking-wider">
+                High Group
+              </h3>
+              <span className="px-2.5 py-0.5 bg-[#DDF5E9] text-[#124B38] rounded-full text-[10px] font-black border border-[#16A36A]/20">
                 {highCows.length} Cows
               </span>
-            </h3>
+            </div>
           </div>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(46px,46px))] gap-1.5 justify-start">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(50px,50px))] gap-2 justify-start">
             {highCows.map(cow => {
               const state = getCowState(cow.id);
               const colorClasses =
                 state === 'sick'
-                  ? 'bg-[#f5c7c4] text-[#8e1f18] border-[#d98781]'
+                  ? 'bg-[#FDF2F2] text-[#DC5362] border-[#DC5362]/40 hover:border-[#DC5362]'
                   : state === 'done'
-                  ? 'bg-[#e5e8e6] text-[#25302a] border-[#b9c2bc]'
-                  : 'bg-[#e8f5ec] text-[#155c38] border-[#9bc8aa] hover:bg-[#d8edd9]';
+                  ? 'bg-[#F5F7F6] text-[#202923] border-[#E7ECE8] hover:border-[#77827B]'
+                  : 'bg-[#F1FAF5] text-[#124B38] border-[#16A36A]/30 hover:border-[#124B38] hover:bg-[#DDF5E9]';
 
               return (
                 <button
                   key={cow.id}
                   onClick={() => handleOpenCowEntry(cow.id)}
-                  className={`w-[46px] h-[46px] rounded-lg border font-extrabold text-[11px] cursor-pointer flex items-center justify-center transition-transform hover:scale-105 active:scale-95 shadow-2xs ${colorClasses}`}
-                  title={`${cow.id}: ${drafts[cow.id]?.litres ?? 'Pending'} L`}
+                  className={`w-[50px] h-[50px] rounded-[12px] border font-black text-xs cursor-pointer flex flex-col items-center justify-center transition-all hover:scale-105 active:scale-95 shadow-2xs ${colorClasses}`}
+                  title={`${cow.id}: ${drafts[cow.id]?.litres !== undefined && drafts[cow.id]?.litres !== '' ? `${drafts[cow.id]?.litres} L` : 'Pending'}`}
                 >
-                  {cow.id}
+                  <span>{cow.id}</span>
+                  {drafts[cow.id]?.litres !== undefined && drafts[cow.id]?.litres !== '' && (
+                    <span className="text-[9px] font-bold opacity-80">{drafts[cow.id].litres}L</span>
+                  )}
                 </button>
               );
             })}
@@ -371,33 +379,38 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
         </div>
 
         {/* Low Group */}
-        <div className="bg-white p-3.5 rounded-xl border border-stone-200 shadow-xs">
-          <div className="flex items-center justify-between mb-2.5">
-            <h3 className="font-extrabold text-xs text-stone-800 uppercase tracking-wider flex items-center gap-2">
-              <span>Low Group</span>
-              <span className="px-2 py-0.2 bg-stone-100 text-stone-700 rounded-full text-[10px] font-bold">
+        <div className="bg-white p-5 rounded-[22px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+          <div className="flex items-center justify-between mb-3.5">
+            <div className="flex items-center gap-2">
+              <h3 className="font-extrabold text-xs text-[#202923] uppercase tracking-wider">
+                Low Group
+              </h3>
+              <span className="px-2.5 py-0.5 bg-[#F5F7F6] text-[#77827B] rounded-full text-[10px] font-black border border-[#E7ECE8]">
                 {lowCows.length} Cows
               </span>
-            </h3>
+            </div>
           </div>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(46px,46px))] gap-1.5 justify-start">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(50px,50px))] gap-2 justify-start">
             {lowCows.map(cow => {
               const state = getCowState(cow.id);
               const colorClasses =
                 state === 'sick'
-                  ? 'bg-[#f5c7c4] text-[#8e1f18] border-[#d98781]'
+                  ? 'bg-[#FDF2F2] text-[#DC5362] border-[#DC5362]/40 hover:border-[#DC5362]'
                   : state === 'done'
-                  ? 'bg-[#e5e8e6] text-[#25302a] border-[#b9c2bc]'
-                  : 'bg-[#e8f5ec] text-[#155c38] border-[#9bc8aa] hover:bg-[#d8edd9]';
+                  ? 'bg-[#F5F7F6] text-[#202923] border-[#E7ECE8] hover:border-[#77827B]'
+                  : 'bg-[#F1FAF5] text-[#124B38] border-[#16A36A]/30 hover:border-[#124B38] hover:bg-[#DDF5E9]';
 
               return (
                 <button
                   key={cow.id}
                   onClick={() => handleOpenCowEntry(cow.id)}
-                  className={`w-[46px] h-[46px] rounded-lg border font-extrabold text-[11px] cursor-pointer flex items-center justify-center transition-transform hover:scale-105 active:scale-95 shadow-2xs ${colorClasses}`}
-                  title={`${cow.id}: ${drafts[cow.id]?.litres ?? 'Pending'} L`}
+                  className={`w-[50px] h-[50px] rounded-[12px] border font-black text-xs cursor-pointer flex flex-col items-center justify-center transition-all hover:scale-105 active:scale-95 shadow-2xs ${colorClasses}`}
+                  title={`${cow.id}: ${drafts[cow.id]?.litres !== undefined && drafts[cow.id]?.litres !== '' ? `${drafts[cow.id]?.litres} L` : 'Pending'}`}
                 >
-                  {cow.id}
+                  <span>{cow.id}</span>
+                  {drafts[cow.id]?.litres !== undefined && drafts[cow.id]?.litres !== '' && (
+                    <span className="text-[9px] font-bold opacity-80">{drafts[cow.id].litres}L</span>
+                  )}
                 </button>
               );
             })}
@@ -406,33 +419,38 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
 
         {/* Other Custom Groups */}
         {otherCows.length > 0 && (
-          <div className="bg-white p-3.5 rounded-xl border border-stone-200 shadow-xs">
-            <div className="flex items-center justify-between mb-2.5">
-              <h3 className="font-extrabold text-xs text-stone-800 uppercase tracking-wider flex items-center gap-2">
-                <span>Other Groups</span>
-                <span className="px-2 py-0.2 bg-purple-100 text-purple-800 rounded-full text-[10px] font-bold">
+          <div className="bg-white p-5 rounded-[22px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+            <div className="flex items-center justify-between mb-3.5">
+              <div className="flex items-center gap-2">
+                <h3 className="font-extrabold text-xs text-[#202923] uppercase tracking-wider">
+                  Other Groups
+                </h3>
+                <span className="px-2.5 py-0.5 bg-[#F0F5FF] text-[#4686D9] rounded-full text-[10px] font-black border border-[#4686D9]/20">
                   {otherCows.length} Cows
                 </span>
-              </h3>
+              </div>
             </div>
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(46px,46px))] gap-1.5 justify-start">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(50px,50px))] gap-2 justify-start">
               {otherCows.map(cow => {
                 const state = getCowState(cow.id);
                 const colorClasses =
                   state === 'sick'
-                    ? 'bg-[#f5c7c4] text-[#8e1f18] border-[#d98781]'
+                    ? 'bg-[#FDF2F2] text-[#DC5362] border-[#DC5362]/40 hover:border-[#DC5362]'
                     : state === 'done'
-                    ? 'bg-[#e5e8e6] text-[#25302a] border-[#b9c2bc]'
-                    : 'bg-[#e8f5ec] text-[#155c38] border-[#9bc8aa] hover:bg-[#d8edd9]';
+                    ? 'bg-[#F5F7F6] text-[#202923] border-[#E7ECE8] hover:border-[#77827B]'
+                    : 'bg-[#F1FAF5] text-[#124B38] border-[#16A36A]/30 hover:border-[#124B38] hover:bg-[#DDF5E9]';
 
                 return (
                   <button
                     key={cow.id}
                     onClick={() => handleOpenCowEntry(cow.id)}
-                    className={`w-[46px] h-[46px] rounded-lg border font-extrabold text-[11px] cursor-pointer flex items-center justify-center transition-transform hover:scale-105 active:scale-95 shadow-2xs ${colorClasses}`}
-                    title={`${cow.id}: ${drafts[cow.id]?.litres ?? 'Pending'} L`}
+                    className={`w-[50px] h-[50px] rounded-[12px] border font-black text-xs cursor-pointer flex flex-col items-center justify-center transition-all hover:scale-105 active:scale-95 shadow-2xs ${colorClasses}`}
+                    title={`${cow.id}: ${drafts[cow.id]?.litres !== undefined && drafts[cow.id]?.litres !== '' ? `${drafts[cow.id]?.litres} L` : 'Pending'}`}
                   >
-                    {cow.id}
+                    <span>{cow.id}</span>
+                    {drafts[cow.id]?.litres !== undefined && drafts[cow.id]?.litres !== '' && (
+                      <span className="text-[9px] font-bold opacity-80">{drafts[cow.id].litres}L</span>
+                    )}
                   </button>
                 );
               })}
@@ -442,33 +460,37 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
       </div>
 
       {/* Bottom Sticky Action Bar */}
-      <div className="p-3.5 bg-white border-t border-stone-200 flex items-center justify-between shrink-0 shadow-lg">
-        <div className="text-xs text-stone-600">
-          <span>Accounted: </span>
-          <b className="text-stone-900">
+      <div className="px-6 py-4 bg-white border-t border-[#E7ECE8] flex items-center justify-between shrink-0 shadow-lg">
+        <div className="text-xs text-[#77827B]">
+          <span>Shift Accountability: </span>
+          <b className="text-[#202923] font-black text-sm">
             {metrics.completedCount} / {metrics.totalCows}
           </b>
-          {metrics.remainingCount > 0 && (
-            <span className="text-rose-600 font-bold ml-1.5">
-              ({metrics.remainingCount} remaining)
+          {metrics.remainingCount > 0 ? (
+            <span className="text-[#DC5362] font-bold ml-2">
+              ({metrics.remainingCount} pending)
+            </span>
+          ) : (
+            <span className="text-[#16A36A] font-bold ml-2">
+              ✓ All cows accounted for
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           <button
             onClick={onClose}
-            className="px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-lg cursor-pointer"
+            className="px-5 py-2.5 text-xs font-bold text-[#77827B] hover:text-[#202923] hover:bg-[#E7ECE8] rounded-xl transition-colors cursor-pointer"
           >
             Cancel
           </button>
           <button
             onClick={handleFinishShift}
             disabled={loading}
-            className="inline-flex items-center gap-2 px-5 py-2 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg shadow-sm cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-6 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-xs cursor-pointer disabled:opacity-50 transition-colors"
           >
-            <CheckCircle className="w-4 h-4" />
-            <span>Save & Lock Shift</span>
+            <CheckCircle className="w-4 h-4 text-[#DDF5E9]" />
+            <span>Save & Complete Shift</span>
           </button>
         </div>
       </div>
@@ -476,6 +498,7 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
       {/* Modal for Individual Cow Entry */}
       <Modal
         title={`Milk Entry: Cow ${selectedCowId || ''}`}
+        subtitle="Record individual yield, quality samples or health issues"
         isOpen={Boolean(selectedCowId)}
         onClose={() => setSelectedCowId(null)}
         maxWidth="md"
@@ -483,29 +506,29 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
           <>
             <button
               onClick={() => setSelectedCowId(null)}
-              className="px-3 py-1.5 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-lg cursor-pointer"
+              className="px-4 py-2.5 text-xs font-bold text-[#77827B] hover:text-[#202923] hover:bg-[#E7ECE8] rounded-xl transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               onClick={handleSaveCowEntry}
-              className="px-4 py-1.5 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg cursor-pointer"
+              className="px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-xs transition-colors cursor-pointer"
             >
               Save Cow
             </button>
           </>
         }
       >
-        <div className="space-y-3 text-xs">
-          <div className="p-2.5 bg-stone-50 rounded-lg border border-stone-200 flex items-center justify-between">
-            <span className="font-bold text-stone-800">Cow Number: {selectedCowId}</span>
-            <span className="text-stone-500">
-              Shift: {shift} ({date})
+        <div className="space-y-4 text-xs">
+          <div className="p-3 bg-[#F5F7F6] rounded-[16px] border border-[#E7ECE8] flex items-center justify-between">
+            <span className="font-extrabold text-[#202923] text-sm">Animal: {selectedCowId}</span>
+            <span className="text-xs font-bold text-[#77827B]">
+              {shift} Shift · {date}
             </span>
           </div>
 
           <div>
-            <label className="block text-stone-600 font-bold mb-1">Milk Yield (Litres)</label>
+            <label className="block text-xs font-bold text-[#202923] mb-1.5">Milk Yield (Litres)</label>
             <input
               type="number"
               step="0.1"
@@ -518,13 +541,13 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
                   litres: e.target.value === '' ? '' : parseFloat(e.target.value),
                 })
               }
-              className="w-full px-3 py-2 text-sm font-bold border border-stone-300 rounded-lg focus:border-emerald-600 focus:outline-none"
+              className="w-full px-3.5 py-3 text-base font-black text-[#124B38] bg-white border border-[#E7ECE8] rounded-[14px] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Fat % (Optional)</label>
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">Fat % (Optional)</label>
               <input
                 type="number"
                 step="0.01"
@@ -537,11 +560,11 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
                     fatPercent: e.target.value === '' ? '' : parseFloat(e.target.value),
                   })
                 }
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
               />
             </div>
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">SNF % (Optional)</label>
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">SNF % (Optional)</label>
               <input
                 type="number"
                 step="0.01"
@@ -554,22 +577,22 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
                     snfPercent: e.target.value === '' ? '' : parseFloat(e.target.value),
                   })
                 }
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-stone-600 font-semibold mb-1">
+            <label className="block text-xs font-bold text-[#202923] mb-1.5">
               If zero / no milk — Reason
             </label>
             <select
               value={cowFormData.reason}
               onChange={e => setCowFormData({ ...cowFormData, reason: e.target.value as any })}
-              className="w-full px-3 py-2 border border-stone-300 rounded-lg bg-white font-medium"
+              className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-semibold text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
             >
               <option value="Normal">Normal Milk Entry</option>
-              <option value="Sick">Sick (Turns Red + Creates Health Case)</option>
+              <option value="Sick">Sick (Turns Red + Creates Clinical Health Case)</option>
               <option value="Dry">Dry Cow</option>
               <option value="Pregnant / dry period">Pregnant / Dry Period</option>
               <option value="No milk today">No Milk Today</option>
@@ -579,26 +602,29 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
           </div>
 
           {cowFormData.reason === 'Sick' && (
-            <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 text-xs">
-              ⚠️ Marking this cow <b>Sick</b> will turn the cow tile RED, create an active
-              Health/Veterinary case, and schedule a follow-up reminder for tomorrow.
+            <div className="p-3 bg-[#FDF2F2] border border-[#DC5362]/30 rounded-[14px] text-[#DC5362] text-xs flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 text-[#DC5362]" />
+              <span>
+                Marking this cow <b>Sick</b> will turn the cow tile RED, register an active
+                Veterinary Health Case, and schedule a follow-up reminder for tomorrow.
+              </span>
             </div>
           )}
 
           <div>
-            <label className="block text-stone-600 font-semibold mb-1">
+            <label className="block text-xs font-bold text-[#202923] mb-1.5">
               {cowFormData.reason === 'Sick' ? 'Symptoms / Sickness Details *' : 'Notes (Optional)'}
             </label>
             <textarea
               rows={2}
               placeholder={
                 cowFormData.reason === 'Sick'
-                  ? 'Describe problem e.g. Mastitis, high fever, off-feed...'
+                  ? 'Describe problem e.g. Mastitis in left rear quarter, high fever, off-feed...'
                   : 'Any notes...'
               }
               value={cowFormData.notes}
               onChange={e => setCowFormData({ ...cowFormData, notes: e.target.value })}
-              className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+              className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none resize-none"
             />
           </div>
         </div>

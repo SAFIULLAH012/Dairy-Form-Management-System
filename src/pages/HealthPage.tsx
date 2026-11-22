@@ -2,7 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../api/api.ts';
 import { Modal } from '../components/Modal.tsx';
 import { AnimalSearchInput } from '../components/AnimalSearchInput.tsx';
-import { Stethoscope, Syringe, Plus, CheckCircle, Clock, AlertTriangle, Search, X } from 'lucide-react';
+import {
+  Stethoscope,
+  Syringe,
+  Plus,
+  CheckCircle,
+  AlertTriangle,
+  Search,
+  X,
+} from 'lucide-react';
 
 interface HealthPageProps {
   autoOpenNonce?: number;
@@ -139,20 +147,17 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
       alert('Problem description is required.');
       return;
     }
-
     try {
       const payload: any = {
         ...caseForm,
         cost: caseForm.cost ? parseFloat(caseForm.cost) : undefined,
         source: editingCase?.source || 'MANUAL',
       };
-
       if (editingCase) {
         await api.updateHealthCase(editingCase.id, payload);
       } else {
         await api.createHealthCase(payload);
       }
-
       setShowCaseModal(false);
       loadData();
     } catch (err: any) {
@@ -170,13 +175,11 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
       alert('Please enter a valid numeric cost.');
       return;
     }
-
     try {
       await api.recordVaccination({
         ...vacForm,
         cost: parsedCost != null ? Math.max(0, parsedCost) : undefined,
       });
-
       setShowVacModal(false);
       loadData();
     } catch (err: any) {
@@ -207,42 +210,55 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
     );
   });
 
+  // KPI Counts
+  const activeCases = cases.filter(c => c.status !== 'Recovered' && c.status !== 'Closed').length;
+  const currentMonth = new Date().toISOString().slice(0, 7);
+  const treatedThisMonth = cases.filter(c => c.status === 'Recovered' && c.date?.startsWith(currentMonth)).length;
+
+  const inputCls = 'w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38]/20 outline-none text-xs text-[#202923]';
+
+  const statusBadge = (status: string) => {
+    switch (status) {
+      case 'Open': return 'bg-rose-50 text-[#DC5362] border border-rose-200';
+      case 'Under Treatment': return 'bg-[#FEF3C7] text-[#E9A23B] border border-amber-200';
+      case 'Recovered': return 'bg-[#DDF5E9] text-[#16A36A] border border-green-200';
+      default: return 'bg-[#F5F7F6] text-[#77827B] border border-[#E7ECE8]';
+    }
+  };
+
   return (
     <div className="h-full flex flex-col overflow-hidden gap-2.5 animate-in fade-in duration-150">
-      {/* Top Toolbar */}
-      <div className="shrink-0 bg-white p-3 rounded-xl border border-stone-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
+
+      {/* Toolbar */}
+      <div className="shrink-0 bg-white p-3.5 rounded-[18px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-wrap items-center justify-between gap-3">
         {/* Sub-tabs */}
-        <div className="flex items-center gap-1 bg-stone-100 p-1 rounded-lg">
+        <div className="flex items-center gap-1 bg-[#F5F7F6] p-1 rounded-[14px]">
           <button
             onClick={() => setActiveTab('clinical')}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-[10px] text-xs font-semibold transition-all cursor-pointer ${
               activeTab === 'clinical'
-                ? 'bg-white text-emerald-800 shadow-xs'
-                : 'text-stone-600 hover:text-stone-900'
+                ? 'bg-white text-[#124B38] shadow-sm font-bold'
+                : 'text-[#77827B] hover:text-[#202923]'
             }`}
           >
             <Stethoscope className="w-3.5 h-3.5" />
-            <span>Clinical Health Cases</span>
-            <span className="px-1.5 py-0.2 bg-emerald-100 text-emerald-800 rounded-full text-[10px]">
-              {cases.length}
-            </span>
+            <span>Clinical Cases</span>
+            <span className="px-1.5 py-0.5 bg-[#FEF3C7] text-[#E9A23B] rounded-full text-[10px] font-bold">{cases.length}</span>
           </button>
 
           <button
             onClick={() => setActiveTab('vaccinations')}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-[10px] text-xs font-semibold transition-all cursor-pointer ${
               activeTab === 'vaccinations'
-                ? 'bg-white text-emerald-800 shadow-xs'
-                : 'text-stone-600 hover:text-stone-900'
+                ? 'bg-white text-[#124B38] shadow-sm font-bold'
+                : 'text-[#77827B] hover:text-[#202923]'
             }`}
           >
             <Syringe className="w-3.5 h-3.5" />
             <span>Vaccination & Deworming</span>
-            <span className="px-1.5 py-0.2 bg-blue-100 text-blue-800 rounded-full text-[10px]">
-              {vaccinations.length}
-            </span>
+            <span className="px-1.5 py-0.5 bg-[#DDF5E9] text-[#124B38] rounded-full text-[10px] font-bold">{vaccinations.length}</span>
             {overdueVacs.length > 0 && (
-              <span className="px-1.5 py-0.2 bg-rose-100 text-rose-700 rounded-full text-[10px] font-bold">
+              <span className="px-1.5 py-0.5 bg-rose-50 text-[#DC5362] rounded-full text-[10px] font-bold border border-rose-200">
                 {overdueVacs.length} due
               </span>
             )}
@@ -251,18 +267,18 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
 
         {/* Search & Actions */}
         <div className="flex items-center gap-2.5">
-          <div className="relative min-w-[180px] max-w-xs">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-stone-400" />
+          <div className="relative min-w-[180px]">
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#77827B]" />
             <input
               type="text"
-              placeholder={activeTab === 'clinical' ? 'Search cases...' : 'Search vaccines...'}
+              placeholder={activeTab === 'clinical' ? 'Search cases…' : 'Search vaccines…'}
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 text-xs bg-stone-50 border border-stone-200 rounded-lg focus:outline-none focus:border-emerald-600 focus:bg-white"
+              className="w-full pl-9 pr-8 py-2 text-xs bg-[#F5F7F6] border border-[#E7ECE8] rounded-[12px] focus:outline-none focus:border-[#124B38] focus:bg-white transition-colors text-[#202923]"
             />
             {searchTerm && (
-              <button onClick={() => setSearchTerm('')} className="absolute right-2 top-2 cursor-pointer">
-                <X className="w-3 h-3 text-stone-400" />
+              <button onClick={() => setSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer">
+                <X className="w-3 h-3 text-[#77827B]" />
               </button>
             )}
           </div>
@@ -272,7 +288,7 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
               <select
                 value={statusFilter}
                 onChange={e => setStatusFilter(e.target.value)}
-                className="text-xs px-2.5 py-1.5 bg-stone-50 border border-stone-200 rounded-lg text-stone-700 font-medium"
+                className="text-xs px-3 py-2 bg-[#F5F7F6] border border-[#E7ECE8] rounded-[12px] text-[#77827B] font-medium focus:outline-none focus:border-[#124B38]"
               >
                 <option value="">All Statuses</option>
                 <option value="Open">Open</option>
@@ -284,7 +300,7 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
 
               <button
                 onClick={handleOpenAddCase}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg shadow-xs transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-sm transition-colors cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>New Case</span>
@@ -306,7 +322,7 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
                 });
                 setShowVacModal(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg shadow-xs transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-sm transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Record Vaccination</span>
@@ -315,66 +331,80 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
         </div>
       </div>
 
-      {/* Main Content Area */}
-      <div className="flex-1 min-h-0 bg-white rounded-xl border border-stone-200 shadow-xs overflow-hidden flex flex-col">
+      {/* KPI Cards */}
+      <div className="shrink-0 grid grid-cols-4 gap-2.5">
+        {[
+          { label: 'Active Cases', value: activeCases, Icon: Stethoscope, bg: 'bg-[#FEF3C7]', ic: 'text-[#E9A23B]', vc: 'text-[#E9A23B]' },
+          { label: 'Vaccinations Logged', value: vaccinations.length, Icon: Syringe, bg: 'bg-[#DDF5E9]', ic: 'text-[#124B38]', vc: 'text-[#124B38]' },
+          { label: 'Overdue Vaccines', value: overdueVacs.length, Icon: AlertTriangle, bg: 'bg-rose-50', ic: 'text-[#DC5362]', vc: 'text-[#DC5362]' },
+          { label: 'Treated This Month', value: treatedThisMonth, Icon: CheckCircle, bg: 'bg-[#DBEAFE]', ic: 'text-[#4686D9]', vc: 'text-[#4686D9]' },
+        ].map(({ label, value, Icon, bg, ic, vc }) => (
+          <div key={label} className="bg-white rounded-[18px] p-3 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center gap-3">
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${bg}`}>
+              <Icon className={`w-4 h-4 ${ic}`} />
+            </div>
+            <div>
+              <div className={`text-lg font-black ${vc}`}>{value}</div>
+              <div className="text-[10px] font-semibold text-[#77827B]">{label}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Table Area */}
+      <div className="flex-1 min-h-0 bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden flex flex-col">
         {activeTab === 'clinical' ? (
-          /* Clinical Cases Table */
           <div className="flex-1 min-h-0 overflow-y-auto">
-            <table className="w-full text-left text-xs text-stone-700">
-              <thead className="sticky top-0 z-10 bg-stone-50 text-[11px] font-bold uppercase tracking-wider text-stone-500 border-b border-stone-200">
+            <table className="w-full text-left text-xs text-[#202923]">
+              <thead className="sticky top-0 z-10 bg-[#F5F7F6] border-b border-[#E7ECE8]">
                 <tr>
-                  <th className="p-3">Date</th>
-                  <th className="p-3">Animal ID</th>
-                  <th className="p-3">Problem / Symptoms</th>
-                  <th className="p-3">Treatment / Medicine</th>
-                  <th className="p-3">Follow-up Date</th>
-                  <th className="p-3">Cost</th>
-                  <th className="p-3">Status</th>
-                  <th className="p-3 text-right">Actions</th>
+                  <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Date</th>
+                  <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Animal ID</th>
+                  <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Problem / Symptoms</th>
+                  <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Treatment</th>
+                  <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Follow-up</th>
+                  <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Cost</th>
+                  <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Status</th>
+                  <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-stone-100">
+              <tbody className="divide-y divide-[#E7ECE8]">
                 {filteredCases.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="p-8 text-center text-stone-400">
-                      No clinical health cases found.
+                    <td colSpan={8} className="p-12 text-center">
+                      <div className="flex flex-col items-center gap-2">
+                        <div className="w-10 h-10 rounded-full bg-[#F5F7F6] flex items-center justify-center">
+                          <Stethoscope className="w-5 h-5 text-[#77827B]" />
+                        </div>
+                        <span className="text-xs font-semibold text-[#77827B]">No clinical cases found</span>
+                      </div>
                     </td>
                   </tr>
                 ) : (
                   filteredCases.map(c => (
-                    <tr key={c.id} className="hover:bg-stone-50/70">
-                      <td className="p-3 font-semibold text-stone-900">{c.date}</td>
-                      <td className="p-3 font-bold text-emerald-800">{c.animalId}</td>
+                    <tr key={c.id} className="hover:bg-[#F1FAF5] transition-colors">
+                      <td className="p-3 font-semibold text-[#202923]">{c.date}</td>
+                      <td className="p-3 font-bold text-[#124B38]">{c.animalId}</td>
                       <td className="p-3">
-                        <span className="font-bold text-stone-900 block">{c.problem}</span>
-                        {c.symptoms && (
-                          <span className="text-[10px] text-stone-500">{c.symptoms}</span>
-                        )}
+                        <span className="font-bold text-[#202923] block">{c.problem}</span>
+                        {c.symptoms && <span className="text-[10px] text-[#77827B]">{c.symptoms}</span>}
                       </td>
-                      <td className="p-3 text-stone-600">
+                      <td className="p-3 text-[#77827B]">
                         {c.medicine ? `${c.medicine} (${c.dose || '-'})` : '-'}
                       </td>
-                      <td className="p-3 font-medium text-stone-600">{c.followUpDate || '-'}</td>
-                      <td className="p-3 font-mono">{c.cost ? `Rs. ${Number(c.cost).toLocaleString()}` : '-'}</td>
+                      <td className="p-3 font-medium text-[#77827B]">{c.followUpDate || '-'}</td>
+                      <td className="p-3 font-mono text-[#202923]">
+                        {c.cost ? `₨ ${Number(c.cost).toLocaleString()}` : '-'}
+                      </td>
                       <td className="p-3">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            c.status === 'Open'
-                              ? 'bg-rose-100 text-rose-800'
-                              : c.status === 'Under Treatment'
-                              ? 'bg-amber-100 text-amber-800'
-                              : c.status === 'Recovered'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-stone-100 text-stone-700'
-                          }`}
-                        >
+                        <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${statusBadge(c.status)}`}>
                           {c.status}
                         </span>
                       </td>
                       <td className="p-3 text-right">
                         <button
                           onClick={() => handleOpenEditCase(c)}
-                          className="px-2.5 py-1 text-xs font-semibold text-stone-700 bg-stone-100 hover:bg-stone-200 rounded cursor-pointer"
+                          className="px-2.5 py-1 text-[10px] font-bold text-[#124B38] bg-[#DDF5E9] hover:bg-[#124B38] hover:text-white rounded-lg cursor-pointer transition-colors"
                         >
                           Update
                         </button>
@@ -386,58 +416,60 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
             </table>
           </div>
         ) : (
-          /* Vaccination Table */
           <div className="flex-1 min-h-0 overflow-y-auto">
-            <table className="w-full text-left text-xs text-stone-700">
-              <thead className="sticky top-0 z-10 bg-stone-50 text-[11px] font-bold uppercase tracking-wider text-stone-500 border-b border-stone-200">
+            <table className="w-full text-left text-xs text-[#202923]">
+              <thead className="sticky top-0 z-10 bg-[#F5F7F6] border-b border-[#E7ECE8]">
                 <tr>
-                  <th className="p-3">Animal ID</th>
-                  <th className="p-3">Vaccine / Disease</th>
-                  <th className="p-3">Product & Dose</th>
-                  <th className="p-3">Administered Date</th>
-                  <th className="p-3">Next Due Date</th>
-                  <th className="p-3">Provider</th>
-                  <th className="p-3">Cost</th>
-                  <th className="p-3">Status</th>
+                  <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Animal ID</th>
+                  <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Vaccine / Disease</th>
+                  <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Product & Dose</th>
+                  <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Administered</th>
+                  <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Next Due</th>
+                  <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Provider</th>
+                  <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Cost</th>
+                  <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-stone-100">
+              <tbody className="divide-y divide-[#E7ECE8]">
                 {filteredVacs.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="p-8 text-center text-stone-400">
-                      No vaccination or deworming records found.
+                    <td colSpan={8} className="p-12 text-center">
+                      <div className="flex flex-col items-center gap-2">
+                        <div className="w-10 h-10 rounded-full bg-[#F5F7F6] flex items-center justify-center">
+                          <Syringe className="w-5 h-5 text-[#77827B]" />
+                        </div>
+                        <span className="text-xs font-semibold text-[#77827B]">No vaccination records found</span>
+                      </div>
                     </td>
                   </tr>
                 ) : (
                   filteredVacs.map(v => {
                     const isOverdue = v.nextDueDate && v.nextDueDate < todayStr;
                     return (
-                      <tr key={v.id} className="hover:bg-stone-50/70">
-                        <td className="p-3 font-bold text-emerald-800">{v.animalId}</td>
-                        <td className="p-3 font-semibold text-stone-900">{v.vaccineType || v.vaccine}</td>
-                        <td className="p-3 text-stone-600">
-                          {v.product || '-'} {v.dose && <span className="text-stone-400">({v.dose})</span>}
+                      <tr key={v.id} className="hover:bg-[#F1FAF5] transition-colors">
+                        <td className="p-3 font-bold text-[#124B38]">{v.animalId}</td>
+                        <td className="p-3 font-semibold text-[#202923]">{v.vaccineType || v.vaccine}</td>
+                        <td className="p-3 text-[#77827B]">
+                          {v.product || '-'} {v.dose && <span className="text-[#77827B]">({v.dose})</span>}
                         </td>
-                        <td className="p-3 font-medium text-stone-700">{v.lastDate || v.administeredDate}</td>
+                        <td className="p-3 font-medium text-[#202923]">{v.lastDate || v.administeredDate}</td>
                         <td className="p-3 font-bold">
                           {v.nextDueDate ? (
-                            <span className={isOverdue ? 'text-rose-600' : 'text-emerald-700'}>
-                              {v.nextDueDate}
-                            </span>
-                          ) : (
-                            '-'
-                          )}
+                            <span className={isOverdue ? 'text-[#DC5362]' : 'text-[#16A36A]'}>{v.nextDueDate}</span>
+                          ) : '-'}
                         </td>
-                        <td className="p-3 text-stone-600">{v.provider || '-'}</td>
-                        <td className="p-3 font-mono">{v.cost ? `Rs. ${Number(v.cost).toLocaleString()}` : '-'}</td>
+                        <td className="p-3 text-[#77827B]">{v.provider || '-'}</td>
+                        <td className="p-3 font-mono text-[#202923]">
+                          {v.cost ? `₨ ${Number(v.cost).toLocaleString()}` : '-'}
+                        </td>
                         <td className="p-3">
                           {isOverdue ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">
-                              <AlertTriangle className="w-3 h-3 text-rose-600" /> Overdue
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-rose-50 text-[#DC5362] border border-rose-200">
+                              <AlertTriangle className="w-3 h-3" /> Overdue
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                              <CheckCircle className="w-3 h-3 text-emerald-600" /> Up-to-date
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-[#DDF5E9] text-[#16A36A] border border-green-200">
+                              <CheckCircle className="w-3 h-3" /> Up-to-date
                             </span>
                           )}
                         </td>
@@ -451,22 +483,23 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
         )}
       </div>
 
-      {/* Record / Edit Health Case Modal */}
+      {/* New / Edit Health Case Modal */}
       <Modal
-        title={editingCase ? `Update Health Case: ${editingCase.animalId}` : 'New Clinical Health Case'}
+        title={editingCase ? `Update Health Case` : 'New Clinical Health Case'}
+        subtitle={editingCase ? editingCase.animalId : 'Record a new clinical health event'}
         isOpen={showCaseModal}
         onClose={() => setShowCaseModal(false)}
         footer={
           <>
             <button
               onClick={() => setShowCaseModal(false)}
-              className="px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-lg cursor-pointer"
+              className="px-4 py-2.5 text-xs font-semibold text-[#77827B] hover:bg-[#F5F7F6] hover:text-[#202923] rounded-xl transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               onClick={handleSaveCase}
-              className="px-4 py-2 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg cursor-pointer"
+              className="px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-sm transition-colors cursor-pointer"
             >
               Save Case
             </button>
@@ -476,71 +509,69 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
         <div className="space-y-3 text-xs">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Animal *</label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Animal *</label>
               <select
                 value={caseForm.animalId}
                 onChange={e => setCaseForm({ ...caseForm, animalId: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg bg-white"
+                className={inputCls}
               >
                 {cows.map(cow => (
-                  <option key={cow.id} value={cow.id}>
-                    {cow.id} ({cow.breed})
-                  </option>
+                  <option key={cow.id} value={cow.id}>{cow.id} ({cow.breed})</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Date *</label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Date *</label>
               <input
                 type="date"
                 value={caseForm.date}
                 onChange={e => setCaseForm({ ...caseForm, date: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className={inputCls}
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-stone-700 font-bold mb-1">Problem / Symptoms *</label>
+            <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Problem / Symptoms *</label>
             <input
               type="text"
               placeholder="e.g. Mastitis in left rear quarter, off-feed, fever"
               value={caseForm.problem}
               onChange={e => setCaseForm({ ...caseForm, problem: e.target.value })}
-              className="w-full px-3 py-2 border border-stone-300 rounded-lg font-medium"
+              className={inputCls}
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Medicine / Treatment</label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Medicine / Treatment</label>
               <input
                 type="text"
                 placeholder="e.g. Penicillin, Flunixin"
                 value={caseForm.medicine}
                 onChange={e => setCaseForm({ ...caseForm, medicine: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className={inputCls}
               />
             </div>
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Dose / Route</label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Dose / Route</label>
               <input
                 type="text"
                 placeholder="e.g. 20ml IM daily"
                 value={caseForm.dose}
                 onChange={e => setCaseForm({ ...caseForm, dose: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className={inputCls}
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Status</label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Status</label>
               <select
                 value={caseForm.status}
                 onChange={e => setCaseForm({ ...caseForm, status: e.target.value as any })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg bg-white"
+                className={inputCls}
               >
                 <option value="Open">Open</option>
                 <option value="Under Treatment">Under Treatment</option>
@@ -550,46 +581,46 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
               </select>
             </div>
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Follow-up Date</label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Follow-up Date</label>
               <input
                 type="date"
                 value={caseForm.followUpDate}
                 onChange={e => setCaseForm({ ...caseForm, followUpDate: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className={inputCls}
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Veterinarian / Provider</label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Veterinarian / Provider</label>
               <input
                 type="text"
                 placeholder="e.g. Dr. Tariq"
                 value={caseForm.provider}
                 onChange={e => setCaseForm({ ...caseForm, provider: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className={inputCls}
               />
             </div>
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Cost (Rs.)</label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Cost (₨)</label>
               <input
                 type="number"
                 placeholder="0"
                 value={caseForm.cost}
                 onChange={e => setCaseForm({ ...caseForm, cost: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className={inputCls}
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-stone-600 font-semibold mb-1">Diagnosis Notes</label>
+            <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Diagnosis Notes</label>
             <textarea
               rows={2}
               value={caseForm.notes}
               onChange={e => setCaseForm({ ...caseForm, notes: e.target.value })}
-              className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+              className={`${inputCls} resize-none`}
             />
           </div>
         </div>
@@ -598,19 +629,20 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
       {/* Record Vaccination Modal */}
       <Modal
         title="Record Vaccination or Deworming"
+        subtitle="Administered to animal — schedule next due date"
         isOpen={showVacModal}
         onClose={() => setShowVacModal(false)}
         footer={
           <>
             <button
               onClick={() => setShowVacModal(false)}
-              className="px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-lg cursor-pointer"
+              className="px-4 py-2.5 text-xs font-semibold text-[#77827B] hover:bg-[#F5F7F6] hover:text-[#202923] rounded-xl transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               onClick={handleSaveVaccination}
-              className="px-4 py-2 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg cursor-pointer"
+              className="px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-sm transition-colors cursor-pointer"
             >
               Save Vaccination
             </button>
@@ -619,22 +651,22 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
       >
         <div className="space-y-3 text-xs">
           <div>
-            <label className="block text-stone-600 font-semibold mb-1">Animal Ear Tag / ID *</label>
+            <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Animal Ear Tag / ID *</label>
             <AnimalSearchInput
               animals={cows}
               value={vacForm.animalId}
               onChange={id => setVacForm({ ...vacForm, animalId: id })}
-              placeholder="Search ID, tag, breed..."
+              placeholder="Search ID, tag, breed…"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Vaccine / Disease *</label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Vaccine / Disease *</label>
               <select
                 value={vacForm.vaccineType}
                 onChange={e => setVacForm({ ...vacForm, vaccineType: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg bg-white"
+                className={inputCls}
               >
                 <option value="FMD">Foot and Mouth (FMD)</option>
                 <option value="HS">Hemorrhagic Septicemia (HS)</option>
@@ -647,80 +679,80 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
               </select>
             </div>
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Product / Brand</label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Product / Brand</label>
               <input
                 type="text"
                 placeholder="e.g. Aftovaxpur"
                 value={vacForm.product}
                 onChange={e => setVacForm({ ...vacForm, product: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className={inputCls}
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Date Given *</label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Date Given *</label>
               <input
                 type="date"
                 value={vacForm.lastDate}
                 onChange={e => setVacForm({ ...vacForm, lastDate: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className={inputCls}
               />
             </div>
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Next Due Date *</label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Next Due Date *</label>
               <input
                 type="date"
                 value={vacForm.nextDueDate}
                 onChange={e => setVacForm({ ...vacForm, nextDueDate: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className={inputCls}
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Dose & Route</label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Dose & Route</label>
               <input
                 type="text"
                 placeholder="e.g. 2ml SC"
                 value={vacForm.dose}
                 onChange={e => setVacForm({ ...vacForm, dose: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className={inputCls}
               />
             </div>
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Cost (Rs.)</label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Cost (₨)</label>
               <input
                 type="number"
                 placeholder="0"
                 value={vacForm.cost}
                 onChange={e => setVacForm({ ...vacForm, cost: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className={inputCls}
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-stone-600 font-semibold mb-1">Administered By / Provider</label>
+            <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Administered By / Provider</label>
             <input
               type="text"
               placeholder="e.g. Govt Vet Hospital / Staff Tech"
               value={vacForm.provider}
               onChange={e => setVacForm({ ...vacForm, provider: e.target.value })}
-              className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+              className={inputCls}
             />
           </div>
 
           <div>
-            <label className="block text-stone-600 font-semibold mb-1">Notes</label>
+            <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Notes</label>
             <textarea
               rows={2}
               placeholder="e.g. Batch #, reaction or follow-up notes"
               value={vacForm.notes}
               onChange={e => setVacForm({ ...vacForm, notes: e.target.value })}
-              className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+              className={`${inputCls} resize-none`}
             />
           </div>
         </div>

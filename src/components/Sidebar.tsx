@@ -4,23 +4,18 @@ import {
   LayoutDashboard,
   Milk,
   Truck,
-  Users,
   Wheat,
   Package,
   Stethoscope,
-  Syringe,
   GitBranch,
   Bell,
   UserCheck,
   Receipt,
-  BarChart3,
   Settings,
-  CircleDollarSign,
-  ChevronRight,
-  ShieldAlert,
   LayoutGrid,
-  ClipboardList,
-  FileSpreadsheet,
+  Sparkles,
+  Database,
+  ChevronRight,
 } from 'lucide-react';
 
 export type NavItem =
@@ -52,7 +47,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onClose,
   pendingCount,
 }) => {
-  const [farmName, setFarmName] = useState('Dairy Farm ERP');
+  const [farmName, setFarmName] = useState('BA Farm');
 
   useEffect(() => {
     api.getSettings().then(res => {
@@ -102,36 +97,41 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <>
-      {/* Mobile overlay */}
+      {/* Mobile Backdrop */}
       {isOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
+          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-xs lg:hidden"
           onClick={onClose}
         />
       )}
 
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-40 w-64 bg-[#103b2a] text-white flex flex-col transition-transform duration-200 ease-in-out border-r border-[#164c36] shadow-xl ${
+        className={`fixed top-0 bottom-0 left-0 z-40 w-64 bg-gradient-to-b from-[#0C382B] via-[#0E3E30] to-[#0A2E23] text-white flex flex-col transition-transform duration-200 ease-in-out border-r border-[#164c36]/80 shadow-2xl ${
           isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
-        {/* Brand header */}
-        <div className="p-4 border-b border-[#1b583f] flex items-center justify-between">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xl">🐄</span>
-              <span className="font-extrabold text-base tracking-wide text-white truncate max-w-[190px]">
+        {/* Brand Header */}
+        <div className="p-4.5 border-b border-white/10 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#1A7254] to-[#124B38] border border-[#DDF5E9]/20 flex items-center justify-center shadow-md shrink-0">
+              <span className="text-white font-black text-base tracking-wider font-mono">BA</span>
+            </div>
+            <div className="min-w-0">
+              <h1 className="font-extrabold text-sm tracking-tight text-white truncate">
                 {farmName}
-              </span>
+              </h1>
+              <p className="text-[10px] text-[#DDF5E9]/70 font-medium tracking-wide">
+                Enterprise Dairy ERP
+              </p>
             </div>
           </div>
         </div>
 
-        {/* Navigation items */}
-        <div className="flex-1 overflow-y-auto p-3 space-y-4 text-xs font-medium">
+        {/* Navigation Section */}
+        <div className="flex-1 overflow-y-auto px-3 py-3.5 space-y-4 text-xs font-medium">
           {sections.map(sec => (
             <div key={sec.group}>
-              <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-300/60">
+              <div className="px-2.5 py-1 text-[9.5px] font-bold uppercase tracking-wider text-[#DDF5E9]/50">
                 {sec.group}
               </div>
               <div className="mt-1 space-y-0.5">
@@ -145,18 +145,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         onSelectTab(item.id as NavItem);
                         onClose();
                       }}
-                      className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left text-xs transition-colors cursor-pointer ${
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left text-xs transition-all duration-150 cursor-pointer group ${
                         isActive
-                          ? 'bg-[#164c36] text-white font-semibold shadow-inner'
-                          : 'text-stone-300 hover:bg-[#134430] hover:text-white'
+                          ? 'bg-[#1A7254] text-white font-bold shadow-sm'
+                          : 'text-stone-300/90 hover:bg-white/10 hover:text-white'
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <Icon className="w-4 h-4 shrink-0 text-emerald-300/80" />
+                        <Icon
+                          className={`w-4 h-4 shrink-0 transition-colors ${
+                            isActive ? 'text-[#DDF5E9]' : 'text-stone-400 group-hover:text-emerald-200'
+                          }`}
+                        />
                         <span className="truncate">{item.label}</span>
                       </div>
                       {item.badge !== undefined && item.badge > 0 && (
-                        <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-amber-500 text-stone-900 shrink-0">
+                        <span className="px-1.5 py-0.2 text-[9.5px] font-extrabold rounded-full bg-[#E9A23B] text-[#0C382B] shrink-0">
                           {item.badge}
                         </span>
                       )}
@@ -168,13 +172,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
           ))}
         </div>
 
-        {/* Footer info */}
-        <div className="p-3 border-t border-[#1b583f] bg-[#0c2f21] text-[11px] text-stone-400 flex items-center justify-between">
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span>SQLite Local DB</span>
+        {/* Bottom Status Section */}
+        <div className="p-3.5 border-t border-white/10 bg-[#07241B] text-[11px] text-stone-300 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="relative flex items-center justify-center">
+              <span className="w-2 h-2 rounded-full bg-[#16A36A]"></span>
+              <span className="absolute w-3 h-3 rounded-full bg-[#16A36A]/30 animate-ping"></span>
+            </div>
+            <span className="font-semibold text-stone-300 text-[11px]">Database Live</span>
           </div>
-          <span className="text-[10px] text-emerald-300/70 font-mono">v1.0 Ready</span>
+          <span className="text-[10px] text-[#DDF5E9]/60 font-mono tracking-wider">v1.2</span>
         </div>
       </aside>
     </>

@@ -15,6 +15,9 @@ import {
   Clock,
   Pencil,
   Milk,
+  Plus,
+  Server,
+  RefreshCw,
 } from 'lucide-react';
 
 export const SettingsPage: React.FC = () => {
@@ -140,7 +143,6 @@ export const SettingsPage: React.FC = () => {
       alert('Group already exists.');
       return;
     }
-
     try {
       const updated = [...groups, trimmed];
       await api.saveGroups(updated);
@@ -154,7 +156,6 @@ export const SettingsPage: React.FC = () => {
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
     const reader = new FileReader();
     reader.onload = async () => {
       try {
@@ -164,7 +165,6 @@ export const SettingsPage: React.FC = () => {
           alert(`Backup validation failed:\n${validation.errors.join('\n')}`);
           return;
         }
-
         setRestorePreview(validation);
         setRestorePayload(json);
       } catch (err: any) {
@@ -204,7 +204,6 @@ export const SettingsPage: React.FC = () => {
       'Are you sure you want to restore this backup? This will sync your local database with the backup records.'
     );
     if (!confirmed) return;
-
     try {
       setLoading(true);
       const res = await api.restoreBackup(restorePayload);
@@ -227,7 +226,6 @@ export const SettingsPage: React.FC = () => {
     try {
       setLoading(true);
       await (api as any).resetAllData();
-      // Clear browser/local storage
       try { localStorage.clear(); } catch {}
       try { sessionStorage.clear(); } catch {}
       setShowResetModal(false);
@@ -241,574 +239,588 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
+  const inputCls = 'w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38]/20 outline-none text-xs text-[#202923]';
+
+  const TABS = [
+    { id: 'farm', label: 'Farm Profile', icon: Settings },
+    { id: 'groups', label: 'Animal Groups', icon: Layers },
+    { id: 'shifts', label: 'Milking Shifts', icon: Milk },
+    { id: 'health', label: 'System Health', icon: Database },
+    { id: 'backup', label: 'Backup & Restore', icon: Download },
+    { id: 'audit', label: 'Audit Logs', icon: History },
+    { id: 'danger', label: 'Danger Zone', icon: AlertTriangle },
+  ];
+
   return (
-    <div className="space-y-4 animate-in fade-in duration-150">
-      {/* Settings Navigation Tabs */}
-      <div className="flex flex-wrap items-center gap-1.5 bg-white p-1.5 rounded-xl border border-stone-200 shadow-xs text-xs font-semibold">
-        {[
-          { id: 'farm', label: 'Farm Settings' },
-          { id: 'groups', label: 'Animal Groups' },
-          { id: 'shifts', label: 'Milking Shifts' },
-          { id: 'health', label: 'Database Health' },
-          { id: 'backup', label: 'Backup & Restore' },
-          { id: 'audit', label: 'Audit Logs' },
-          { id: 'danger', label: '⚠ Danger Zone' },
-        ].map(tab => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id as any)}
-            className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
-              activeTab === tab.id
-                ? tab.id === 'danger'
-                  ? 'bg-rose-600 text-white shadow-xs'
-                  : 'bg-[#16734b] text-white shadow-xs'
-                : 'text-stone-600 hover:bg-stone-100'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+    <div className="h-full flex flex-col overflow-hidden gap-2.5 animate-in fade-in duration-150">
+      {/* Tab Bar */}
+      <div className="shrink-0 bg-white p-1.5 rounded-[18px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center gap-1 overflow-x-auto">
+        {TABS.map(tab => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          const isDanger = tab.id === 'danger';
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id as any)}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-[12px] text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                isActive
+                  ? isDanger
+                    ? 'bg-[#DC5362] text-white shadow-sm font-bold'
+                    : 'bg-[#124B38] text-white shadow-sm font-bold'
+                  : isDanger
+                  ? 'text-[#DC5362] hover:bg-rose-50'
+                  : 'text-[#77827B] hover:bg-[#F5F7F6] hover:text-[#202923]'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* TAB 1: Farm Settings */}
-      {activeTab === 'farm' && settings && (
-        <div className="bg-white p-5 rounded-xl border border-stone-200 shadow-xs space-y-4">
-          <h3 className="font-bold text-sm text-stone-900 border-b border-stone-100 pb-2">
-            Dairy Farm General Configuration
-          </h3>
+      {/* TAB CONTENT */}
+      <div className="flex-1 min-h-0 overflow-y-auto">
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-            <div>
-              <label className="block text-stone-600 font-semibold mb-1">Farm Name</label>
-              <input
-                type="text"
-                value={settings.farmName}
-                onChange={e => setSettings({ ...settings, farmName: e.target.value })}
-                className="w-full px-3 py-2 border border-stone-300 rounded-lg font-bold"
-              />
-            </div>
-            <div>
-              <label className="block text-stone-600 font-semibold mb-1">Farm Address / Location</label>
-              <input
-                type="text"
-                value={settings.farmAddress}
-                onChange={e => setSettings({ ...settings, farmAddress: e.target.value })}
-                className="w-full px-3 py-2 border border-stone-300 rounded-lg"
-              />
-            </div>
-
-            <div>
-              <label className="block text-stone-600 font-semibold mb-1">Contact Phone</label>
-              <input
-                type="text"
-                value={settings.phone}
-                onChange={e => setSettings({ ...settings, phone: e.target.value })}
-                className="w-full px-3 py-2 border border-stone-300 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-stone-600 font-semibold mb-1">Contact Email</label>
-              <input
-                type="email"
-                value={settings.email}
-                onChange={e => setSettings({ ...settings, email: e.target.value })}
-                className="w-full px-3 py-2 border border-stone-300 rounded-lg"
-              />
-            </div>
-
-            <div>
-              <label className="block text-stone-600 font-semibold mb-1">Currency Code</label>
-              <input
-                type="text"
-                value={settings.currency}
-                onChange={e => setSettings({ ...settings, currency: e.target.value })}
-                className="w-full px-3 py-2 border border-stone-300 rounded-lg font-bold"
-              />
-            </div>
-            <div>
-              <label className="block text-stone-600 font-semibold mb-1">
-                Default Milk Payment Terms (Days)
-              </label>
-              <input
-                type="number"
-                value={settings.defaultPaymentTermsDays}
-                onChange={e =>
-                  setSettings({ ...settings, defaultPaymentTermsDays: parseInt(e.target.value, 10) })
-                }
-                className="w-full px-3 py-2 border border-stone-300 rounded-lg font-bold"
-              />
-            </div>
-
-            <div>
-              <label className="block text-stone-600 font-semibold mb-1">
-                Low Stock Warning Horizon (Days)
-              </label>
-              <input
-                type="number"
-                value={settings.lowStockHorizonDays}
-                onChange={e =>
-                  setSettings({ ...settings, lowStockHorizonDays: parseInt(e.target.value, 10) })
-                }
-                className="w-full px-3 py-2 border border-stone-300 rounded-lg font-bold"
-              />
-            </div>
-            <div>
-              <label className="block text-stone-600 font-semibold mb-1">
-                Daily Task Reminder Grace (Minutes)
-              </label>
-              <input
-                type="number"
-                value={settings.reminderMinutes}
-                onChange={e =>
-                  setSettings({ ...settings, reminderMinutes: parseInt(e.target.value, 10) })
-                }
-                className="w-full px-3 py-2 border border-stone-300 rounded-lg font-bold"
-              />
-            </div>
-          </div>
-
-          <div className="pt-2 flex justify-end">
-            <button
-              onClick={handleSaveFarmSettings}
-              className="px-5 py-2 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg shadow-xs cursor-pointer"
-            >
-              Save Farm Settings
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 2: Animal Groups */}
-      {activeTab === 'groups' && (
-        <div className="bg-white p-5 rounded-xl border border-stone-200 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-stone-100 pb-2">
-            <h3 className="font-bold text-sm text-stone-900">Custom Animal Groups</h3>
-            <span className="text-xs text-stone-500">
-              Groups created here become available in herd, milk, feed & reporting
-            </span>
-          </div>
-
-          <div className="flex gap-2 max-w-md">
-            <input
-              type="text"
-              placeholder="e.g. VIP Cows, Fresh Milkers, Sick Bay"
-              value={newGroupInput}
-              onChange={e => setNewGroupInput(e.target.value)}
-              className="flex-1 px-3 py-1.5 border border-stone-300 rounded-lg text-xs"
-            />
-            <button
-              onClick={handleAddGroup}
-              className="px-4 py-1.5 bg-[#16734b] text-white font-bold text-xs rounded-lg hover:bg-[#125e3d] cursor-pointer"
-            >
-              Add Group
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2">
-            {groups.map(g => (
-              <div
-                key={g}
-                className="p-3 bg-stone-50 rounded-xl border border-stone-200 flex items-center justify-between text-xs"
-              >
-                <span className="font-extrabold text-stone-900">{g}</span>
-                <span className="text-[10px] text-stone-400 font-bold uppercase">Active</span>
+        {/* TAB 1: Farm Profile */}
+        {activeTab === 'farm' && settings && (
+          <div className="bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-[#E7ECE8] pb-3">
+              <div>
+                <h3 className="font-bold text-sm text-[#202923]">Farm Configuration</h3>
+                <p className="text-[11px] text-[#77827B] mt-0.5">General settings for your dairy farm operation</p>
               </div>
-            ))}
-          </div>
-        </div>
-      )}
+            </div>
 
-      {/* TAB 3: Milking Shifts */}
-      {activeTab === 'shifts' && (
-        <div className="bg-white p-5 rounded-xl border border-stone-200 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-stone-100 pb-2">
-            <div>
-              <h3 className="font-bold text-sm text-stone-900 flex items-center gap-1.5">
-                <Milk className="w-4 h-4 text-emerald-700" />
-                <span>Custom Milking Shifts</span>
-              </h3>
-              <span className="text-xs text-stone-500">
-                Create shifts here. They populate the daily milk log dropdown and trigger automated on-screen milking reminders.
+            <div className="grid grid-cols-2 gap-4 text-xs">
+              <div>
+                <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Farm Name</label>
+                <input
+                  type="text"
+                  value={settings.farmName}
+                  onChange={e => setSettings({ ...settings, farmName: e.target.value })}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Farm Address / Location</label>
+                <input
+                  type="text"
+                  value={settings.farmAddress}
+                  onChange={e => setSettings({ ...settings, farmAddress: e.target.value })}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Contact Phone</label>
+                <input
+                  type="text"
+                  value={settings.phone}
+                  onChange={e => setSettings({ ...settings, phone: e.target.value })}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Contact Email</label>
+                <input
+                  type="email"
+                  value={settings.email}
+                  onChange={e => setSettings({ ...settings, email: e.target.value })}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Currency Code</label>
+                <input
+                  type="text"
+                  value={settings.currency}
+                  onChange={e => setSettings({ ...settings, currency: e.target.value })}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Default Milk Payment Terms (Days)</label>
+                <input
+                  type="number"
+                  value={settings.defaultPaymentTermsDays}
+                  onChange={e => setSettings({ ...settings, defaultPaymentTermsDays: parseInt(e.target.value, 10) })}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Low Stock Warning Horizon (Days)</label>
+                <input
+                  type="number"
+                  value={settings.lowStockHorizonDays}
+                  onChange={e => setSettings({ ...settings, lowStockHorizonDays: parseInt(e.target.value, 10) })}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Daily Task Reminder Grace (Minutes)</label>
+                <input
+                  type="number"
+                  value={settings.reminderMinutes}
+                  onChange={e => setSettings({ ...settings, reminderMinutes: parseInt(e.target.value, 10) })}
+                  className={inputCls}
+                />
+              </div>
+            </div>
+
+            <div className="pt-2 flex justify-end border-t border-[#E7ECE8]">
+              <button
+                onClick={handleSaveFarmSettings}
+                className="px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-sm cursor-pointer transition-colors"
+              >
+                Save Farm Settings
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: Animal Groups */}
+        {activeTab === 'groups' && (
+          <div className="bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-[#E7ECE8] pb-3">
+              <div>
+                <h3 className="font-bold text-sm text-[#202923]">Custom Animal Groups</h3>
+                <p className="text-[11px] text-[#77827B] mt-0.5">Groups created here populate the herd, milk, feed & reporting modules</p>
+              </div>
+              <span className="text-xs font-bold text-[#124B38] bg-[#DDF5E9] px-2.5 py-1 rounded-full">
+                {groups.length} Groups
               </span>
             </div>
-            <span className="text-xs font-bold text-stone-600 bg-stone-100 px-2.5 py-1 rounded-full">
-              {shifts.length} Active Shifts
-            </span>
-          </div>
 
-          {/* Add Shift Form */}
-          <div className="flex flex-wrap gap-2.5 items-end p-3 bg-stone-50 rounded-xl border border-stone-200">
-            <div>
-              <label className="block text-[11px] font-bold text-stone-600 mb-1">Shift Name *</label>
+            {/* Add Group Input */}
+            <div className="flex gap-2 max-w-md">
               <input
                 type="text"
-                placeholder="e.g. Morning, Afternoon, Evening"
-                value={newShiftName}
-                onChange={e => setNewShiftName(e.target.value)}
-                className="w-56 px-3 py-1.5 border border-stone-300 rounded-lg text-xs font-bold"
+                placeholder="e.g. VIP Cows, Fresh Milkers, Sick Bay"
+                value={newGroupInput}
+                onChange={e => setNewGroupInput(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && handleAddGroup()}
+                className="flex-1 px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38]/20 outline-none text-xs text-[#202923]"
               />
+              <button
+                onClick={handleAddGroup}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-sm cursor-pointer transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add Group
+              </button>
             </div>
-            <div>
-              <label className="block text-[11px] font-bold text-stone-600 mb-1">Shift Time *</label>
-              <input
-                type="time"
-                value={newShiftTime}
-                onChange={e => setNewShiftTime(e.target.value)}
-                className="px-3 py-1.5 border border-stone-300 rounded-lg text-xs font-mono font-bold"
-              />
-            </div>
-            <button
-              onClick={handleAddShift}
-              className="px-4 py-1.5 bg-[#16734b] text-white font-bold text-xs rounded-lg hover:bg-[#125e3d] cursor-pointer shadow-xs"
-            >
-              Add Milking Shift
-            </button>
-          </div>
 
-          {/* Shift Cards Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-            {shifts.length === 0 ? (
-              <div className="col-span-3 p-6 text-center text-xs text-stone-400 border border-dashed border-stone-200 rounded-xl">
-                No milking shifts defined. Add your first shift above (e.g. Morning at 05:00).
+            {/* Group Cards */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {groups.length === 0 ? (
+                <div className="col-span-4 p-6 text-center text-xs text-[#77827B] border border-dashed border-[#E7ECE8] rounded-[14px]">
+                  No groups defined yet. Add your first group above.
+                </div>
+              ) : (
+                groups.map(g => (
+                  <div
+                    key={g}
+                    className="p-3 bg-[#F5F7F6] rounded-[14px] border border-[#E7ECE8] flex items-center justify-between hover:border-[#124B38]/30 hover:bg-[#DDF5E9] transition-colors"
+                  >
+                    <span className="font-extrabold text-xs text-[#202923]">{g}</span>
+                    <span className="text-[10px] text-[#16A36A] font-bold bg-[#DDF5E9] px-1.5 py-0.5 rounded-full">Active</span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: Milking Shifts */}
+        {activeTab === 'shifts' && (
+          <div className="bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-[#E7ECE8] pb-3">
+              <div>
+                <h3 className="font-bold text-sm text-[#202923] flex items-center gap-1.5">
+                  <Milk className="w-4 h-4 text-[#124B38]" />
+                  Custom Milking Shifts
+                </h3>
+                <p className="text-[11px] text-[#77827B] mt-0.5">
+                  Shifts defined here populate the daily milk log dropdown and trigger automated on-screen reminders at shift time.
+                </p>
               </div>
-            ) : (
-              shifts.map(s => (
-                <div
-                  key={s.id}
-                  className="p-3 bg-white rounded-xl border border-stone-200 shadow-xs flex items-center justify-between text-xs hover:border-emerald-300 transition-colors"
-                >
-                  <div>
-                    <div className="font-black text-stone-900 text-sm">{s.name}</div>
-                    <div className="flex items-center gap-1 text-[11px] font-mono text-emerald-800 font-bold mt-0.5">
-                      <Clock className="w-3 h-3 text-emerald-600" />
-                      <span>{s.startTime}</span>
+              <span className="text-xs font-bold text-[#124B38] bg-[#DDF5E9] px-2.5 py-1 rounded-full">
+                {shifts.length} Active Shifts
+              </span>
+            </div>
+
+            {/* Add Shift Form */}
+            <div className="flex flex-wrap gap-2.5 items-end p-3.5 bg-[#F5F7F6] rounded-[14px] border border-[#E7ECE8]">
+              <div>
+                <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Shift Name *</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Morning, Afternoon, Evening"
+                  value={newShiftName}
+                  onChange={e => setNewShiftName(e.target.value)}
+                  className="w-56 px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38]/20 outline-none text-xs text-[#202923] font-bold"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Shift Time *</label>
+                <input
+                  type="time"
+                  value={newShiftTime}
+                  onChange={e => setNewShiftTime(e.target.value)}
+                  className="px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38]/20 outline-none text-xs text-[#202923] font-mono font-bold"
+                />
+              </div>
+              <button
+                onClick={handleAddShift}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-sm cursor-pointer transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add Milking Shift
+              </button>
+            </div>
+
+            {/* Shift Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {shifts.length === 0 ? (
+                <div className="col-span-3 p-6 text-center text-xs text-[#77827B] border border-dashed border-[#E7ECE8] rounded-[14px]">
+                  No milking shifts defined. Add your first shift above (e.g. Morning at 05:00).
+                </div>
+              ) : (
+                shifts.map(s => (
+                  <div
+                    key={s.id}
+                    className="p-4 bg-white rounded-[16px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between hover:border-[#124B38]/30 hover:shadow-md transition-all"
+                  >
+                    <div>
+                      <div className="font-black text-[#202923] text-sm">{s.name}</div>
+                      <div className="flex items-center gap-1 mt-1">
+                        <div className="w-5 h-5 rounded-md bg-[#DDF5E9] flex items-center justify-center">
+                          <Clock className="w-3 h-3 text-[#124B38]" />
+                        </div>
+                        <span className="text-xs font-mono font-bold text-[#124B38]">{s.startTime}</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => { setEditingShift({ ...s }); setShowEditShiftModal(true); }}
+                        className="p-1.5 text-[#77827B] hover:text-[#124B38] hover:bg-[#DDF5E9] rounded-lg cursor-pointer transition-colors"
+                        title="Edit shift"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteShift(s.id, s.name)}
+                        className="p-1.5 text-[#77827B] hover:text-[#DC5362] hover:bg-rose-50 rounded-lg cursor-pointer transition-colors"
+                        title="Delete shift"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => {
-                        setEditingShift({ ...s });
-                        setShowEditShiftModal(true);
-                      }}
-                      className="p-1 text-stone-500 hover:text-emerald-700 hover:bg-stone-100 rounded cursor-pointer"
-                      title="Edit shift"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => handleDeleteShift(s.id, s.name)}
-                      className="p-1 text-stone-400 hover:text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
-                      title="Delete shift"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: System Health */}
+        {activeTab === 'health' && healthData && (
+          <div className="bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-[#E7ECE8] pb-3">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-[#DDF5E9] flex items-center justify-center">
+                  <Database className="w-4 h-4 text-[#124B38]" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-[#202923]">SQLite Database Diagnostics</h3>
+                  <p className="text-[11px] text-[#77827B]">Real-time database health & record counts</p>
+                </div>
+              </div>
+              <span
+                className={`px-3 py-1 rounded-full text-xs font-bold ${
+                  healthData.integrity.status === 'HEALTHY'
+                    ? 'bg-[#DDF5E9] text-[#16A36A]'
+                    : 'bg-[#FEF3C7] text-[#E9A23B]'
+                }`}
+              >
+                {healthData.integrity.status}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {[
+                { label: 'Animals', value: healthData.recordCounts.animals, color: 'text-[#124B38]', bg: 'bg-[#DDF5E9]' },
+                { label: 'Milk Shifts', value: healthData.recordCounts.milkShifts, color: 'text-[#4686D9]', bg: 'bg-[#DBEAFE]' },
+                { label: 'Feed Logs', value: healthData.recordCounts.feedLogs, color: 'text-[#E9A23B]', bg: 'bg-[#FEF3C7]' },
+                { label: 'Invoices', value: healthData.recordCounts.invoices, color: 'text-[#DC5362]', bg: 'bg-rose-50' },
+              ].map(({ label, value, color, bg }) => (
+                <div key={label} className={`p-3 ${bg} rounded-[14px] border border-[#E7ECE8] text-center`}>
+                  <div className={`text-2xl font-black ${color}`}>{value}</div>
+                  <div className="text-[10px] font-bold text-[#77827B] mt-1">{label} Stored</div>
+                </div>
+              ))}
+            </div>
+
+            <div className="p-4 bg-[#DDF5E9] border border-[#124B38]/10 rounded-[14px] text-xs space-y-1 text-[#0C382B]">
+              <div className="font-bold flex items-center gap-1.5">
+                <CheckCircle className="w-4 h-4 text-[#16A36A]" />
+                Database Integrity Check: Passed
+              </div>
+              <div className="text-[#124B38]">• Orphan Health Records: {healthData.integrity.orphanHealthCases}</div>
+              <div className="text-[#124B38]">• Orphan Breeding Records: {healthData.integrity.orphanBreedingRecords}</div>
+              <div className="text-[11px] text-[#77827B] pt-1">Last Audited: {healthData.lastOperationTimestamp}</div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 5: Backup & Restore */}
+        {activeTab === 'backup' && (
+          <div className="bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] p-5 space-y-4">
+            <div className="border-b border-[#E7ECE8] pb-3">
+              <h3 className="font-bold text-sm text-[#202923]">Versioned Complete Backup & Disaster Recovery</h3>
+              <p className="text-xs text-[#77827B] mt-0.5">
+                Exports entire SQLite database — herds, shifts, invoices, audit logs — into a portable versioned JSON backup.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* Export Card */}
+              <div className="p-4 bg-[#F5F7F6] border border-[#E7ECE8] rounded-[16px] space-y-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-9 h-9 rounded-xl bg-[#DDF5E9] flex items-center justify-center">
+                    <Download className="w-4 h-4 text-[#124B38]" />
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-xs text-[#202923]">Export Full Backup</h4>
+                    <p className="text-[10px] text-[#77827B]">Download a verified JSON backup to your computer</p>
                   </div>
                 </div>
-              ))
+                <button
+                  type="button"
+                  onClick={handleDownloadBackup}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#124B38] hover:bg-[#0C382B] text-white text-xs font-bold rounded-xl cursor-pointer shadow-sm transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Download Backup File
+                </button>
+              </div>
+
+              {/* Import Card */}
+              <div className="p-4 bg-[#F5F7F6] border border-[#E7ECE8] rounded-[16px] space-y-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-9 h-9 rounded-xl bg-[#DBEAFE] flex items-center justify-center">
+                    <Upload className="w-4 h-4 text-[#4686D9]" />
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-xs text-[#202923]">Verify & Restore Backup</h4>
+                    <p className="text-[10px] text-[#77827B]">Select a backup file — preview counts before confirming</p>
+                  </div>
+                </div>
+                <input
+                  type="file"
+                  accept=".json"
+                  onChange={handleFileSelect}
+                  className="text-xs text-[#77827B] file:mr-2 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#124B38] file:text-white hover:file:bg-[#0C382B] cursor-pointer"
+                />
+              </div>
+            </div>
+
+            {/* Restore Preview */}
+            {restorePreview && (
+              <div className="p-4 bg-[#DBEAFE]/50 border border-[#4686D9]/20 rounded-[16px] space-y-3 text-xs text-[#202923]">
+                <div className="font-bold flex items-center gap-1.5 text-[#4686D9]">
+                  <ShieldCheck className="w-4 h-4" />
+                  Backup Validation Summary
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {Object.entries(restorePreview.counts).map(([tbl, count]: any) => (
+                    <div key={tbl} className="p-2.5 bg-white rounded-[12px] border border-[#E7ECE8] text-center">
+                      <span className="text-[10px] text-[#77827B] uppercase font-bold block">{tbl}</span>
+                      <div className="font-black text-[#202923] text-base mt-0.5">{count}</div>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex justify-end gap-2 pt-2 border-t border-[#E7ECE8]">
+                  <button
+                    onClick={() => setRestorePreview(null)}
+                    className="px-4 py-2.5 text-xs font-semibold text-[#77827B] hover:bg-[#F5F7F6] rounded-xl cursor-pointer transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleConfirmRestore}
+                    className="px-5 py-2.5 text-xs font-bold text-white bg-[#4686D9] hover:bg-blue-700 rounded-xl cursor-pointer shadow-sm transition-colors"
+                  >
+                    Confirm Restore
+                  </button>
+                </div>
+              </div>
             )}
           </div>
-        </div>
-      )}
+        )}
+
+        {/* TAB 6: Audit Logs */}
+        {activeTab === 'audit' && (
+          <div className="bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden flex flex-col" style={{ maxHeight: 'calc(100vh - 180px)' }}>
+            <div className="p-3.5 bg-[#F5F7F6] border-b border-[#E7ECE8] flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2 text-xs font-bold text-[#202923]">
+                <History className="w-4 h-4 text-[#124B38]" />
+                <span>Immutable Audit Trail (Last 100 Transactions)</span>
+              </div>
+              <span className="text-[11px] font-semibold text-[#77827B]">{auditLogs.length} Entries</span>
+            </div>
+
+            <div className="flex-1 overflow-y-auto">
+              <table className="w-full text-left text-xs text-[#202923]">
+                <thead className="sticky top-0 z-10 bg-[#F5F7F6] border-b border-[#E7ECE8]">
+                  <tr>
+                    <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Timestamp</th>
+                    <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Action</th>
+                    <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Module</th>
+                    <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Record ID</th>
+                    <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Reason</th>
+                    <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Operator</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E7ECE8]">
+                  {auditLogs.map(log => (
+                    <tr key={log.id} className="hover:bg-[#F1FAF5] transition-colors">
+                      <td className="p-2.5 font-mono text-[11px] text-[#77827B]">{log.timestamp}</td>
+                      <td className="p-2.5">
+                        <span
+                          className={`px-1.5 py-0.5 rounded-lg text-[10px] font-bold ${
+                            log.action === 'CREATE'
+                              ? 'bg-[#DDF5E9] text-[#16A36A]'
+                              : log.action === 'UPDATE'
+                              ? 'bg-[#DBEAFE] text-[#4686D9]'
+                              : 'bg-[#FEF3C7] text-[#E9A23B]'
+                          }`}
+                        >
+                          {log.action}
+                        </span>
+                      </td>
+                      <td className="p-2.5 font-semibold text-[11px] text-[#202923]">{log.module}</td>
+                      <td className="p-2.5 font-mono font-bold text-[11px] text-[#124B38]">{log.recordId}</td>
+                      <td className="p-2.5 text-[11px] text-[#77827B] truncate max-w-xs">{log.reason || '-'}</td>
+                      <td className="p-2.5 text-[11px] text-[#202923]">{log.user}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 7: Danger Zone */}
+        {activeTab === 'danger' && (
+          <div className="bg-white rounded-[20px] border-2 border-rose-200 shadow-[0_1px_3px_rgba(0,0,0,0.03)] p-5 space-y-5">
+            <div className="border-b border-rose-100 pb-3">
+              <h3 className="font-bold text-sm text-[#DC5362] flex items-center gap-1.5">
+                <AlertTriangle className="w-4 h-4" />
+                Danger Zone — Factory Reset
+              </h3>
+              <p className="text-xs text-[#77827B] mt-1">
+                This section contains irreversible operations. Proceed with extreme caution.
+              </p>
+            </div>
+
+            <div className="p-4 bg-rose-50 border border-rose-200 rounded-[16px] space-y-3">
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-rose-100 flex items-center justify-center shrink-0">
+                  <Trash2 className="w-4 h-4 text-[#DC5362]" />
+                </div>
+                <div>
+                  <h4 className="font-bold text-xs text-rose-900">Delete All System Data</h4>
+                  <p className="text-[11px] text-rose-700 mt-1">
+                    Permanently deletes ALL farm data including animals, milk records, feed logs, inventory, health
+                    records, vaccinations, breeding records, customers, deliveries, payments, workers, expenses, and
+                    audit logs. The application will be reset to a clean state.
+                  </p>
+                  <p className="text-[11px] font-bold text-[#DC5362] mt-2">
+                    ⚠ This action is irreversible. Export a backup first if needed.
+                  </p>
+                </div>
+              </div>
+              <div className="flex justify-end">
+                <button
+                  onClick={() => { setResetConfirmText(''); setShowResetModal(true); }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#DC5362] hover:bg-red-700 text-white text-xs font-bold rounded-xl cursor-pointer shadow-sm transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Reset / Delete Entire System Data
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Edit Shift Modal */}
       <Modal
-        title={`Edit Milking Shift: ${editingShift?.name || ''}`}
+        title={`Edit Milking Shift`}
+        subtitle={editingShift?.name || ''}
         isOpen={showEditShiftModal}
         onClose={() => setShowEditShiftModal(false)}
         footer={
           <>
             <button
               onClick={() => setShowEditShiftModal(false)}
-              className="px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-lg cursor-pointer"
+              className="px-4 py-2.5 text-xs font-semibold text-[#77827B] hover:bg-[#F5F7F6] hover:text-[#202923] rounded-xl transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               onClick={handleUpdateShift}
-              className="px-4 py-2 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg cursor-pointer"
+              className="px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-sm transition-colors cursor-pointer"
             >
               Save Changes
             </button>
           </>
         }
       >
-        <div className="space-y-3 text-xs">
+        <div className="space-y-3.5 text-xs">
           <div>
-            <label className="block text-stone-600 font-bold mb-1">Shift Name *</label>
+            <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Shift Name *</label>
             <input
               type="text"
               value={editingShift?.name || ''}
               onChange={e => setEditingShift({ ...editingShift, name: e.target.value })}
-              className="w-full px-3 py-1.5 border border-stone-300 rounded-lg font-bold"
+              className={inputCls}
             />
           </div>
           <div>
-            <label className="block text-stone-600 font-bold mb-1">Shift Time *</label>
+            <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Shift Time *</label>
             <input
               type="time"
               value={editingShift?.startTime || ''}
               onChange={e => setEditingShift({ ...editingShift, startTime: e.target.value })}
-              className="w-full px-3 py-1.5 border border-stone-300 rounded-lg font-mono font-bold"
+              className={`${inputCls} font-mono`}
             />
           </div>
         </div>
       </Modal>
 
-      {/* TAB 4: Database Health */}
-      {activeTab === 'health' && healthData && (
-        <div className="bg-white p-5 rounded-xl border border-stone-200 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-stone-100 pb-2">
-            <h3 className="font-bold text-sm text-stone-900 flex items-center gap-1.5">
-              <Database className="w-4 h-4 text-emerald-700" />
-              <span>SQLite Database Diagnostics & Health Status</span>
-            </h3>
-            <span
-              className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                healthData.integrity.status === 'HEALTHY'
-                  ? 'bg-emerald-100 text-emerald-800'
-                  : 'bg-amber-100 text-amber-800'
-              }`}
-            >
-              {healthData.integrity.status}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center text-xs">
-            <div className="p-3 bg-stone-50 rounded-xl border border-stone-200">
-              <span className="text-stone-500 font-medium">Animals Stored</span>
-              <div className="text-xl font-black text-stone-900 mt-1">
-                {healthData.recordCounts.animals}
-              </div>
-            </div>
-            <div className="p-3 bg-stone-50 rounded-xl border border-stone-200">
-              <span className="text-stone-500 font-medium">Milk Shifts Logged</span>
-              <div className="text-xl font-black text-stone-900 mt-1">
-                {healthData.recordCounts.milkShifts}
-              </div>
-            </div>
-            <div className="p-3 bg-stone-50 rounded-xl border border-stone-200">
-              <span className="text-stone-500 font-medium">Feed Logs</span>
-              <div className="text-xl font-black text-stone-900 mt-1">
-                {healthData.recordCounts.feedLogs}
-              </div>
-            </div>
-            <div className="p-3 bg-stone-50 rounded-xl border border-stone-200">
-              <span className="text-stone-500 font-medium">Invoices Issued</span>
-              <div className="text-xl font-black text-stone-900 mt-1">
-                {healthData.recordCounts.invoices}
-              </div>
-            </div>
-          </div>
-
-          <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl text-xs space-y-1 text-emerald-950">
-            <div className="font-bold flex items-center gap-1.5">
-              <CheckCircle className="w-4 h-4 text-emerald-700" />
-              Database Integrity Check: Passed
-            </div>
-            <div>• Orphan Health Records: {healthData.integrity.orphanHealthCases}</div>
-            <div>• Orphan Breeding Records: {healthData.integrity.orphanBreedingRecords}</div>
-            <div className="text-stone-500 text-[10px] pt-1">
-              Last Audited Operation: {healthData.lastOperationTimestamp}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 4: Backup & Restore */}
-      {activeTab === 'backup' && (
-        <div className="bg-white p-5 rounded-xl border border-stone-200 shadow-xs space-y-4">
-          <div className="border-b border-stone-100 pb-2">
-            <h3 className="font-bold text-sm text-stone-900">
-              Versioned Complete Backup & Disaster Recovery
-            </h3>
-            <p className="text-xs text-stone-500">
-              Exports entire SQLite database including all herds, shifts, invoices, and audit logs
-              into a portable versioned JSON backup.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* Export Card */}
-            <div className="p-4 bg-stone-50 border border-stone-200 rounded-xl space-y-2.5">
-              <h4 className="font-bold text-xs text-stone-800 flex items-center gap-1.5">
-                <Download className="w-4 h-4 text-emerald-700" />
-                <span>Export Full Backup</span>
-              </h4>
-              <p className="text-[11px] text-stone-500">
-                Download a clean, verified JSON backup file to your local computer or phone.
-              </p>
-              <button
-                type="button"
-                onClick={handleDownloadBackup}
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#16734b] hover:bg-[#125e3d] text-white text-xs font-bold rounded-lg cursor-pointer shadow-xs transition-colors"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Download Backup File</span>
-              </button>
-            </div>
-
-            {/* Import / Restore Card */}
-            <div className="p-4 bg-stone-50 border border-stone-200 rounded-xl space-y-2.5">
-              <h4 className="font-bold text-xs text-stone-800 flex items-center gap-1.5">
-                <Upload className="w-4 h-4 text-blue-700" />
-                <span>Verify & Restore Backup</span>
-              </h4>
-              <p className="text-[11px] text-stone-500">
-                Select a valid backup file. The system will inspect and preview record counts before
-                asking for confirmation.
-              </p>
-              <input
-                type="file"
-                accept=".json"
-                onChange={handleFileSelect}
-                className="text-xs text-stone-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-stone-200 file:text-stone-700 hover:file:bg-stone-300 cursor-pointer"
-              />
-            </div>
-          </div>
-
-          {/* Restore Preview */}
-          {restorePreview && (
-            <div className="p-4 bg-blue-50/70 border border-blue-200 rounded-xl space-y-3 text-xs text-blue-950">
-              <div className="font-bold flex items-center gap-1.5 text-blue-900">
-                <ShieldCheck className="w-4 h-4 text-blue-700" />
-                <span>Backup File Validation Summary</span>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
-                {Object.entries(restorePreview.counts).map(([tbl, count]: any) => (
-                  <div key={tbl} className="p-2 bg-white rounded-lg border border-blue-100">
-                    <span className="text-[10px] text-stone-500 uppercase font-bold">{tbl}</span>
-                    <div className="font-black text-stone-900 text-sm">{count}</div>
-                  </div>
-                ))}
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  onClick={() => setRestorePreview(null)}
-                  className="px-3 py-1.5 text-xs text-stone-600 hover:bg-stone-200 rounded-lg cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleConfirmRestore}
-                  className="px-4 py-1.5 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-lg cursor-pointer"
-                >
-                  Confirm Restore
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 5: Audit Logs */}
-      {activeTab === 'audit' && (
-        <div className="bg-white rounded-xl border border-stone-200 shadow-xs overflow-hidden">
-          <div className="p-3 bg-stone-50 border-b border-stone-200 flex items-center justify-between text-xs font-bold text-stone-700">
-            <span>Immutable Audit Trail (Last 100 Transactions)</span>
-            <span className="text-[11px] text-stone-500">{auditLogs.length} Entries</span>
-          </div>
-
-          <div className="overflow-x-auto max-h-96">
-            <table className="w-full text-left text-xs text-stone-700">
-              <thead className="bg-stone-50 text-[11px] font-bold uppercase tracking-wider text-stone-500 border-b border-stone-200 sticky top-0">
-                <tr>
-                  <th className="p-2.5">Timestamp</th>
-                  <th className="p-2.5">Action</th>
-                  <th className="p-2.5">Module</th>
-                  <th className="p-2.5">Record ID</th>
-                  <th className="p-2.5">Reason</th>
-                  <th className="p-2.5">Operator</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-stone-100">
-                {auditLogs.map(log => (
-                  <tr key={log.id} className="hover:bg-stone-50/70 text-[11px]">
-                    <td className="p-2.5 font-mono text-stone-500">{log.timestamp}</td>
-                    <td className="p-2.5 font-bold">
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                          log.action === 'CREATE'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : log.action === 'UPDATE'
-                            ? 'bg-blue-100 text-blue-800'
-                            : 'bg-amber-100 text-amber-800'
-                        }`}
-                      >
-                        {log.action}
-                      </span>
-                    </td>
-                    <td className="p-2.5 font-medium">{log.module}</td>
-                    <td className="p-2.5 font-mono font-bold">{log.recordId}</td>
-                    <td className="p-2.5 text-stone-500 truncate max-w-xs">{log.reason || '-'}</td>
-                    <td className="p-2.5 text-stone-600">{log.user}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 6: Danger Zone — Factory Reset */}
-      {activeTab === 'danger' && (
-        <div className="bg-white p-5 rounded-xl border-2 border-rose-200 shadow-xs space-y-5">
-          <div className="border-b border-rose-100 pb-3">
-            <h3 className="font-bold text-sm text-rose-800 flex items-center gap-1.5">
-              <Trash2 className="w-4 h-4 text-rose-600" />
-              Danger Zone — Factory Reset
-            </h3>
-            <p className="text-xs text-stone-500 mt-1">
-              This section contains irreversible operations. Proceed with extreme caution.
-            </p>
-          </div>
-
-          <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl space-y-3">
-            <div className="flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-              <div>
-                <h4 className="font-bold text-xs text-rose-900">Delete All System Data</h4>
-                <p className="text-[11px] text-rose-700 mt-1">
-                  Permanently deletes ALL farm data including animals, milk records, feed logs, inventory, health
-                  records, vaccinations, breeding records, customers, deliveries, payments, workers, expenses, and
-                  audit logs. The application will be reset to a clean state.
-                </p>
-                <p className="text-[11px] font-bold text-rose-800 mt-2">
-                  ⚠ This action is irreversible. Export a backup first if needed.
-                </p>
-              </div>
-            </div>
-            <div className="flex justify-end">
-              <button
-                onClick={() => { setResetConfirmText(''); setShowResetModal(true); }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg cursor-pointer shadow-xs transition-colors"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                Reset / Delete Entire System Data
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Factory Reset Confirmation Modal */}
       <Modal
-        title="⚠ CONFIRM FACTORY RESET"
+        title="⚠ Confirm Factory Reset"
+        subtitle="This action is permanent and cannot be undone"
         isOpen={showResetModal}
         onClose={() => setShowResetModal(false)}
         footer={
           <>
             <button
               onClick={() => setShowResetModal(false)}
-              className="px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-lg cursor-pointer"
+              className="px-4 py-2.5 text-xs font-semibold text-[#77827B] hover:bg-[#F5F7F6] hover:text-[#202923] rounded-xl transition-colors cursor-pointer"
             >
               Cancel — Keep My Data
             </button>
             <button
               onClick={handleFactoryReset}
               disabled={resetConfirmText !== RESET_PHRASE}
-              className={`px-4 py-2 text-xs font-bold rounded-lg cursor-pointer transition-colors ${
+              className={`px-4 py-2.5 text-xs font-bold rounded-xl cursor-pointer transition-colors ${
                 resetConfirmText === RESET_PHRASE
-                  ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                  ? 'bg-[#DC5362] hover:bg-red-700 text-white shadow-sm'
                   : 'bg-rose-200 text-rose-400 cursor-not-allowed'
               }`}
             >
@@ -818,8 +830,8 @@ export const SettingsPage: React.FC = () => {
         }
       >
         <div className="space-y-4 text-xs">
-          <div className="flex items-start gap-2 p-3 bg-rose-50 border border-rose-200 rounded-lg">
-            <AlertTriangle className="w-4 h-4 text-rose-600 mt-0.5 shrink-0" />
+          <div className="flex items-start gap-2 p-3 bg-rose-50 border border-rose-200 rounded-[14px]">
+            <AlertTriangle className="w-4 h-4 text-[#DC5362] mt-0.5 shrink-0" />
             <div>
               <div className="font-bold text-rose-900">You are about to permanently erase ALL data from this system.</div>
               <div className="text-rose-700 mt-1">
@@ -829,18 +841,18 @@ export const SettingsPage: React.FC = () => {
             </div>
           </div>
           <div>
-            <label className="block text-stone-700 font-bold mb-1">
-              To confirm, type exactly: <span className="text-rose-700 font-mono">{RESET_PHRASE}</span>
+            <label className="text-[11px] font-bold text-[#77827B] mb-1 block">
+              To confirm, type exactly: <span className="text-[#DC5362] font-mono">{RESET_PHRASE}</span>
             </label>
             <input
               type="text"
               value={resetConfirmText}
               onChange={e => setResetConfirmText(e.target.value)}
               placeholder={RESET_PHRASE}
-              className={`w-full px-3 py-2 border-2 rounded-lg font-mono font-bold text-sm ${
+              className={`w-full px-3.5 py-2.5 border-2 rounded-[14px] font-mono font-bold text-sm outline-none ${
                 resetConfirmText === RESET_PHRASE
-                  ? 'border-rose-500 bg-rose-50 text-rose-800'
-                  : 'border-stone-300'
+                  ? 'border-[#DC5362] bg-rose-50 text-[#DC5362]'
+                  : 'border-[#E7ECE8] bg-white text-[#202923] focus:border-[#DC5362]'
               }`}
             />
           </div>
@@ -849,4 +861,3 @@ export const SettingsPage: React.FC = () => {
     </div>
   );
 };
-

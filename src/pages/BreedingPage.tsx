@@ -79,7 +79,7 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
     }
   }, [autoOpenNonce]);
 
-  // Real-time biological predictions display
+  // Real-time biological predictions
   const predictions = calculateBreedingPredictions({
     inseminationDate: eventForm.event === 'Insemination' ? eventForm.date : undefined,
     lastHeatDate: eventForm.event === 'Heat' ? eventForm.date : undefined,
@@ -94,10 +94,7 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
     }
     try {
       const status = eventForm.status || (eventForm.event === 'Insemination' ? 'Pending Check' : eventForm.event === 'Pregnant' ? 'Confirmed Pregnant' : 'Completed');
-      await api.recordBreedingEvent({
-        ...eventForm,
-        status,
-      });
+      await api.recordBreedingEvent({ ...eventForm, status });
       setShowEventModal(false);
       loadData();
     } catch (err: any) {
@@ -110,13 +107,11 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
       alert('New Calf ID is required.');
       return;
     }
-
     try {
       await api.recordCalving({
         ...calvingForm,
         birthWeight: calvingForm.birthWeight ? parseFloat(calvingForm.birthWeight) : undefined,
       });
-
       setShowCalvingModal(false);
       loadData();
       alert(`Calf ${calvingForm.calfId} successfully created and registered! Dam updated to Milking Adult.`);
@@ -141,14 +136,12 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
       alert('Weight in KG is required.');
       return;
     }
-
     try {
       await api.recordGrowth(showGrowthModal.animalId || showGrowthModal.id, {
         date: growthForm.date,
         weightKg: parseFloat(growthForm.weightKg),
         notes: growthForm.notes,
       });
-
       setGrowthForm({ date: new Date().toISOString().slice(0, 10), weightKg: '', notes: '' });
       const updated = await api.getGrowth(showGrowthModal.animalId || showGrowthModal.id);
       setGrowthList(updated);
@@ -157,15 +150,31 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
     }
   };
 
+  // KPI Counts
+  const inseminationsCount = records.filter(r => r.event === 'Insemination').length;
+  const pregnantCount = records.filter(r => r.event === 'Pregnant' || (r.status || '').includes('Pregnant')).length;
+  const expectedCalvings = records.filter(r => r.expectedCalvingDate).length;
+
+  const inputCls = 'w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38]/20 outline-none text-xs text-[#202923]';
+
+  const eventBadge = (event: string) => {
+    switch (event) {
+      case 'Pregnant': return 'bg-[#FEF3C7] text-[#E9A23B]';
+      case 'Calving': return 'bg-purple-50 text-purple-700';
+      case 'Insemination': return 'bg-[#DBEAFE] text-[#4686D9]';
+      default: return 'bg-[#F5F7F6] text-[#77827B]';
+    }
+  };
+
   return (
-    <div className="space-y-4 animate-in fade-in duration-150">
-      {/* Top action toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 rounded-xl border border-stone-200 shadow-xs">
-        <div className="flex items-center gap-2 text-xs font-bold text-stone-700">
-          <GitBranch className="w-4 h-4 text-emerald-700" />
+    <div className="h-full flex flex-col overflow-hidden gap-2.5 animate-in fade-in duration-150">
+
+      {/* Toolbar */}
+      <div className="shrink-0 bg-white p-3.5 rounded-[18px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-xs font-bold text-[#202923]">
+          <GitBranch className="w-4 h-4 text-[#124B38]" />
           <span>Reproductive Cycles & Gestation Management</span>
         </div>
-
         <div className="flex items-center gap-2">
           <button
             onClick={() => {
@@ -181,15 +190,15 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
               });
               setShowCalvingModal(true);
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 rounded-lg transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-[#124B38] bg-[#DDF5E9] hover:bg-[#124B38] hover:text-white rounded-xl transition-colors cursor-pointer"
           >
             <Baby className="w-4 h-4" />
-            <span>Record Calving (New Calf)</span>
+            <span>Record Calving</span>
           </button>
 
           <button
             onClick={() => setShowEventModal(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg shadow-xs transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-sm transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Record Breeding Event</span>
@@ -197,81 +206,89 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
         </div>
       </div>
 
-      <div className="p-3 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-600">
-        💡 <b>Scientific Predictions:</b> Insemination triggers a <b>~283-day</b> gestation expected
-        calving date and a <b>~60-day</b> prior dry-off target. Heat events compute a <b>~21-day</b>{' '}
-        next-heat monitoring reminder. Predicted dates are clearly separated from actual recorded dates.
+      {/* KPI Cards */}
+      <div className="shrink-0 grid grid-cols-4 gap-2.5">
+        {[
+          { label: 'Total Records', value: records.length, Icon: GitBranch, bg: 'bg-[#DDF5E9]', ic: 'text-[#124B38]', vc: 'text-[#124B38]' },
+          { label: 'Inseminations', value: inseminationsCount, Icon: Heart, bg: 'bg-[#DBEAFE]', ic: 'text-[#4686D9]', vc: 'text-[#4686D9]' },
+          { label: 'Confirmed Pregnant', value: pregnantCount, Icon: Baby, bg: 'bg-[#FEF3C7]', ic: 'text-[#E9A23B]', vc: 'text-[#E9A23B]' },
+          { label: 'Expected Calvings', value: expectedCalvings, Icon: Calendar, bg: 'bg-rose-50', ic: 'text-[#DC5362]', vc: 'text-[#DC5362]' },
+        ].map(({ label, value, Icon, bg, ic, vc }) => (
+          <div key={label} className="bg-white rounded-[18px] p-3 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center gap-3">
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${bg}`}>
+              <Icon className={`w-4 h-4 ${ic}`} />
+            </div>
+            <div>
+              <div className={`text-lg font-black ${vc}`}>{value}</div>
+              <div className="text-[10px] font-semibold text-[#77827B]">{label}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Info Banner */}
+      <div className="shrink-0 bg-[#DDF5E9] rounded-[14px] px-4 py-2.5 text-xs text-[#124B38] border border-[#124B38]/10">
+        💡 <b>Scientific Predictions:</b> Insemination triggers a <b>~283-day</b> gestation expected calving date and a <b>~60-day</b> prior dry-off target. Heat events compute a <b>~21-day</b> next-heat monitoring reminder.
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-xl border border-stone-200 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-stone-700">
-            <thead className="bg-stone-50 text-[11px] font-bold uppercase tracking-wider text-stone-500 border-b border-stone-200">
+      <div className="flex-1 min-h-0 bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden flex flex-col">
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <table className="w-full text-left text-xs text-[#202923]">
+            <thead className="sticky top-0 z-10 bg-[#F5F7F6] border-b border-[#E7ECE8]">
               <tr>
-                <th className="p-3">Date</th>
-                <th className="p-3">Cow ID</th>
-                <th className="p-3">Breeding Event</th>
-                <th className="p-3">Expected Calving (283d)</th>
-                <th className="p-3">Dry-off Target (-60d)</th>
-                <th className="p-3">Next Heat (~21d)</th>
-                <th className="p-3">Sire / Inseminator</th>
-                <th className="p-3">Growth / History</th>
+                <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Date</th>
+                <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Cow ID</th>
+                <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Breeding Event</th>
+                <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Expected Calving (283d)</th>
+                <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Dry-off (-60d)</th>
+                <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Next Heat (~21d)</th>
+                <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Sire / Inseminator</th>
+                <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Growth</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-stone-100">
+            <tbody className="divide-y divide-[#E7ECE8]">
               {records.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="p-8 text-center text-stone-400">
-                    No breeding records found.
+                  <td colSpan={8} className="p-12 text-center">
+                    <div className="flex flex-col items-center gap-2">
+                      <div className="w-10 h-10 rounded-full bg-[#F5F7F6] flex items-center justify-center">
+                        <GitBranch className="w-5 h-5 text-[#77827B]" />
+                      </div>
+                      <span className="text-xs font-semibold text-[#77827B]">No breeding records found</span>
+                    </div>
                   </td>
                 </tr>
               ) : (
                 records.map(r => (
-                  <tr key={r.id} className="hover:bg-stone-50/70">
-                    <td className="p-3 font-semibold text-stone-900">{r.date}</td>
-                    <td className="p-3 font-extrabold text-emerald-800">{r.animalId}</td>
+                  <tr key={r.id} className="hover:bg-[#F1FAF5] transition-colors">
+                    <td className="p-3 font-semibold text-[#202923]">{r.date}</td>
+                    <td className="p-3 font-extrabold text-[#124B38]">{r.animalId}</td>
                     <td className="p-3">
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          r.event === 'Pregnant'
-                            ? 'bg-amber-100 text-amber-800'
-                            : r.event === 'Calving'
-                            ? 'bg-purple-100 text-purple-800'
-                            : r.event === 'Insemination'
-                            ? 'bg-blue-100 text-blue-800'
-                            : 'bg-stone-100 text-stone-700'
-                        }`}
-                      >
+                      <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${eventBadge(r.event)}`}>
                         {r.event}
                       </span>
                     </td>
-                    <td className="p-3 font-bold text-stone-800">
+                    <td className="p-3 font-bold text-[#202923]">
                       {r.expectedCalvingDate ? (
-                        <span className="flex items-center gap-1 text-emerald-800">
+                        <span className="flex items-center gap-1 text-[#124B38]">
                           <Calendar className="w-3.5 h-3.5" />
                           {r.expectedCalvingDate}
                         </span>
-                      ) : (
-                        '—'
-                      )}
+                      ) : '—'}
                     </td>
-                    <td className="p-3 font-medium text-stone-600">
-                      {r.recommendedDryOffDate || '—'}
-                    </td>
-                    <td className="p-3 font-medium text-stone-600">
-                      {r.expectedNextHeatDate || '—'}
-                    </td>
-                    <td className="p-3 text-stone-600">
+                    <td className="p-3 font-medium text-[#77827B]">{r.recommendedDryOffDate || '—'}</td>
+                    <td className="p-3 font-medium text-[#77827B]">{r.expectedNextHeatDate || '—'}</td>
+                    <td className="p-3 text-[#77827B]">
                       {r.sireBreedOrId ? `${r.sireBreedOrId} (${r.inseminatorName || '-'})` : '-'}
                     </td>
                     <td className="p-3">
                       <button
                         onClick={() => handleOpenGrowth(r)}
-                        className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-[#124B38] hover:underline cursor-pointer"
                       >
                         <TrendingUp className="w-3.5 h-3.5" />
-                        <span>Growth Log</span>
+                        Growth Log
                       </button>
                     </td>
                   </tr>
@@ -285,19 +302,20 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
       {/* Record Breeding Event Modal */}
       <Modal
         title="Record Breeding / Reproductive Event"
+        subtitle="Log insemination, heat, pregnancy check or calving"
         isOpen={showEventModal}
         onClose={() => setShowEventModal(false)}
         footer={
           <>
             <button
               onClick={() => setShowEventModal(false)}
-              className="px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-lg cursor-pointer"
+              className="px-4 py-2.5 text-xs font-semibold text-[#77827B] hover:bg-[#F5F7F6] hover:text-[#202923] rounded-xl transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               onClick={handleSaveEvent}
-              className="px-4 py-2 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg cursor-pointer"
+              className="px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-sm transition-colors cursor-pointer"
             >
               Save Event
             </button>
@@ -307,36 +325,36 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
         <div className="space-y-3.5 text-xs">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Female Cow *</label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Female Cow *</label>
               <select
                 value={eventForm.animalId}
                 onChange={e => setEventForm({ ...eventForm, animalId: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg bg-white"
+                className={inputCls}
               >
                 {cows.map(cow => (
                   <option key={cow.id} value={cow.id}>
-                    {cow.id} ({cow.group} Group · {cow.reproStatus})
+                    {cow.id} ({cow.group} · {cow.reproStatus})
                   </option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Date *</label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Date *</label>
               <input
                 type="date"
                 value={eventForm.date}
                 onChange={e => setEventForm({ ...eventForm, date: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className={inputCls}
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-stone-700 font-bold mb-1">Event Type *</label>
+            <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Event Type *</label>
             <select
               value={eventForm.event}
               onChange={e => setEventForm({ ...eventForm, event: e.target.value as any })}
-              className="w-full px-3 py-2 border border-stone-300 rounded-lg bg-white font-bold"
+              className={inputCls}
             >
               <option value="Insemination">Insemination (AI / Natural Service)</option>
               <option value="Heat">Heat Detected</option>
@@ -350,74 +368,64 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
             </select>
           </div>
 
-          {/* Biological Calculation Display */}
+          {/* Biological Predictions */}
           {(predictions.expectedCalvingDate || predictions.expectedNextHeatDate) && (
-            <div className="p-3 bg-purple-50 rounded-xl border border-purple-200 space-y-1 text-xs">
-              <span className="font-bold text-purple-900 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-purple-700" />
+            <div className="p-3 bg-[#F1FAF5] rounded-[14px] border border-[#DDF5E9] space-y-1 text-xs">
+              <span className="font-bold text-[#124B38] flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-[#1A7254]" />
                 Automatic Gestation & Cycle Projections:
               </span>
               {predictions.expectedCalvingDate && (
-                <div className="text-purple-800">
-                  • Expected Calving Date: <b>{predictions.expectedCalvingDate}</b> (+283 days)
-                </div>
+                <div className="text-[#1A7254]">• Expected Calving Date: <b>{predictions.expectedCalvingDate}</b> (+283 days)</div>
               )}
               {predictions.recommendedDryOffDate && (
-                <div className="text-purple-800">
-                  • Recommended Dry-off Target: <b>{predictions.recommendedDryOffDate}</b> (60 days
-                  before calving)
-                </div>
+                <div className="text-[#1A7254]">• Recommended Dry-off Target: <b>{predictions.recommendedDryOffDate}</b> (60 days before calving)</div>
               )}
               {predictions.expectedNextHeatDate && (
-                <div className="text-purple-800">
-                  • Expected Next Heat: <b>{predictions.expectedNextHeatDate}</b> (~21 days)
-                </div>
+                <div className="text-[#1A7254]">• Expected Next Heat: <b>{predictions.expectedNextHeatDate}</b> (~21 days)</div>
               )}
             </div>
           )}
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">
-                Sire Breed / Bull ID / Straw Code
-              </label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Sire Breed / Bull ID / Straw</label>
               <input
                 type="text"
                 placeholder="e.g. Bull 402, Semex Friesian"
                 value={eventForm.sireBreedOrId}
                 onChange={e => setEventForm({ ...eventForm, sireBreedOrId: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className={inputCls}
               />
             </div>
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">
-                Inseminator / AI Tech
-              </label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Inseminator / AI Tech</label>
               <input
                 type="text"
                 placeholder="e.g. Dr. Tariq"
                 value={eventForm.inseminatorName}
                 onChange={e => setEventForm({ ...eventForm, inseminatorName: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className={inputCls}
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-stone-600 font-semibold mb-1">Notes</label>
+            <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Notes</label>
             <textarea
               rows={2}
               value={eventForm.notes}
               onChange={e => setEventForm({ ...eventForm, notes: e.target.value })}
-              className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+              className={`${inputCls} resize-none`}
             />
           </div>
         </div>
       </Modal>
 
-      {/* Record Calving Workflow Modal */}
+      {/* Record Calving Modal */}
       <Modal
         title="Record Calving & Register Newborn Calf"
+        subtitle="Automatically updates dam status to Milking Adult"
         isOpen={showCalvingModal}
         onClose={() => setShowCalvingModal(false)}
         maxWidth="lg"
@@ -425,13 +433,13 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
           <>
             <button
               onClick={() => setShowCalvingModal(false)}
-              className="px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-lg cursor-pointer"
+              className="px-4 py-2.5 text-xs font-semibold text-[#77827B] hover:bg-[#F5F7F6] hover:text-[#202923] rounded-xl transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               onClick={handleSaveCalving}
-              className="px-4 py-2 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg cursor-pointer"
+              className="px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-sm transition-colors cursor-pointer"
             >
               Complete Calving & Create Calf
             </button>
@@ -439,59 +447,54 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
         }
       >
         <div className="space-y-3.5 text-xs">
-          <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-900 text-xs">
+          <div className="p-2.5 bg-[#DDF5E9] border border-[#124B38]/10 rounded-[14px] text-[#0C382B] text-xs">
             ✨ This workflow automatically:
-            <br />
-            1. Registers the new calf in the farm herd with dam/sire pedigree.
-            <br />
-            2. Updates mother (Dam) to Adult Milking status.
-            <br />
-            3. Creates initial birth weight growth record.
+            <br />1. Registers the new calf in the farm herd with dam/sire pedigree.
+            <br />2. Updates mother (Dam) to Adult Milking status.
+            <br />3. Creates initial birth weight growth record.
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Mother (Dam) *</label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Mother (Dam) *</label>
               <select
                 value={calvingForm.damId}
                 onChange={e => setCalvingForm({ ...calvingForm, damId: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg bg-white"
+                className={inputCls}
               >
                 {cows.map(cow => (
-                  <option key={cow.id} value={cow.id}>
-                    {cow.id} ({cow.breed})
-                  </option>
+                  <option key={cow.id} value={cow.id}>{cow.id} ({cow.breed})</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Calving Date *</label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Calving Date *</label>
               <input
                 type="date"
                 value={calvingForm.calvingDate}
                 onChange={e => setCalvingForm({ ...calvingForm, calvingDate: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className={inputCls}
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-stone-700 font-bold mb-1">New Calf ID / Tag *</label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">New Calf ID / Tag *</label>
               <input
                 type="text"
                 placeholder="e.g. C-105"
                 value={calvingForm.calfId}
                 onChange={e => setCalvingForm({ ...calvingForm, calfId: e.target.value })}
-                className="w-full px-3 py-2 border border-stone-300 rounded-lg font-bold"
+                className={inputCls}
               />
             </div>
             <div>
-              <label className="block text-stone-700 font-bold mb-1">Calf Sex *</label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Calf Sex *</label>
               <select
                 value={calvingForm.calfSex}
                 onChange={e => setCalvingForm({ ...calvingForm, calfSex: e.target.value as any })}
-                className="w-full px-3 py-2 border border-stone-300 rounded-lg bg-white font-bold"
+                className={inputCls}
               >
                 <option value="Female">Female (Heifer Calf)</option>
                 <option value="Male">Male (Bull Calf)</option>
@@ -501,67 +504,68 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Calf Breed</label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Calf Breed</label>
               <input
                 type="text"
                 value={calvingForm.calfBreed}
                 onChange={e => setCalvingForm({ ...calvingForm, calfBreed: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className={inputCls}
               />
             </div>
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Birth Weight (KG)</label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Birth Weight (KG)</label>
               <input
                 type="number"
                 step="0.1"
                 placeholder="e.g. 38"
                 value={calvingForm.birthWeight}
                 onChange={e => setCalvingForm({ ...calvingForm, birthWeight: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg font-bold"
+                className={inputCls}
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-stone-600 font-semibold mb-1">Father (Sire ID / Straw)</label>
+            <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Father (Sire ID / Straw)</label>
             <input
               type="text"
               placeholder="e.g. Semex Bull #901"
               value={calvingForm.sireId}
               onChange={e => setCalvingForm({ ...calvingForm, sireId: e.target.value })}
-              className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+              className={inputCls}
             />
           </div>
 
           <div>
-            <label className="block text-stone-600 font-semibold mb-1">Calving Notes</label>
+            <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Calving Notes</label>
             <textarea
               rows={2}
               value={calvingForm.notes}
               onChange={e => setCalvingForm({ ...calvingForm, notes: e.target.value })}
-              className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+              className={`${inputCls} resize-none`}
             />
           </div>
         </div>
       </Modal>
 
-      {/* Calf Growth History Modal */}
+      {/* Growth History Modal */}
       <Modal
-        title={`Weight & Growth: ${showGrowthModal?.animalId || ''}`}
+        title="Weight & Growth Log"
+        subtitle={showGrowthModal?.animalId || ''}
         isOpen={Boolean(showGrowthModal)}
         onClose={() => setShowGrowthModal(null)}
         maxWidth="lg"
       >
         <div className="space-y-4 text-xs">
-          {/* Add measurement input */}
-          <div className="p-3 bg-stone-50 border border-stone-200 rounded-xl space-y-2">
-            <span className="font-bold text-stone-800">Add Weighing Measurement</span>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          {/* Add measurement */}
+          <div className="p-3 bg-[#F5F7F6] border border-[#E7ECE8] rounded-[14px] space-y-2">
+            <span className="font-bold text-[#202923] block">Add Weighing Measurement</span>
+            <div className="grid grid-cols-3 gap-2">
               <input
                 type="date"
                 value={growthForm.date}
                 onChange={e => setGrowthForm({ ...growthForm, date: e.target.value })}
-                className="px-2.5 py-1.5 border border-stone-200 rounded-lg bg-white"
+                className="px-3 py-2 bg-white border border-[#E7ECE8] rounded-[12px] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38]/20 outline-none text-xs text-[#202923]"
               />
               <input
                 type="number"
@@ -569,46 +573,44 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
                 placeholder="Weight (KG) e.g. 65"
                 value={growthForm.weightKg}
                 onChange={e => setGrowthForm({ ...growthForm, weightKg: e.target.value })}
-                className="px-2.5 py-1.5 border border-stone-200 rounded-lg bg-white font-bold"
+                className="px-3 py-2 bg-white border border-[#E7ECE8] rounded-[12px] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38]/20 outline-none text-xs text-[#202923] font-bold"
               />
               <button
                 onClick={handleSaveGrowth}
-                className="px-3 py-1.5 font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg cursor-pointer"
+                className="px-3 py-2 font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-[12px] cursor-pointer text-xs transition-colors"
               >
                 Record Weight
               </button>
             </div>
           </div>
 
-          {/* Growth Table with Average Daily Gain */}
-          <div className="overflow-x-auto border border-stone-200 rounded-lg">
+          {/* Growth Table */}
+          <div className="border border-[#E7ECE8] rounded-[14px] overflow-hidden">
             <table className="w-full text-left text-[11px]">
-              <thead className="bg-stone-50 text-stone-500">
+              <thead className="bg-[#F5F7F6] border-b border-[#E7ECE8]">
                 <tr>
-                  <th className="p-2">Date</th>
-                  <th className="p-2">Weight (KG)</th>
-                  <th className="p-2">Age at Weighing</th>
-                  <th className="p-2">Average Daily Gain (ADG)</th>
-                  <th className="p-2">Notes</th>
+                  <th className="p-2.5 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Date</th>
+                  <th className="p-2.5 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Weight (KG)</th>
+                  <th className="p-2.5 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Age at Weighing</th>
+                  <th className="p-2.5 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">ADG (kg/day)</th>
+                  <th className="p-2.5 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Notes</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-stone-100">
+              <tbody className="divide-y divide-[#E7ECE8]">
                 {growthList.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="p-4 text-center text-stone-400">
-                      No weight measurements recorded yet.
-                    </td>
+                    <td colSpan={5} className="p-6 text-center text-[#77827B]">No weight measurements recorded yet.</td>
                   </tr>
                 ) : (
                   growthList.map(g => (
-                    <tr key={g.id}>
-                      <td className="p-2 font-medium">{g.date}</td>
-                      <td className="p-2 font-extrabold text-stone-900">{g.weightKg} KG</td>
-                      <td className="p-2 text-stone-600">{g.ageDaysAtWeighing} days</td>
-                      <td className="p-2 font-bold text-emerald-800">
+                    <tr key={g.id} className="hover:bg-[#F1FAF5] transition-colors">
+                      <td className="p-2.5 font-medium text-[#202923]">{g.date}</td>
+                      <td className="p-2.5 font-extrabold text-[#124B38]">{g.weightKg} KG</td>
+                      <td className="p-2.5 text-[#77827B]">{g.ageDaysAtWeighing} days</td>
+                      <td className="p-2.5 font-bold text-[#16A36A]">
                         {g.averageDailyGain ? `${g.averageDailyGain} kg/day` : '—'}
                       </td>
-                      <td className="p-2 text-stone-500">{g.notes || '-'}</td>
+                      <td className="p-2.5 text-[#77827B]">{g.notes || '-'}</td>
                     </tr>
                   ))
                 )}

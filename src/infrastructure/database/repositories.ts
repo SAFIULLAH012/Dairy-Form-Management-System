@@ -204,10 +204,18 @@ export class SQLiteAnimalRepository implements IAnimalRepository {
   }
 
   async addStatusHistory(h: StatusHistory): Promise<void> {
+    // Normalise field names — backup files may use camelCase or snake_case
+    const changeType = (h as any).changeType || (h as any).change_type || 'STATUS_CHANGE';
+    const animalId   = (h as any).animalId   || (h as any).animal_id   || '';
+    const oldValue   = (h as any).oldValue   ?? (h as any).old_value   ?? null;
+    const newValue   = (h as any).newValue   ?? (h as any).new_value   ?? null;
+    const createdAt  = (h as any).createdAt  || (h as any).created_at  || new Date().toISOString();
+    const userName   = (h as any).user       || (h as any).user_name   || 'system';
+    const id         = h.id || `sh_${Date.now()}_${Math.random().toString(36).slice(2)}`;
     this.db.run(
       `INSERT OR REPLACE INTO status_history (id, animal_id, change_type, old_value, new_value, date, reason, user_name, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [h.id, h.animalId, h.changeType, h.oldValue, h.newValue, h.date, h.reason, h.user, h.createdAt]
+      [id, animalId, changeType, oldValue, newValue, h.date, h.reason, userName, createdAt]
     );
   }
 
@@ -298,6 +306,8 @@ export class SQLiteMilkRepository implements IMilkRepository {
   }
 
   async saveTotalEntry(entry: MilkTotalEntry): Promise<MilkTotalEntry> {
+    const createdAt = entry.createdAt || `${entry.date}T08:00:00.000Z`;
+    const updatedAt = entry.updatedAt || createdAt;
     this.db.run(
       `INSERT OR REPLACE INTO milk_total_entries (
         id, date, shift, total_litres, fat_percent, snf_percent, mode, locked, notes, created_at, updated_at
@@ -312,11 +322,11 @@ export class SQLiteMilkRepository implements IMilkRepository {
         entry.mode,
         entry.locked ? 1 : 0,
         entry.notes,
-        entry.createdAt,
-        entry.updatedAt,
+        createdAt,
+        updatedAt,
       ]
     );
-    return entry;
+    return { ...entry, createdAt, updatedAt };
   }
 
   async listIndividualEntries(date?: string, shift?: string): Promise<MilkIndividualEntry[]> {
@@ -349,6 +359,8 @@ export class SQLiteMilkRepository implements IMilkRepository {
   async saveIndividualEntries(date: string, shift: string, entries: MilkIndividualEntry[]): Promise<void> {
     this.db.run('DELETE FROM milk_individual_entries WHERE date = ? AND shift = ?', [date, shift]);
     for (const e of entries) {
+      const createdAt = e.createdAt || `${e.date || date}T08:00:00.000Z`;
+      const updatedAt = e.updatedAt || createdAt;
       this.db.run(
         `INSERT OR REPLACE INTO milk_individual_entries (
           id, date, shift, animal_id, litres, fat_percent, snf_percent, reason, notes, created_at, updated_at
@@ -363,8 +375,8 @@ export class SQLiteMilkRepository implements IMilkRepository {
           e.snfPercent,
           e.reason,
           e.notes,
-          e.createdAt,
-          e.updatedAt,
+          createdAt,
+          updatedAt,
         ]
       );
     }
@@ -515,6 +527,7 @@ export class SQLiteFeedRepository implements IFeedRepository {
   }
 
   async createTransaction(tx: FeedTransaction): Promise<FeedTransaction> {
+    const createdAt = tx.createdAt || `${tx.date}T08:00:00.000Z`;
     this.db.run(
       `INSERT OR REPLACE INTO feed_transactions (id, date, group_name, feed_type, maund, kg, price_per_kg, total_cost, supplier, notes, cow_count, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -530,10 +543,10 @@ export class SQLiteFeedRepository implements IFeedRepository {
         tx.supplier,
         tx.notes,
         tx.cowCount || 0,
-        tx.createdAt,
+        createdAt,
       ]
     );
-    return tx;
+    return { ...tx, createdAt };
   }
 
   async deleteTransaction(id: string): Promise<void> {
@@ -597,8 +610,8 @@ export class SQLiteInventoryRepository implements IInventoryRepository {
   async saveItem(item: InventoryItem): Promise<InventoryItem> {
     const updatedAt = item.updatedAt || new Date().toISOString();
     const avgDailyConsumption = Number(item.avgDailyConsumption || 0);
-    const currentStock = Number(item.currentStock || 0);
-    const minStockThreshold = Number(item.minStockThreshold || 0);
+    const currentStock = Number(item.currentStock != null ? item.currentStock : ((item as any).quantity ?? 0));
+    const minStockThreshold = Number(item.minStockThreshold != null ? item.minStockThreshold : ((item as any).minThreshold ?? 0));
     const unitCost = Number(item.unitCost || 0);
     const totalValue = Number(item.totalValue != null ? item.totalValue : (currentStock * unitCost).toFixed(2));
     this.db.run(
@@ -942,13 +955,13 @@ export class SQLiteBreedingRepository implements IBreedingRepository {
         b.event,
         b.sireBreedOrId,
         b.inseminatorName,
-        b.expectedCalvingDate,
-        b.recommendedDryOffDate,
-        b.expectedNextHeatDate,
-        b.actualCalvingDate,
-        b.followUpDate,
+        b.expectedCalvingDate || (b as any).calvingDate || null,
+        b.recommendedDryOffDate || null,
+        b.expectedNextHeatDate || null,
+        b.actualCalvingDate || null,
+        b.followUpDate || null,
         status,
-        b.notes,
+        b.notes || null,
         createdAt,
       ]
     );
@@ -1143,6 +1156,8 @@ export class SQLiteDeliveryRepository implements IDeliveryRepository {
   }
 
   async saveInvoice(inv: DeliveryInvoice): Promise<DeliveryInvoice> {
+    const createdAt = inv.createdAt || `${inv.date}T${inv.time || '09:00'}:00.000Z`;
+    const updatedAt = inv.updatedAt || createdAt;
     this.db.run(
       `INSERT OR REPLACE INTO delivery_invoices (
         id, invoice_number, customer_id, customer_name, receiver_name, date, time, litres,
@@ -1168,11 +1183,11 @@ export class SQLiteDeliveryRepository implements IDeliveryRepository {
         inv.remainingBalance,
         inv.status,
         inv.notes,
-        inv.createdAt,
-        inv.updatedAt,
+        createdAt,
+        updatedAt,
       ]
     );
-    return inv;
+    return { ...inv, createdAt, updatedAt };
   }
 }
 
@@ -1279,10 +1294,13 @@ export class SQLiteWorkerRepository implements IWorkerRepository {
   }
 
   async saveWorker(w: Worker): Promise<Worker> {
+    const joiningDate = w.joiningDate || (w as any).hireDate || new Date().toISOString().slice(0, 10);
+    const monthlySalary = w.monthlySalary != null ? w.monthlySalary : ((w as any).salary || 0);
+    const createdAt = w.createdAt || new Date().toISOString();
     this.db.run(
       `INSERT OR REPLACE INTO workers (id, name, phone, role, joining_date, monthly_salary, status, notes, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [w.id, w.name, w.phone, w.role, w.joiningDate, w.monthlySalary, w.status, w.notes, w.createdAt]
+      [w.id, w.name, w.phone, w.role, joiningDate, monthlySalary, w.status, w.notes || null, createdAt]
     );
     return w;
   }
@@ -1309,9 +1327,11 @@ export class SQLiteWorkerRepository implements IWorkerRepository {
   }
 
   async createTransaction(tx: WorkerTransaction): Promise<WorkerTransaction> {
+    const workerName = tx.workerName || '';
+    const createdAt = tx.createdAt || new Date().toISOString();
     this.db.run(
       'INSERT OR REPLACE INTO worker_transactions (id, worker_id, worker_name, date, type, amount, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      [tx.id, tx.workerId, tx.workerName, tx.date, tx.type, tx.amount, tx.notes, tx.createdAt]
+      [tx.id, tx.workerId, workerName, tx.date, tx.type, tx.amount, tx.notes || null, createdAt]
     );
     return tx;
   }
@@ -1352,12 +1372,15 @@ export class SQLiteExpenseRepository implements IExpenseRepository {
   }
 
   async createExpense(e: ExpenseRecord): Promise<ExpenseRecord> {
+    const createdAt = e.createdAt || `${e.date}T10:00:00.000Z`;
+    const vendor = e.vendor || (e as any).paidTo || 'General Supplier';
+    const paymentMethod = e.paymentMethod || (e as any).method || 'Cash';
     this.db.run(
       `INSERT OR REPLACE INTO expenses (id, date, category, amount, vendor, payment_method, reference, notes, attachment_id, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [e.id, e.date, e.category, e.amount, e.vendor, e.paymentMethod, e.reference, e.notes, e.attachmentId, e.createdAt]
+      [e.id, e.date, e.category, e.amount, vendor, paymentMethod, e.reference || null, e.notes || null, e.attachmentId || null, createdAt]
     );
-    return e;
+    return { ...e, vendor, paymentMethod, createdAt };
   }
 
   async updateExpense(e: ExpenseRecord): Promise<ExpenseRecord> {
@@ -1485,24 +1508,24 @@ export class SQLiteSettingsRepository implements ISettingsRepository {
         default_milk_shifts, reminder_minutes, low_stock_horizon_days, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        s.id,
-        s.farmName,
-        s.farmAddress,
-        s.phone,
-        s.email,
-        s.logoUrl,
-        s.currency,
-        s.dateFormat,
-        s.timeFormat,
-        s.weightUnit,
-        s.milkUnit,
-        s.feedUnit,
-        s.timezone,
-        s.defaultPaymentTermsDays,
-        JSON.stringify(s.defaultMilkShifts),
-        s.reminderMinutes,
-        s.lowStockHorizonDays,
-        s.updatedAt,
+        s.id || 'default',
+        s.farmName || 'BA Dairy Farm',
+        s.farmAddress || 'Main Farm Complex',
+        s.phone || '',
+        s.email || '',
+        s.logoUrl || null,
+        s.currency || 'PKR',
+        s.dateFormat || 'YYYY-MM-DD',
+        s.timeFormat || '24h',
+        s.weightUnit || 'KG',
+        s.milkUnit || 'Litre',
+        s.feedUnit || 'Mann',
+        s.timezone || 'Asia/Karachi',
+        s.defaultPaymentTermsDays ?? 0,
+        JSON.stringify(s.defaultMilkShifts || ['Morning', 'Evening']),
+        s.reminderMinutes ?? 15,
+        s.lowStockHorizonDays ?? 7,
+        s.updatedAt || new Date().toISOString(),
       ]
     );
     return s;

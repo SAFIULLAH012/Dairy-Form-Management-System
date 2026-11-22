@@ -8,6 +8,12 @@ import {
   AlertTriangle,
   Pencil,
   Trash2,
+  DollarSign,
+  TrendingDown,
+  Layers,
+  Archive,
+  ArrowUpDown,
+  Search,
 } from 'lucide-react';
 
 interface InventoryPageProps {
@@ -21,6 +27,7 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ autoOpenNonce }) =
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterCategory, setFilterCategory] = useState<string>('ALL');
+  const [searchTerm, setSearchTerm] = useState('');
 
   // History modal
   const [selectedItemHistory, setSelectedItemHistory] = useState<any | null>(null);
@@ -230,26 +237,49 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ autoOpenNonce }) =
     }
   };
 
-  const displayedItems =
+  // Filter and search
+  const filteredByCategory =
     filterCategory === 'ALL' ? items : items.filter(i => i.category === filterCategory);
+
+  const displayedItems = filteredByCategory.filter(i =>
+    searchTerm.trim() ? i.name.toLowerCase().includes(searchTerm.toLowerCase()) : true
+  );
 
   const categories = Array.from(new Set(items.map((i: any) => i.category)));
 
+  // Analytics Metrics (Reference A)
+  const totalInventoryValue = items.reduce((sum, i) => sum + (Number(i.totalValue) || 0), 0);
+  const lowStockCount = items.filter(i => i.isLowStock).length;
+  const feedItemsCount = items.filter(i => i.category === 'FEED').length;
+  const medicineItemsCount = items.filter(i => i.category === 'MEDICINE' || i.category === 'VACCINE').length;
+
   return (
-    <div className="space-y-4 animate-in fade-in duration-150">
+    <div className="h-full flex flex-col space-y-3.5 animate-in fade-in duration-150 overflow-hidden">
       {/* Top action toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 rounded-xl border border-stone-200 shadow-xs">
-        <div className="flex items-center gap-2 text-xs font-bold text-stone-700">
-          <Package className="w-4 h-4 text-emerald-700" />
-          <span>Farm Supplies &amp; Feed Stock</span>
+      <div className="bg-white rounded-[18px] p-3.5 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 text-xs font-black text-[#202923]">
+            <Package className="w-4 h-4 text-[#124B38]" />
+            <span className="tracking-tight">Supplies & Feed Inventory</span>
+          </div>
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#77827B]" />
+            <input
+              type="text"
+              placeholder="Search items..."
+              value={searchTerm}
+              onChange={e => setSearchTerm(e.target.value)}
+              className="text-xs pl-8 pr-3 py-1.5 bg-[#F5F7F6] border border-[#E7ECE8] rounded-xl text-[#202923] placeholder-[#77827B] focus:border-[#124B38] focus:bg-white outline-none transition-all w-44"
+            />
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-2">
           <button
             onClick={() => setShowAddItemModal(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-stone-700 bg-stone-100 hover:bg-stone-200 rounded-lg shadow-xs transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#202923] bg-[#F5F7F6] hover:bg-[#E7ECE8] border border-[#E7ECE8] rounded-xl transition-colors cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-4 h-4 text-[#124B38]" />
             <span>Add New Item</span>
           </button>
           <button
@@ -265,128 +295,181 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ autoOpenNonce }) =
               });
               setShowTransactionModal(true);
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg shadow-xs transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-xs transition-colors cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
-            <span>New Stock Movement</span>
+            <ArrowUpDown className="w-4 h-4 text-[#DDF5E9]" />
+            <span>Record Movement</span>
           </button>
         </div>
       </div>
 
-      {/* Category filter row */}
-      <div className="flex flex-wrap gap-2 items-center">
-        {['ALL', ...CATEGORIES].map(cat => (
-          <button
-            key={cat}
-            onClick={() => setFilterCategory(cat)}
-            className={`px-3 py-1 text-[11px] font-bold rounded-full border transition-colors cursor-pointer ${
-              filterCategory === cat
-                ? 'bg-[#16734b] text-white border-[#16734b]'
-                : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-100'
-            }`}
-          >
-            {cat}
-          </button>
-        ))}
-        {/* Delete category button */}
+      {/* Analytics KPI Cards (Reference A) */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 shrink-0">
+        <div className="bg-white rounded-[18px] p-3 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between">
+          <div>
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] block">Total Stock Valuation</span>
+            <span className="text-xl font-black text-[#124B38] tracking-tight">₨ {totalInventoryValue.toLocaleString('en-PK', { maximumFractionDigits: 0 })}</span>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-[#DDF5E9] flex items-center justify-center text-[#124B38] shrink-0">
+            <DollarSign className="w-4 h-4" />
+          </div>
+        </div>
+
+        <div className="bg-white rounded-[18px] p-3 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between">
+          <div>
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] block">Total Unique Items</span>
+            <span className="text-xl font-black text-[#202923] tracking-tight">{items.length} <span className="text-xs font-bold text-[#77827B]">SKUs</span></span>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-[#F1FAF5] flex items-center justify-center text-[#1A7254] shrink-0">
+            <Archive className="w-4 h-4" />
+          </div>
+        </div>
+
+        <div className="bg-white rounded-[18px] p-3 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between">
+          <div>
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] block">Low Stock Alerts</span>
+            <span className={`text-xl font-black tracking-tight ${lowStockCount > 0 ? 'text-[#DC5362]' : 'text-[#16A36A]'}`}>{lowStockCount} <span className="text-xs font-bold text-[#77827B]">items</span></span>
+          </div>
+          <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${lowStockCount > 0 ? 'bg-[#FDF2F2] text-[#DC5362]' : 'bg-[#DDF5E9] text-[#124B38]'}`}>
+            <AlertTriangle className="w-4 h-4" />
+          </div>
+        </div>
+
+        <div className="bg-white rounded-[18px] p-3 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between">
+          <div>
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] block">Ration & Health SKUs</span>
+            <span className="text-xl font-black text-[#202923] tracking-tight">{feedItemsCount} <span className="text-xs font-semibold text-[#77827B]">Feed</span> / {medicineItemsCount} <span className="text-xs font-semibold text-[#77827B]">Meds</span></span>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-[#F0F5FF] flex items-center justify-center text-[#4686D9] shrink-0">
+            <Layers className="w-4 h-4" />
+          </div>
+        </div>
+      </div>
+
+      {/* Category Filter Pills (Reference A) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="flex flex-wrap gap-1.5 items-center">
+          {['ALL', ...CATEGORIES].map(cat => {
+            const count = cat === 'ALL' ? items.length : items.filter(i => i.category === cat).length;
+            const isActive = filterCategory === cat;
+            return (
+              <button
+                key={cat}
+                onClick={() => setFilterCategory(cat)}
+                className={`px-3 py-1.5 text-xs font-bold rounded-xl border transition-all cursor-pointer flex items-center gap-1.5 ${
+                  isActive
+                    ? 'bg-[#124B38] text-white border-[#124B38] shadow-2xs'
+                    : 'bg-white text-[#77827B] border-[#E7ECE8] hover:text-[#202923] hover:bg-[#F5F7F6]'
+                }`}
+              >
+                <span>{cat === 'ALL' ? 'All Inventory' : cat}</span>
+                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                  isActive ? 'bg-[#DDF5E9] text-[#124B38]' : 'bg-[#F5F7F6] text-[#77827B]'
+                }`}>
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
         {filterCategory !== 'ALL' && categories.includes(filterCategory) && (
           <button
             onClick={() => setDeletingCategory(filterCategory)}
-            className="ml-auto inline-flex items-center gap-1 px-3 py-1 text-[11px] font-bold text-rose-600 border border-rose-200 bg-rose-50 hover:bg-rose-100 rounded-full cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold text-[#DC5362] border border-[#DC5362]/30 bg-[#FDF2F2] hover:bg-[#DC5362]/10 rounded-xl cursor-pointer transition-colors"
           >
-            <Trash2 className="w-3 h-3" />
-            Delete &ldquo;{filterCategory}&rdquo; Category &amp; All Items
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Delete "{filterCategory}" Category</span>
           </button>
         )}
       </div>
 
-      {/* Items Table */}
-      <div className="bg-white rounded-xl border border-stone-200 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-stone-700">
-            <thead className="bg-stone-50 text-[11px] font-bold uppercase tracking-wider text-stone-500 border-b border-stone-200">
+      {/* Items Table (Reference A Clean Grid) */}
+      <div className="flex-1 min-h-0 bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col overflow-hidden">
+        <div className="overflow-x-auto flex-1 overflow-y-auto">
+          <table className="w-full text-left text-xs text-[#202923]">
+            <thead className="bg-[#F5F7F6] text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] border-b border-[#E7ECE8] sticky top-0 z-10 shadow-2xs">
               <tr>
-                <th className="p-3">Item Name</th>
-                <th className="p-3">Category</th>
-                <th className="p-3">Current Stock</th>
-                <th className="p-3">Unit Cost (WAC)</th>
-                <th className="p-3">Total Value</th>
-                <th className="p-3">Est. Days Left</th>
-                <th className="p-3">Status</th>
-                <th className="p-3 text-right">Actions</th>
+                <th className="px-4 py-2.5">Item Name</th>
+                <th className="px-4 py-2.5">Category</th>
+                <th className="px-4 py-2.5">Current Stock</th>
+                <th className="px-4 py-2.5">Unit Cost (WAC)</th>
+                <th className="px-4 py-2.5">Total Value</th>
+                <th className="px-4 py-2.5">Est. Runway</th>
+                <th className="px-4 py-2.5">Status</th>
+                <th className="px-4 py-2.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-stone-100">
+            <tbody className="divide-y divide-[#E7ECE8]">
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="p-8 text-center text-stone-400">
-                    Loading...
+                  <td colSpan={8} className="p-8 text-center text-[#77827B]">
+                    Loading inventory records...
                   </td>
                 </tr>
               ) : displayedItems.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="p-8 text-center text-stone-400">
-                    No inventory items found.
+                  <td colSpan={8} className="p-8 text-center text-[#77827B]">
+                    No inventory items found matching current filters.
                   </td>
                 </tr>
               ) : (
                 displayedItems.map(item => (
-                  <tr key={item.id} className="hover:bg-stone-50/70">
-                    <td className="p-3 font-bold text-stone-900">{item.name}</td>
-                    <td className="p-3">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-stone-100 text-stone-700">
+                  <tr key={item.id} className="hover:bg-[#F1FAF5]/40 transition-colors">
+                    <td className="px-4 py-2.5 font-bold text-[#202923] text-xs">{item.name}</td>
+                    <td className="px-4 py-2.5">
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#F5F7F6] border border-[#E7ECE8] text-[#77827B]">
                         {item.category}
                       </span>
                     </td>
-                    <td className="p-3 font-extrabold text-stone-900 text-sm">
-                      {item.currentStock} {item.unit}
+                    <td className="px-4 py-2.5 font-black text-[#202923]">
+                      {item.currentStock} <span className="text-[10px] font-bold text-[#77827B]">{item.unit}</span>
                     </td>
-                    <td className="p-3 font-semibold text-stone-700">
+                    <td className="px-4 py-2.5 font-semibold text-[#202923]">
                       {item.unitCost != null && item.unitCost > 0
-                        ? `Rs. ${Number(item.unitCost).toFixed(2)}`
+                        ? `₨ ${Number(item.unitCost).toFixed(2)}`
                         : '—'}
                     </td>
-                    <td className="p-3 font-semibold text-stone-700">
+                    <td className="px-4 py-2.5 font-black text-[#124B38]">
                       {item.totalValue != null && item.totalValue > 0
-                        ? `Rs. ${Number(item.totalValue).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                        ? `₨ ${Number(item.totalValue).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
                         : '—'}
                     </td>
-                    <td className="p-3 font-medium text-stone-600">
+                    <td className="px-4 py-2.5 font-semibold text-[#77827B]">
                       {item.daysRemaining != null ? `~${item.daysRemaining} days` : '—'}
                     </td>
-                    <td className="p-3">
+                    <td className="px-4 py-2.5">
                       {item.isLowStock ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">
-                          <AlertTriangle className="w-3 h-3 text-rose-600" />
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#FDF2F2] border border-[#DC5362]/30 text-[#DC5362]">
+                          <AlertTriangle className="w-3 h-3 text-[#DC5362]" />
                           LOW STOCK
                         </span>
                       ) : (
-                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#DDF5E9] border border-[#16A36A]/20 text-[#124B38]">
                           ADEQUATE
                         </span>
                       )}
                     </td>
-                    <td className="p-3 text-right">
+                    <td className="px-4 py-2.5 text-right">
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           onClick={() => handleViewHistory(item)}
-                          className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-stone-600 hover:text-stone-900 bg-stone-100 hover:bg-stone-200 rounded cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-[#77827B] hover:text-[#124B38] bg-[#F5F7F6] hover:bg-[#DDF5E9]/50 border border-[#E7ECE8] rounded-lg transition-colors cursor-pointer"
                           title="View movement history"
                         >
                           <History className="w-3.5 h-3.5" />
-                          Log
+                          <span>Audit</span>
                         </button>
                         <button
                           onClick={() => handleOpenEdit(item)}
-                          className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 rounded cursor-pointer"
-                          title="Edit item"
+                          className="p-1.5 text-[#4686D9] hover:bg-[#F0F5FF] rounded-lg transition-colors cursor-pointer"
+                          title="Edit item parameters"
                         >
                           <Pencil className="w-3.5 h-3.5" />
-                          Edit
                         </button>
                         <button
                           onClick={() => setDeletingItemId(item.id)}
-                          className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-rose-600 hover:text-rose-800 bg-rose-50 hover:bg-rose-100 rounded cursor-pointer"
+                          className="p-1.5 text-[#DC5362] hover:bg-[#FDF2F2] rounded-lg transition-colors cursor-pointer"
                           title="Delete item"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -401,72 +484,74 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ autoOpenNonce }) =
         </div>
       </div>
 
-      {/* New Movement Modal */}
+      {/* New Movement Modal (Reference B) */}
       <Modal
         title="Record Stock Movement"
+        subtitle="Log incoming stock purchases, consumption, or batch wastage adjustments"
         isOpen={showTransactionModal}
         onClose={() => setShowTransactionModal(false)}
+        maxWidth="md"
         footer={
           <>
             <button
               onClick={() => setShowTransactionModal(false)}
-              className="px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-lg cursor-pointer"
+              className="px-4 py-2.5 text-xs font-bold text-[#77827B] hover:text-[#202923] hover:bg-[#E7ECE8] rounded-xl transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               onClick={handleSaveMovement}
-              className="px-4 py-2 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg cursor-pointer"
+              className="px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-xs transition-colors cursor-pointer"
             >
               Save Movement
             </button>
           </>
         }
       >
-        <div className="space-y-3 text-xs">
+        <div className="space-y-4 text-xs">
           <div>
-            <label className="block text-stone-600 font-semibold mb-1">Item *</label>
+            <label className="block text-xs font-bold text-[#202923] mb-1.5">Inventory Item *</label>
             <select
               value={txForm.itemId}
               onChange={e => setTxForm({ ...txForm, itemId: e.target.value })}
-              className="w-full px-3 py-1.5 border border-stone-200 rounded-lg bg-white"
+              className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-semibold text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
             >
               {items.map(item => (
                 <option key={item.id} value={item.id}>
-                  {item.name} ({item.currentStock} {item.unit} in stock)
+                  {item.name} ({item.currentStock} {item.unit} available)
                 </option>
               ))}
             </select>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Date *</label>
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">Date *</label>
               <input
                 type="date"
                 value={txForm.date}
                 onChange={e => setTxForm({ ...txForm, date: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
               />
             </div>
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Movement Type *</label>
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">Movement Type *</label>
               <select
                 value={txForm.type}
                 onChange={e => setTxForm({ ...txForm, type: e.target.value as any })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg bg-white"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-semibold text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
               >
-                <option value="STOCK_IN">Stock In (Purchase)</option>
-                <option value="STOCK_OUT">Stock Out (Consumption)</option>
-                <option value="ADJUSTMENT">Adjustment (Count check)</option>
+                <option value="STOCK_IN">Stock In (Purchase / Intake)</option>
+                <option value="STOCK_OUT">Stock Out (Direct Consumption)</option>
+                <option value="ADJUSTMENT">Stock Adjustment (Physical Audit)</option>
                 <option value="WASTAGE">Wastage / Spoilage</option>
               </select>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-stone-700 font-bold mb-1">Quantity *</label>
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">Quantity *</label>
               <input
                 type="number"
                 step="0.01"
@@ -474,75 +559,70 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ autoOpenNonce }) =
                 placeholder="e.g. 50"
                 value={txForm.quantity}
                 onChange={e => setTxForm({ ...txForm, quantity: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-300 rounded-lg font-bold"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-sm font-black text-[#124B38] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
               />
             </div>
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">
-                {txForm.type === 'STOCK_IN' ? 'Price Per Unit (Rs.) *' : 'Unit Cost (Rs.)'}
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">
+                {txForm.type === 'STOCK_IN' ? 'Purchase Unit Price (₨) *' : 'Unit Cost (₨)'}
               </label>
               <input
                 type="number"
                 step="0.01"
                 min="0"
-                placeholder="0"
+                placeholder="0.00"
                 value={txForm.unitCost}
                 onChange={e => setTxForm({ ...txForm, unitCost: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-sm font-black text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
               />
             </div>
           </div>
 
           {/* STOCK_IN WAC preview */}
           {txForm.type === 'STOCK_IN' && inQty > 0 && inUnitCost > 0 && (
-            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg space-y-1">
-              <div className="font-bold text-emerald-900 text-[11px] uppercase tracking-wide">
-                Weighted Average Cost Preview
+            <div className="p-3.5 bg-[#F1FAF5] border border-[#DDF5E9] rounded-[16px] space-y-2">
+              <div className="font-extrabold text-[#124B38] text-[11px] uppercase tracking-wider">
+                Weighted Average Cost (WAC) Impact
               </div>
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="bg-white rounded p-2 border border-emerald-100">
-                  <div className="text-[10px] text-stone-500">Incoming Value</div>
-                  <div className="font-extrabold text-stone-900">Rs. {inTotalValue.toFixed(2)}</div>
-                  <div className="text-[10px] text-stone-400">
-                    {inQty} × Rs. {inUnitCost}
-                  </div>
+              <div className="grid grid-cols-3 gap-2.5 text-center">
+                <div className="bg-white rounded-xl p-2.5 border border-[#E7ECE8]">
+                  <div className="text-[10px] text-[#77827B] font-bold">Incoming Value</div>
+                  <div className="font-black text-[#202923]">₨ {inTotalValue.toFixed(2)}</div>
+                  <div className="text-[9px] text-[#77827B]">{inQty} × ₨ {inUnitCost}</div>
                 </div>
-                <div className="bg-white rounded p-2 border border-emerald-100">
-                  <div className="text-[10px] text-stone-500">New Total Stock</div>
-                  <div className="font-extrabold text-stone-900">{newStock.toFixed(2)}</div>
-                  <div className="text-[10px] text-stone-400">
-                    {currStock} + {inQty}
-                  </div>
+                <div className="bg-white rounded-xl p-2.5 border border-[#E7ECE8]">
+                  <div className="text-[10px] text-[#77827B] font-bold">New Balance</div>
+                  <div className="font-black text-[#202923]">{newStock.toFixed(2)}</div>
+                  <div className="text-[9px] text-[#77827B]">{currStock} + {inQty}</div>
                 </div>
-                <div className="bg-emerald-100 rounded p-2 border border-emerald-200">
-                  <div className="text-[10px] text-emerald-700">New WAC / Unit</div>
-                  <div className="font-extrabold text-emerald-900">Rs. {newWAC.toFixed(4)}</div>
-                  <div className="text-[10px] text-emerald-600">
-                    Rs. {(currTotalValue + inTotalValue).toFixed(2)} ÷ {newStock.toFixed(2)}
-                  </div>
+                <div className="bg-[#DDF5E9] rounded-xl p-2.5 border border-[#16A36A]/20">
+                  <div className="text-[10px] text-[#124B38] font-bold">Updated WAC</div>
+                  <div className="font-black text-[#124B38]">₨ {newWAC.toFixed(2)}</div>
+                  <div className="text-[9px] text-[#16A36A]">per {selectedItem?.unit || 'unit'}</div>
                 </div>
               </div>
             </div>
           )}
 
           <div>
-            <label className="block text-stone-600 font-semibold mb-1">Reference / Invoice Number</label>
+            <label className="block text-xs font-bold text-[#202923] mb-1.5">Reference / Invoice #</label>
             <input
               type="text"
-              placeholder="e.g. BILL-4412"
+              placeholder="e.g. PO-8831, Bill #124"
               value={txForm.reference}
               onChange={e => setTxForm({ ...txForm, reference: e.target.value })}
-              className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+              className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
             />
           </div>
 
           <div>
-            <label className="block text-stone-600 font-semibold mb-1">Notes</label>
+            <label className="block text-xs font-bold text-[#202923] mb-1.5">Notes</label>
             <textarea
               rows={2}
+              placeholder="Any details on quality, supplier, delivery notes..."
               value={txForm.notes}
               onChange={e => setTxForm({ ...txForm, notes: e.target.value })}
-              className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+              className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none resize-none"
             />
           </div>
         </div>
@@ -550,68 +630,65 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ autoOpenNonce }) =
 
       {/* Item History Modal */}
       <Modal
-        title={`Movement History: ${selectedItemHistory?.name || ''}`}
+        title={`Audit Trail: ${selectedItemHistory?.name || ''}`}
+        subtitle="Complete ledger of stock arrivals, farm consumption and adjustments"
         isOpen={Boolean(selectedItemHistory)}
         onClose={() => setSelectedItemHistory(null)}
         maxWidth="lg"
       >
-        <div className="space-y-3 text-xs">
-          <div className="flex items-center justify-between p-3 bg-stone-50 rounded-lg border border-stone-200">
+        <div className="space-y-4 text-xs">
+          <div className="flex items-center justify-between p-3.5 bg-[#F5F7F6] rounded-[16px] border border-[#E7ECE8]">
             <span>
-              Current Stock:{' '}
-              <b className="text-stone-900 text-sm">
-                {selectedItemHistory?.currentStock} {selectedItemHistory?.unit}
-              </b>
+              Current Stock: <b className="text-[#202923] font-black text-sm">{selectedItemHistory?.currentStock} {selectedItemHistory?.unit}</b>
             </span>
-            <span className="text-stone-500">
-              WAC: Rs. {selectedItemHistory?.unitCost?.toFixed(2) ?? '—'}
+            <span className="text-[#77827B] font-semibold">
+              WAC: ₨ {selectedItemHistory?.unitCost?.toFixed(2) ?? '—'}
             </span>
-            <span className="text-stone-500">
-              Total Value: Rs.{' '}
-              {selectedItemHistory?.totalValue != null
+            <span className="text-[#124B38] font-bold">
+              Total Value: ₨ {selectedItemHistory?.totalValue != null
                 ? Number(selectedItemHistory.totalValue).toLocaleString('en-PK', { minimumFractionDigits: 2 })
                 : '—'}
             </span>
           </div>
 
-          <div className="max-h-72 overflow-y-auto border border-stone-200 rounded-lg">
+          <div className="max-h-72 overflow-y-auto border border-[#E7ECE8] rounded-[16px] overflow-hidden">
             <table className="w-full text-left text-[11px]">
-              <thead className="bg-stone-50 text-stone-500 sticky top-0">
+              <thead className="bg-[#F5F7F6] text-[#77827B] font-bold uppercase tracking-wider sticky top-0 border-b border-[#E7ECE8]">
                 <tr>
-                  <th className="p-2">Date</th>
-                  <th className="p-2">Type</th>
-                  <th className="p-2">Quantity</th>
-                  <th className="p-2">Unit Cost</th>
-                  <th className="p-2">Total Value</th>
-                  <th className="p-2">Notes</th>
+                  <th className="px-3.5 py-2">Date</th>
+                  <th className="px-3.5 py-2">Type</th>
+                  <th className="px-3.5 py-2">Quantity</th>
+                  <th className="px-3.5 py-2">Unit Cost</th>
+                  <th className="px-3.5 py-2">Total Value</th>
+                  <th className="px-3.5 py-2">Notes / Ref</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-stone-100">
+              <tbody className="divide-y divide-[#E7ECE8]">
                 {historyRows.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="p-4 text-center text-stone-400">
-                      No stock transactions recorded.
+                    <td colSpan={6} className="p-6 text-center text-[#77827B]">
+                      No stock transactions recorded for this item.
                     </td>
                   </tr>
                 ) : (
                   historyRows.map(row => (
-                    <tr key={row.id}>
-                      <td className="p-2 font-medium">{row.date}</td>
-                      <td className="p-2">
+                    <tr key={row.id} className="hover:bg-[#F1FAF5]/40">
+                      <td className="px-3.5 py-2 font-bold text-[#202923]">{row.date}</td>
+                      <td className="px-3.5 py-2">
                         <span
-                          className={`font-bold ${
-                            row.signedQuantity > 0 ? 'text-emerald-700' : 'text-rose-600'
+                          className={`font-black ${
+                            row.signedQuantity > 0 ? 'text-[#124B38]' : 'text-[#DC5362]'
                           }`}
                         >
                           {row.type}
                         </span>
                       </td>
-                      <td className="p-2 font-mono font-bold">
+                      <td className="px-3.5 py-2 font-mono font-bold text-[#202923]">
                         {row.signedQuantity > 0 ? `+${row.quantity}` : `-${row.quantity}`} {row.unit}
                       </td>
-                      <td className="p-2">Rs. {row.unitCost}</td>
-                      <td className="p-2 font-semibold">Rs. {row.totalValue?.toLocaleString()}</td>
-                      <td className="p-2 text-stone-500">{row.notes || row.reference || '-'}</td>
+                      <td className="px-3.5 py-2 font-semibold">₨ {row.unitCost}</td>
+                      <td className="px-3.5 py-2 font-black text-[#124B38]">₨ {row.totalValue?.toLocaleString()}</td>
+                      <td className="px-3.5 py-2 text-[#77827B]">{row.notes || row.reference || '—'}</td>
                     </tr>
                   ))
                 )}
@@ -621,46 +698,48 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ autoOpenNonce }) =
         </div>
       </Modal>
 
-      {/* Add Item Modal */}
+      {/* Add Item Modal (Reference B) */}
       <Modal
         title="Add New Inventory Item"
+        subtitle="Create an SKU record for feeds, veterinary medicines or farm supplies"
         isOpen={showAddItemModal}
         onClose={() => setShowAddItemModal(false)}
+        maxWidth="md"
         footer={
           <>
             <button
               onClick={() => setShowAddItemModal(false)}
-              className="px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-lg cursor-pointer"
+              className="px-4 py-2.5 text-xs font-bold text-[#77827B] hover:text-[#202923] hover:bg-[#E7ECE8] rounded-xl transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               onClick={handleSaveItem}
-              className="px-4 py-2 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg cursor-pointer"
+              className="px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-xs transition-colors cursor-pointer"
             >
               Save Item
             </button>
           </>
         }
       >
-        <div className="space-y-3 text-xs">
+        <div className="space-y-4 text-xs">
           <div>
-            <label className="block text-stone-600 font-semibold mb-1">Item Name *</label>
+            <label className="block text-xs font-bold text-[#202923] mb-1.5">Item Name *</label>
             <input
               type="text"
-              placeholder="e.g. Silage, Wanda 13%"
+              placeholder="e.g. Silage, Wanda 13%, Mastitis Cream"
               value={itemForm.name}
               onChange={e => setItemForm({ ...itemForm, name: e.target.value })}
-              className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+              className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Category *</label>
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">Category *</label>
               <select
                 value={itemForm.category}
                 onChange={e => setItemForm({ ...itemForm, category: e.target.value as any })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg bg-white"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-semibold text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
               >
                 {CATEGORIES.map(c => (
                   <option key={c} value={c}>{c}</option>
@@ -668,11 +747,11 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ autoOpenNonce }) =
               </select>
             </div>
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Unit *</label>
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">Measurement Unit *</label>
               <select
                 value={itemForm.unit}
                 onChange={e => setItemForm({ ...itemForm, unit: e.target.value as any })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg bg-white"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-semibold text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
               >
                 {UNITS.map(u => (
                   <option key={u} value={u}>{u}</option>
@@ -681,23 +760,23 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ autoOpenNonce }) =
             </div>
           </div>
           <div>
-            <label className="block text-stone-600 font-semibold mb-1">Min Stock Alert Threshold</label>
+            <label className="block text-xs font-bold text-[#202923] mb-1.5">Min Stock Alert Threshold</label>
             <input
               type="number"
               min="0"
               value={itemForm.minStockThreshold}
               onChange={e => setItemForm({ ...itemForm, minStockThreshold: e.target.value })}
-              className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+              className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
             />
-            <span className="text-[10px] text-stone-500 mt-1 block">
-              You will be alerted when stock falls below this amount.
+            <span className="text-[10px] text-[#77827B] mt-1 block">
+              Automated notifications will trigger whenever balance drops below this level.
             </span>
           </div>
 
           {/* Initial stock & cost */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-stone-700 font-bold mb-1">Opening Stock Quantity</label>
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">Opening Stock Quantity</label>
               <input
                 type="number"
                 step="0.01"
@@ -705,32 +784,34 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ autoOpenNonce }) =
                 placeholder="e.g. 100"
                 value={itemForm.initialStock}
                 onChange={e => setItemForm({ ...itemForm, initialStock: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-300 rounded-lg"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-sm font-black text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
               />
             </div>
             <div>
-              <label className="block text-stone-700 font-bold mb-1">Price Per Unit (Rs.)</label>
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">Initial Unit Price (₨)</label>
               <input
                 type="number"
                 step="0.01"
                 min="0"
-                placeholder="e.g. 3"
+                placeholder="e.g. 25"
                 value={itemForm.unitCost}
                 onChange={e => setItemForm({ ...itemForm, unitCost: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-300 rounded-lg"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-sm font-black text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
               />
             </div>
           </div>
           {initStock > 0 && initUnitCost > 0 && (
-            <div className="flex items-center justify-between p-3 bg-emerald-50 border border-emerald-200 rounded-lg">
-              <span className="text-stone-700 font-semibold">
-                Opening Total Value:
-              </span>
-              <span className="font-extrabold text-emerald-900 text-sm">
-                Rs. {initTotalValue.toLocaleString('en-PK', { minimumFractionDigits: 2 })}
-              </span>
-              <span className="text-[10px] text-stone-500">
-                {initStock} × Rs. {initUnitCost} = Rs. {initTotalValue.toFixed(2)}
+            <div className="flex items-center justify-between p-3.5 bg-[#F1FAF5] border border-[#DDF5E9] rounded-[16px]">
+              <div>
+                <span className="text-[#124B38] font-bold text-[11px] uppercase tracking-wider block">
+                  Opening Valuation
+                </span>
+                <span className="font-black text-[#124B38] text-base">
+                  ₨ {initTotalValue.toLocaleString('en-PK', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+              <span className="text-[10px] font-bold text-[#77827B]">
+                {initStock} × ₨ {initUnitCost}
               </span>
             </div>
           )}
@@ -740,42 +821,44 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ autoOpenNonce }) =
       {/* Edit Item Modal */}
       <Modal
         title={`Edit Item: ${editingItem?.name || ''}`}
+        subtitle="Update item classification and minimum reorder alert threshold"
         isOpen={showEditItemModal}
         onClose={() => setShowEditItemModal(false)}
+        maxWidth="md"
         footer={
           <>
             <button
               onClick={() => setShowEditItemModal(false)}
-              className="px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-lg cursor-pointer"
+              className="px-4 py-2.5 text-xs font-bold text-[#77827B] hover:text-[#202923] hover:bg-[#E7ECE8] rounded-xl transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               onClick={handleSaveEdit}
-              className="px-4 py-2 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-lg cursor-pointer"
+              className="px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-xs transition-colors cursor-pointer"
             >
               Save Changes
             </button>
           </>
         }
       >
-        <div className="space-y-3 text-xs">
+        <div className="space-y-4 text-xs">
           <div>
-            <label className="block text-stone-600 font-semibold mb-1">Item Name *</label>
+            <label className="block text-xs font-bold text-[#202923] mb-1.5">Item Name *</label>
             <input
               type="text"
               value={editForm.name}
               onChange={e => setEditForm({ ...editForm, name: e.target.value })}
-              className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+              className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Category</label>
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">Category</label>
               <select
                 value={editForm.category}
                 onChange={e => setEditForm({ ...editForm, category: e.target.value as any })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg bg-white"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-semibold text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
               >
                 {CATEGORIES.map(c => (
                   <option key={c} value={c}>{c}</option>
@@ -783,11 +866,11 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ autoOpenNonce }) =
               </select>
             </div>
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Unit</label>
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">Unit</label>
               <select
                 value={editForm.unit}
                 onChange={e => setEditForm({ ...editForm, unit: e.target.value as any })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg bg-white"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-semibold text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
               >
                 {UNITS.map(u => (
                   <option key={u} value={u}>{u}</option>
@@ -796,17 +879,17 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ autoOpenNonce }) =
             </div>
           </div>
           <div>
-            <label className="block text-stone-600 font-semibold mb-1">Min Stock Threshold</label>
+            <label className="block text-xs font-bold text-[#202923] mb-1.5">Min Stock Threshold</label>
             <input
               type="number"
               min="0"
               value={editForm.minStockThreshold}
               onChange={e => setEditForm({ ...editForm, minStockThreshold: e.target.value })}
-              className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+              className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
             />
           </div>
-          <p className="text-[10px] text-stone-400">
-            Note: Stock quantity and unit cost can only be changed via Stock Movements.
+          <p className="text-[10px] text-[#77827B]">
+            Note: Live stock balance and unit cost are maintained strictly through stock movements.
           </p>
         </div>
       </Modal>
@@ -814,35 +897,36 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ autoOpenNonce }) =
       {/* Delete Item Confirm Modal */}
       <Modal
         title="Delete Inventory Item"
+        subtitle="Permanent deletion confirmation"
         isOpen={Boolean(deletingItemId)}
         onClose={() => setDeletingItemId(null)}
         footer={
           <>
             <button
               onClick={() => setDeletingItemId(null)}
-              className="px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-lg cursor-pointer"
+              className="px-4 py-2.5 text-xs font-bold text-[#77827B] hover:text-[#202923] hover:bg-[#E7ECE8] rounded-xl cursor-pointer"
             >
               Cancel
             </button>
             <button
               onClick={() => deletingItemId && handleDeleteItem(deletingItemId)}
-              className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg cursor-pointer"
+              className="px-5 py-2.5 text-xs font-bold text-white bg-[#DC5362] hover:bg-[#be3e4d] rounded-xl shadow-xs cursor-pointer"
             >
               Yes, Delete Item
             </button>
           </>
         }
       >
-        <div className="space-y-2 text-xs">
-          <div className="flex items-start gap-2 p-3 bg-rose-50 border border-rose-200 rounded-lg">
-            <AlertTriangle className="w-4 h-4 text-rose-600 mt-0.5 shrink-0" />
+        <div className="space-y-3 text-xs">
+          <div className="flex items-start gap-3 p-3.5 bg-[#FDF2F2] border border-[#DC5362]/30 rounded-[16px]">
+            <AlertTriangle className="w-4 h-4 text-[#DC5362] mt-0.5 shrink-0" />
             <div>
-              <div className="font-bold text-rose-800">This will permanently delete the item and all its stock movement history.</div>
-              <div className="text-rose-700 mt-1">This action cannot be undone.</div>
+              <div className="font-extrabold text-[#DC5362]">This will permanently delete the item and all associated movement ledger entries.</div>
+              <div className="text-[#DC5362]/80 mt-1">This operation cannot be reversed.</div>
             </div>
           </div>
-          <p className="text-stone-600">
-            Item: <strong>{items.find(i => i.id === deletingItemId)?.name}</strong>
+          <p className="text-[#202923] font-semibold">
+            Target Item: <strong>{items.find(i => i.id === deletingItemId)?.name}</strong>
           </p>
         </div>
       </Modal>
@@ -850,36 +934,37 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ autoOpenNonce }) =
       {/* Delete Category Confirm Modal */}
       <Modal
         title="Delete Entire Category"
+        subtitle="Bulk deletion confirmation"
         isOpen={Boolean(deletingCategory)}
         onClose={() => setDeletingCategory(null)}
         footer={
           <>
             <button
               onClick={() => setDeletingCategory(null)}
-              className="px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-lg cursor-pointer"
+              className="px-4 py-2.5 text-xs font-bold text-[#77827B] hover:text-[#202923] hover:bg-[#E7ECE8] rounded-xl cursor-pointer"
             >
               Cancel
             </button>
             <button
               onClick={() => deletingCategory && handleDeleteCategory(deletingCategory)}
-              className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg cursor-pointer"
+              className="px-5 py-2.5 text-xs font-bold text-white bg-[#DC5362] hover:bg-[#be3e4d] rounded-xl shadow-xs cursor-pointer"
             >
-              Yes, Delete Entire Category
+              Yes, Delete Category
             </button>
           </>
         }
       >
-        <div className="space-y-2 text-xs">
-          <div className="flex items-start gap-2 p-3 bg-rose-50 border border-rose-200 rounded-lg">
-            <AlertTriangle className="w-4 h-4 text-rose-600 mt-0.5 shrink-0" />
+        <div className="space-y-3 text-xs">
+          <div className="flex items-start gap-3 p-3.5 bg-[#FDF2F2] border border-[#DC5362]/30 rounded-[16px]">
+            <AlertTriangle className="w-4 h-4 text-[#DC5362] mt-0.5 shrink-0" />
             <div>
-              <div className="font-bold text-rose-800">
-                This will permanently delete ALL items in the &ldquo;{deletingCategory}&rdquo; category along with their complete stock history.
+              <div className="font-extrabold text-[#DC5362]">
+                This will permanently delete ALL items in the &ldquo;{deletingCategory}&rdquo; category along with their complete history.
               </div>
-              <div className="text-rose-700 mt-1">This action cannot be undone.</div>
+              <div className="text-[#DC5362]/80 mt-1">This action cannot be undone.</div>
             </div>
           </div>
-          <p className="text-stone-600">
+          <p className="text-[#202923]">
             Affected items:{' '}
             <strong>{items.filter(i => i.category === deletingCategory).map(i => i.name).join(', ')}</strong>
           </p>

@@ -51,11 +51,12 @@ function printHtmlViaIframe(html: string) {
 
 export const DirectReportPrinter = {
   // ── 1. FINANCIAL REPORT ───────────────────────────────────────────────────
-  async printFinancialReport() {
+  async printFinancialReport(fromDate?: string, toDate?: string) {
     const today = new Date().toISOString().slice(0, 10);
-    const fromDate = addDays(today, -30);
+    const start = fromDate || addDays(today, -30);
+    const end = toDate || today;
     const [fin, settings] = await Promise.all([
-      api.getFinancialReport(fromDate, today),
+      api.getFinancialReport(start, end),
       api.getSettings().catch(() => null),
     ]);
 
@@ -102,10 +103,10 @@ export const DirectReportPrinter = {
   <div class="header">
     <div>
       <h1>${farmName}</h1>
-      <p>Executive Financial & Milk Production Statement</p>
+      <p>Executive Financial &amp; Milk Production Statement</p>
     </div>
     <div style="text-align: right;">
-      <div style="font-size: 10px; font-weight: 700;">30-Day Period (${fromDate} to ${today})</div>
+      <div style="font-size: 10px; font-weight: 700;">Period: ${start} to ${end}</div>
       <div style="font-size: 9px; color: #a7f3d0;">Printed: ${new Date().toLocaleDateString('en-PK')}</div>
     </div>
   </div>
@@ -144,7 +145,7 @@ export const DirectReportPrinter = {
         <td style="text-align: right;">100.0%</td>
       </tr>
       <tr>
-        <td><strong>Total Milk Sold & Dispatched</strong></td>
+        <td><strong>Total Milk Sold &amp; Dispatched</strong></td>
         <td style="text-align: right;">${fmt(sold, 1)} Litres</td>
         <td style="text-align: right;">${produced > 0 ? ((sold / produced) * 100).toFixed(1) : '0'}% sold</td>
       </tr>
@@ -191,7 +192,11 @@ export const DirectReportPrinter = {
   },
 
   // ── 2. HERD REPORT ────────────────────────────────────────────────────────
-  async printHerdReport() {
+  async printHerdReport(fromDate?: string, toDate?: string) {
+    const today = new Date().toISOString().slice(0, 10);
+    const start = fromDate || addDays(today, -30);
+    const end = toDate || today;
+
     const [animals, herdStats, settings] = await Promise.all([
       api.getAnimals(),
       api.getHerdStatistics(),
@@ -235,8 +240,9 @@ export const DirectReportPrinter = {
       <div style="font-size: 10px; color: #a7f3d0; margin-top: 2px;">Herd Census &amp; Livestock Demographics</div>
     </div>
     <div style="text-align: right; font-size: 9.5px;">
-      <div>Active Animals: <strong>${active.length}</strong></div>
-      <div style="color: #a7f3d0;">Printed: ${new Date().toLocaleDateString('en-PK')}</div>
+      <div>Active Herd: <strong>${active.length} Head</strong></div>
+      <div style="color: #a7f3d0;">Period: ${start} to ${end}</div>
+      <div style="font-size: 8.5px; color: #d1fae5;">Printed: ${new Date().toLocaleDateString('en-PK')}</div>
     </div>
   </div>
 
@@ -309,10 +315,10 @@ export const DirectReportPrinter = {
   },
 
   // ── 3. FARM AUDIT REPORT ──────────────────────────────────────────────────
-  async printFarmAuditReport() {
+  async printFarmAuditReport(fromDate?: string, toDate?: string) {
     const today = new Date().toISOString().slice(0, 10);
-    const startDate = addDays(today, -30);
-    const endDate = today;
+    const startDate = fromDate || addDays(today, -30);
+    const endDate = toDate || today;
 
     const [allAnimals, milkTotals, deliveries, healthCases, vaccinations, breedingRecords, expenses, settings, feedTransactions] = await Promise.all([
       api.getAnimals(),
@@ -383,7 +389,7 @@ export const DirectReportPrinter = {
   <div class="header">
     <div>
       <h1>${farmName}</h1>
-      <div style="font-size: 10px; color: #a7f3d0;">Official 30-Day Farm Audit Report</div>
+      <div style="font-size: 10px; color: #a7f3d0;">Official Certified Farm Audit Report</div>
     </div>
     <div style="text-align: right; font-size: 9px;">
       <div>Period: <strong>${startDate}</strong> to <strong>${endDate}</strong></div>
@@ -441,7 +447,11 @@ export const DirectReportPrinter = {
   },
 
   // ── 4. ALL COWS MASTER REPORT (LANDSCAPE) ──────────────────────────────────
-  async printAllCowsReport() {
+  async printAllCowsReport(fromDate?: string, toDate?: string) {
+    const today = new Date().toISOString().slice(0, 10);
+    const start = fromDate || addDays(today, -30);
+    const end = toDate || today;
+
     const [animals, breeding, health, vacs, settings] = await Promise.all([
       api.getAnimals({ sex: 'Female' }),
       api.getBreedingRecords(),
@@ -498,7 +508,7 @@ export const DirectReportPrinter = {
     </div>
     <div style="text-align: right;">
       <div style="font-size: 9pt; font-weight: 800;">Total: ${active.length} Cows</div>
-      <div style="font-size: 7.5pt; color: #a7f3d0;">Generated: ${new Date().toLocaleDateString('en-PK')}</div>
+      <div style="font-size: 7.5pt; color: #a7f3d0;">Scope: ${start} to ${end} | Printed: ${new Date().toLocaleDateString('en-PK')}</div>
     </div>
   </div>
 

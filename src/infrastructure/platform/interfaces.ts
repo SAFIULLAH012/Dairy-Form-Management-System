@@ -11,6 +11,8 @@ export interface IDatabaseAdapter {
   get<T = any>(sql: string, params?: any[]): T | null;
   exec(sql: string): void;
   save(): void;
+  beginBatch?(): void;
+  endBatch?(): void;
   transaction<T>(fn: () => T): T;
   exportDatabase(): Uint8Array;
   importDatabase(data: Uint8Array): void;

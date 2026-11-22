@@ -8,6 +8,7 @@ interface ModalProps {
   children: React.ReactNode;
   footer?: React.ReactNode;
   maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | 'full';
+  subtitle?: string;
 }
 
 export const Modal: React.FC<ModalProps> = ({
@@ -17,6 +18,7 @@ export const Modal: React.FC<ModalProps> = ({
   children,
   footer,
   maxWidth = 'lg',
+  subtitle,
 }) => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -44,34 +46,37 @@ export const Modal: React.FC<ModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/60 backdrop-blur-xs transition-opacity"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/45 backdrop-blur-xs transition-opacity"
       onClick={e => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
-        className={`bg-white rounded-2xl shadow-2xl flex flex-col w-full ${maxWidthClasses} max-h-[92vh] border border-stone-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150`}
+        className={`bg-white rounded-[22px] shadow-2xl flex flex-col w-full ${maxWidthClasses} max-h-[90vh] border border-[#E7ECE8] overflow-hidden animate-in fade-in zoom-in-95 duration-150`}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-stone-200 bg-stone-50/70">
-          <h2 className="text-lg font-bold text-stone-900 tracking-tight">{title}</h2>
+        {/* Header (Reference B style) */}
+        <div className="flex items-center justify-between px-6 py-4.5 border-b border-[#E7ECE8] bg-white">
+          <div>
+            <h2 className="text-base font-extrabold text-[#202923] tracking-tight">{title}</h2>
+            {subtitle && <p className="text-[11px] text-[#77827B] mt-0.5">{subtitle}</p>}
+          </div>
           <button
             onClick={onClose}
-            className="p-1.5 text-stone-400 hover:text-stone-700 hover:bg-stone-200/60 rounded-lg transition-colors cursor-pointer"
-            aria-label="Close"
+            className="p-1.5 text-[#77827B] hover:text-[#202923] hover:bg-[#F5F7F6] rounded-full transition-colors cursor-pointer"
+            aria-label="Close dialog"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="p-5 overflow-y-auto space-y-4 text-stone-800 text-sm leading-relaxed">
+        <div className="p-6 overflow-y-auto space-y-4 text-[#202923] text-xs leading-relaxed">
           {children}
         </div>
 
         {/* Footer */}
         {footer && (
-          <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-stone-200 bg-stone-50/80">
+          <div className="flex items-center justify-end gap-2.5 px-6 py-4 border-t border-[#E7ECE8] bg-[#F5F7F6]/80 rounded-b-[22px]">
             {footer}
           </div>
         )}

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../api/api.ts';
 import { Modal } from '../components/Modal.tsx';
 import { NavItem } from '../components/Sidebar.tsx';
-import { Bell, Plus, CheckCircle, Trash2, ArrowRight, AlertTriangle, Clock } from 'lucide-react';
+import { Bell, Plus, CheckCircle, Trash2, Clock, AlertTriangle, Calendar, Layers } from 'lucide-react';
 
 interface RemindersPageProps {
   onNavigateToModule: (module: NavItem) => void;
@@ -27,6 +27,13 @@ const moduleToTab: Record<string, NavItem> = {
   expense: 'expenses',
   animal: 'cowprofiles',
   animals: 'cowprofiles',
+};
+
+const statusColors: Record<string, string> = {
+  Overdue: 'bg-rose-50 text-[#DC5362] border border-rose-200',
+  Due: 'bg-[#FEF3C7] text-[#E9A23B] border border-amber-200',
+  Completed: 'bg-[#DDF5E9] text-[#16A36A] border border-green-200',
+  Scheduled: 'bg-[#DBEAFE] text-[#4686D9] border border-blue-200',
 };
 
 export const RemindersPage: React.FC<RemindersPageProps> = ({ onNavigateToModule, autoOpenNonce }) => {
@@ -70,12 +77,8 @@ export const RemindersPage: React.FC<RemindersPageProps> = ({ onNavigateToModule
       alert('Task title is required.');
       return;
     }
-
     try {
-      await api.createTask({
-        ...formData,
-      });
-
+      await api.createTask({ ...formData });
       setShowAddModal(false);
       loadData();
     } catch (err: any) {
@@ -103,23 +106,45 @@ export const RemindersPage: React.FC<RemindersPageProps> = ({ onNavigateToModule
     }
   };
 
+  // KPI Counts
+  const overdueCount = tasks.filter(t => t.status === 'Overdue').length;
+  const dueCount = tasks.filter(t => t.status === 'Due').length;
+  const completedCount = tasks.filter(t => t.status === 'Completed').length;
+  const pendingCount = tasks.filter(t => t.status !== 'Completed').length;
+
+  const inputCls = 'w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38]/20 outline-none text-xs text-[#202923]';
+
   return (
-    <div className="space-y-4 animate-in fade-in duration-150">
-      {/* Top action toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 rounded-xl border border-stone-200 shadow-xs">
-        <div className="flex items-center gap-2">
-          <label className="text-xs text-stone-600 font-medium">Status Filter:</label>
-          <select
-            value={statusFilter}
-            onChange={e => setStatusFilter(e.target.value)}
-            className="text-xs px-2.5 py-1.5 bg-stone-50 border border-stone-200 rounded-lg text-stone-700 font-medium"
-          >
-            <option value="">All Pending & Due</option>
-            <option value="Overdue">Overdue</option>
-            <option value="Due">Due Today</option>
-            <option value="Scheduled">Scheduled (Future)</option>
-            <option value="Completed">Completed</option>
-          </select>
+    <div className="h-full flex flex-col overflow-hidden gap-2.5 animate-in fade-in duration-150">
+      {/* Toolbar */}
+      <div className="shrink-0 bg-white p-3.5 rounded-[18px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 text-xs font-bold text-[#202923]">
+            <Bell className="w-4 h-4 text-[#124B38]" />
+            <span>Farm Reminders & Tasks</span>
+          </div>
+          {/* Filter pills */}
+          <div className="flex items-center gap-1 bg-[#F5F7F6] p-1 rounded-[14px]">
+            {[
+              { val: '', label: 'All' },
+              { val: 'Overdue', label: 'Overdue' },
+              { val: 'Due', label: 'Due Today' },
+              { val: 'Scheduled', label: 'Scheduled' },
+              { val: 'Completed', label: 'Completed' },
+            ].map(opt => (
+              <button
+                key={opt.val}
+                onClick={() => setStatusFilter(opt.val)}
+                className={`px-3 py-1.5 rounded-[10px] text-xs font-semibold transition-all cursor-pointer ${
+                  statusFilter === opt.val
+                    ? 'bg-white text-[#124B38] shadow-sm font-bold'
+                    : 'text-[#77827B] hover:text-[#202923]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <button
@@ -133,36 +158,90 @@ export const RemindersPage: React.FC<RemindersPageProps> = ({ onNavigateToModule
             });
             setShowAddModal(true);
           }}
-          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg shadow-xs transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-sm transition-colors cursor-pointer"
         >
           <Plus className="w-4 h-4" />
-          <span>Add Custom Reminder</span>
+          <span>Add Reminder</span>
         </button>
       </div>
 
-      <div className="p-3 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-600">
-        🔔 <b>Automated Task Engine:</b> Reminders persist until marked complete or cleared by their
-        respective actions. Clicking on any reminder immediately takes you to the relevant screen.
+      {/* KPI Cards */}
+      <div className="shrink-0 grid grid-cols-4 gap-2.5">
+        {[
+          {
+            label: 'Pending Tasks',
+            value: pendingCount,
+            icon: Clock,
+            badgeBg: 'bg-[#FEF3C7]',
+            iconColor: 'text-[#E9A23B]',
+            valColor: 'text-[#202923]',
+          },
+          {
+            label: 'Due Today',
+            value: dueCount,
+            icon: Calendar,
+            badgeBg: 'bg-[#DBEAFE]',
+            iconColor: 'text-[#4686D9]',
+            valColor: 'text-[#4686D9]',
+          },
+          {
+            label: 'Overdue',
+            value: overdueCount,
+            icon: AlertTriangle,
+            badgeBg: 'bg-rose-50',
+            iconColor: 'text-[#DC5362]',
+            valColor: 'text-[#DC5362]',
+          },
+          {
+            label: 'Completed',
+            value: completedCount,
+            icon: CheckCircle,
+            badgeBg: 'bg-[#DDF5E9]',
+            iconColor: 'text-[#16A36A]',
+            valColor: 'text-[#16A36A]',
+          },
+        ].map(({ label, value, icon: Icon, badgeBg, iconColor, valColor }) => (
+          <div key={label} className="bg-white rounded-[18px] p-3 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center gap-3">
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${badgeBg}`}>
+              <Icon className={`w-4 h-4 ${iconColor}`} />
+            </div>
+            <div>
+              <div className={`text-lg font-black ${valColor}`}>{value}</div>
+              <div className="text-[10px] font-semibold text-[#77827B]">{label}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Info Banner */}
+      <div className="shrink-0 bg-[#DDF5E9] rounded-[14px] px-4 py-2.5 text-xs text-[#124B38] border border-[#124B38]/10">
+        🔔 <b>Automated Task Engine:</b> Reminders persist until marked complete. Click any row to navigate directly to the relevant module.
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-xl border border-stone-200 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-stone-700">
-            <thead className="bg-stone-50 text-[11px] font-bold uppercase tracking-wider text-stone-500 border-b border-stone-200">
+      <div className="flex-1 min-h-0 bg-white rounded-[20px] border border-[#E7ECE8] overflow-hidden flex flex-col shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <table className="w-full text-left text-xs text-[#202923]">
+            <thead className="sticky top-0 z-10 bg-[#F5F7F6] border-b border-[#E7ECE8]">
               <tr>
-                <th className="p-3">Due Date & Time</th>
-                <th className="p-3">Reminder / Task</th>
-                <th className="p-3">Module</th>
-                <th className="p-3">Status</th>
-                <th className="p-3 text-right">Actions</th>
+                <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Due Date & Time</th>
+                <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Reminder / Task</th>
+                <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Module</th>
+                <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Status</th>
+                <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-stone-100">
+            <tbody className="divide-y divide-[#E7ECE8]">
               {tasks.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="p-8 text-center text-stone-400">
-                    No active tasks found.
+                  <td colSpan={5} className="p-12 text-center">
+                    <div className="flex flex-col items-center gap-2">
+                      <div className="w-10 h-10 rounded-full bg-[#F5F7F6] flex items-center justify-center">
+                        <Bell className="w-5 h-5 text-[#77827B]" />
+                      </div>
+                      <span className="text-xs font-semibold text-[#77827B]">No tasks found</span>
+                      <span className="text-[10px] text-[#77827B]">Add a reminder to track upcoming farm activities</span>
+                    </div>
                   </td>
                 </tr>
               ) : (
@@ -172,54 +251,45 @@ export const RemindersPage: React.FC<RemindersPageProps> = ({ onNavigateToModule
                     <tr
                       key={t.id}
                       onClick={() => onNavigateToModule(targetTab)}
-                      className="hover:bg-stone-50/70 transition-colors cursor-pointer"
+                      className="hover:bg-[#F1FAF5] transition-colors cursor-pointer"
                     >
-                    <td className="p-3 font-medium text-stone-600">
-                      {t.dueDate} <span className="text-[10px] text-stone-400 font-mono">({t.dueTime})</span>
-                    </td>
-                    <td className="p-3 font-bold text-stone-900">{t.title}</td>
-                    <td className="p-3">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-stone-100 text-stone-700 uppercase">
-                        {t.sourceModule}
-                      </span>
-                    </td>
-                    <td className="p-3">
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          t.status === 'Overdue'
-                            ? 'bg-rose-100 text-rose-800'
-                            : t.status === 'Due'
-                            ? 'bg-amber-100 text-amber-800'
-                            : t.status === 'Completed'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-blue-100 text-blue-800'
-                        }`}
-                      >
-                        {t.status}
-                      </span>
-                    </td>
-                    <td className="p-3 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        {t.status !== 'Completed' && (
+                      <td className="p-3">
+                        <span className="font-semibold text-[#202923]">{t.dueDate}</span>
+                        <span className="text-[10px] text-[#77827B] font-mono ml-1.5">({t.dueTime})</span>
+                      </td>
+                      <td className="p-3 font-bold text-[#202923]">{t.title}</td>
+                      <td className="p-3">
+                        <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-[#F5F7F6] text-[#77827B] uppercase border border-[#E7ECE8]">
+                          {t.sourceModule}
+                        </span>
+                      </td>
+                      <td className="p-3">
+                        <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${statusColors[t.status] || 'bg-[#F5F7F6] text-[#77827B]'}`}>
+                          {t.status}
+                        </span>
+                      </td>
+                      <td className="p-3 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {t.status !== 'Completed' && (
+                            <button
+                              onClick={e => handleCompleteTask(t.id, e)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold text-[#16A36A] bg-[#DDF5E9] hover:bg-[#124B38] hover:text-white rounded-lg cursor-pointer transition-colors"
+                              title="Mark as Completed"
+                            >
+                              <CheckCircle className="w-3.5 h-3.5" />
+                              <span>Done</span>
+                            </button>
+                          )}
                           <button
-                            onClick={e => handleCompleteTask(t.id, e)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 rounded cursor-pointer"
-                            title="Mark as Completed"
+                            onClick={e => handleDeleteTask(t.id, e)}
+                            className="p-1.5 text-[#77827B] hover:text-[#DC5362] hover:bg-rose-50 rounded-lg cursor-pointer transition-colors"
+                            title="Delete"
                           >
-                            <CheckCircle className="w-3.5 h-3.5" />
-                            <span>Done</span>
+                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
-                        )}
-                        <button
-                          onClick={e => handleDeleteTask(t.id, e)}
-                          className="p-1 text-stone-400 hover:text-rose-600 rounded cursor-pointer"
-                          title="Delete Reminder"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
+                        </div>
+                      </td>
+                    </tr>
                   );
                 })
               )}
@@ -230,44 +300,45 @@ export const RemindersPage: React.FC<RemindersPageProps> = ({ onNavigateToModule
 
       {/* Add Task Modal */}
       <Modal
-        title="Create New Farm Reminder"
+        title="Create Farm Reminder"
+        subtitle="Set a reminder linked to any farm module"
         isOpen={showAddModal}
         onClose={() => setShowAddModal(false)}
         footer={
           <>
             <button
               onClick={() => setShowAddModal(false)}
-              className="px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-lg cursor-pointer"
+              className="px-4 py-2.5 text-xs font-semibold text-[#77827B] hover:bg-[#F5F7F6] hover:text-[#202923] rounded-xl transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               onClick={handleSaveTask}
-              className="px-4 py-2 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg cursor-pointer"
+              className="px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-sm transition-colors cursor-pointer"
             >
               Save Reminder
             </button>
           </>
         }
       >
-        <div className="space-y-3 text-xs">
+        <div className="space-y-3.5 text-xs">
           <div>
-            <label className="block text-stone-600 font-semibold mb-1">Reminder Title *</label>
+            <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Reminder Title *</label>
             <input
               type="text"
-              placeholder="e.g. Order Wanda feed, Check milk chiller temp, Re-test cow C-002"
+              placeholder="e.g. Order Wanda feed, Check milk chiller temp"
               value={formData.title}
               onChange={e => setFormData({ ...formData, title: e.target.value })}
-              className="w-full px-3 py-2 border border-stone-300 rounded-lg font-bold"
+              className={inputCls}
             />
           </div>
 
           <div>
-            <label className="block text-stone-600 font-semibold mb-1">Target Screen to Open</label>
+            <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Target Screen to Open</label>
             <select
               value={formData.sourceModule}
               onChange={e => setFormData({ ...formData, sourceModule: e.target.value as any })}
-              className="w-full px-3 py-1.5 border border-stone-200 rounded-lg bg-white"
+              className={inputCls}
             >
               <option value="milk">Milk Production</option>
               <option value="feed">Daily Feed</option>
@@ -283,32 +354,33 @@ export const RemindersPage: React.FC<RemindersPageProps> = ({ onNavigateToModule
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Due Date *</label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Due Date *</label>
               <input
                 type="date"
                 value={formData.dueDate}
                 onChange={e => setFormData({ ...formData, dueDate: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className={inputCls}
               />
             </div>
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Due Time</label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Due Time</label>
               <input
                 type="time"
                 value={formData.dueTime}
                 onChange={e => setFormData({ ...formData, dueTime: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className={inputCls}
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-stone-600 font-semibold mb-1">Notes</label>
+            <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Notes</label>
             <textarea
               rows={2}
+              placeholder="Additional details..."
               value={formData.notes}
               onChange={e => setFormData({ ...formData, notes: e.target.value })}
-              className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+              className={`${inputCls} resize-none`}
             />
           </div>
         </div>

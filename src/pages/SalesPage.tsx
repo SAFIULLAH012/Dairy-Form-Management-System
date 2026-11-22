@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/api.ts';
 import { Modal } from '../components/Modal.tsx';
-import { Truck, Plus, Printer, Calendar, Search, X, RotateCcw, CheckCircle2 } from 'lucide-react';
+import { Truck, Plus, Printer, Calendar, Search, X, RotateCcw, CheckCircle2, TrendingUp, Droplet, Banknote, FileText } from 'lucide-react';
 
 interface SalesPageProps {
   autoOpenNonce?: number;
@@ -102,7 +102,6 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
     const calculatedTotal = Number((litresNum * rateNum).toFixed(2));
 
     try {
-      // Create or find a lightweight customer record for referencing
       let targetCustomerId = '';
       try {
         const customers = await api.getCustomers();
@@ -125,7 +124,6 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
         targetCustomerId = `CUST_${Date.now()}`;
       }
 
-      // 100% Instant Cash Payment upon creation — automatically recorded directly to cash revenue ledger
       await api.createDelivery({
         customerId: targetCustomerId,
         customerName: finalCustomerName,
@@ -137,7 +135,7 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
         snfPercent: invoiceForm.snfPercent ? parseFloat(invoiceForm.snfPercent) : undefined,
         ratePerL: rateNum,
         paymentTermsDays: 0,
-        initialPaidAmount: calculatedTotal, // 100% Instant Cash
+        initialPaidAmount: calculatedTotal,
         notes: invoiceForm.notes,
       });
 
@@ -159,108 +157,157 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
     );
   });
 
+  // Analytics KPIs
+  const totalRevenue = invoices.reduce((sum, inv) => sum + (Number(inv.totalAmount) || 0), 0);
+  const totalLitresSold = invoices.reduce((sum, inv) => sum + (Number(inv.litres) || 0), 0);
+  const avgRatePerL = invoices.length > 0
+    ? invoices.reduce((sum, inv) => sum + (Number(inv.ratePerL) || 0), 0) / invoices.length
+    : 0;
+
   return (
-    <div className="h-full flex flex-col overflow-hidden gap-2.5 animate-in fade-in duration-150">
+    <div className="h-full flex flex-col space-y-3.5 animate-in fade-in duration-150 overflow-hidden">
       {/* Top action toolbar */}
-      <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-xl border border-stone-200 shadow-xs">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center">
+      <div className="bg-white rounded-[18px] p-3.5 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-[#DDF5E9] text-[#124B38] flex items-center justify-center shrink-0">
             <Truck className="w-4 h-4" />
           </div>
           <div>
-            <span className="font-extrabold text-stone-900 text-sm block">Milk Sales & Instant Cash Invoices</span>
-            <span className="text-[10px] text-stone-500">100% Direct Cash Settlement · Immediate Cash Revenue Ledger</span>
+            <span className="font-extrabold text-[#202923] text-sm block leading-tight tracking-tight">Milk Sales & Cash Invoices</span>
+            <span className="text-[10px] font-semibold text-[#77827B]">100% Instant Cash Settlement · Direct Revenue Ledger</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="relative min-w-[200px] max-w-xs">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-stone-400" />
+        <div className="flex items-center gap-2.5">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#77827B]" />
             <input
               type="text"
               placeholder="Search invoice or customer..."
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 text-xs bg-stone-50 border border-stone-200 rounded-lg focus:outline-none focus:border-emerald-600 focus:bg-white"
+              className="pl-9 pr-8 py-2 text-xs bg-[#F5F7F6] border border-[#E7ECE8] rounded-xl text-[#202923] placeholder-[#77827B] focus:border-[#124B38] focus:bg-white outline-none transition-all w-52"
             />
             {searchTerm && (
-              <button onClick={() => setSearchTerm('')} className="absolute right-2 top-2 cursor-pointer">
-                <X className="w-3 h-3 text-stone-400" />
+              <button onClick={() => setSearchTerm('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer">
+                <X className="w-3 h-3 text-[#77827B]" />
               </button>
             )}
           </div>
 
           <button
             onClick={() => setShowInvoiceModal(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg shadow-xs transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-xs transition-colors cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
-            <span>New Instant Cash Sale</span>
+            <Plus className="w-4 h-4 text-[#DDF5E9]" />
+            <span>New Cash Sale</span>
           </button>
         </div>
       </div>
 
-      {/* Deliveries Table Container */}
-      <div className="flex-1 min-h-0 bg-white rounded-xl border border-stone-200 shadow-xs overflow-hidden flex flex-col">
+      {/* KPI Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 shrink-0">
+        <div className="bg-white rounded-[18px] p-3 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between">
+          <div>
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] block">Total Cash Revenue</span>
+            <span className="text-xl font-black text-[#124B38] tracking-tight">₨ {totalRevenue.toLocaleString('en-PK', { maximumFractionDigits: 0 })}</span>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-[#DDF5E9] flex items-center justify-center text-[#124B38] shrink-0">
+            <Banknote className="w-4 h-4" />
+          </div>
+        </div>
+
+        <div className="bg-white rounded-[18px] p-3 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between">
+          <div>
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] block">Total Milk Sold</span>
+            <span className="text-xl font-black text-[#202923] tracking-tight">{totalLitresSold.toLocaleString('en-PK', { maximumFractionDigits: 0 })} <span className="text-xs font-bold text-[#77827B]">L</span></span>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-[#F1FAF5] flex items-center justify-center text-[#1A7254] shrink-0">
+            <Droplet className="w-4 h-4" />
+          </div>
+        </div>
+
+        <div className="bg-white rounded-[18px] p-3 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between">
+          <div>
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] block">Average Rate / L</span>
+            <span className="text-xl font-black text-[#202923] tracking-tight">₨ {avgRatePerL.toFixed(0)}</span>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-[#FFF8EC] flex items-center justify-center text-[#E9A23B] shrink-0">
+            <TrendingUp className="w-4 h-4" />
+          </div>
+        </div>
+
+        <div className="bg-white rounded-[18px] p-3 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between">
+          <div>
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] block">Total Invoices</span>
+            <span className="text-xl font-black text-[#202923] tracking-tight">{invoices.length} <span className="text-xs font-bold text-[#77827B]">receipts</span></span>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-[#F0F5FF] flex items-center justify-center text-[#4686D9] shrink-0">
+            <FileText className="w-4 h-4" />
+          </div>
+        </div>
+      </div>
+
+      {/* Invoices Table */}
+      <div className="flex-1 min-h-0 bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col overflow-hidden">
         <div className="flex-1 min-h-0 overflow-y-auto">
-          <table className="w-full text-left text-xs text-stone-700">
-            <thead className="sticky top-0 z-10 bg-stone-50 text-[11px] font-bold uppercase tracking-wider text-stone-500 border-b border-stone-200">
+          <table className="w-full text-left text-xs text-[#202923]">
+            <thead className="sticky top-0 z-10 bg-[#F5F7F6] text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] border-b border-[#E7ECE8] shadow-2xs">
               <tr>
-                <th className="p-3">Invoice #</th>
-                <th className="p-3">Date & Time</th>
-                <th className="p-3">Customer Name</th>
-                <th className="p-3">Quantity (L)</th>
-                <th className="p-3">Quality (Fat / SNF)</th>
-                <th className="p-3">Rate / L</th>
-                <th className="p-3">Total Amount</th>
-                <th className="p-3">Payment Status</th>
-                <th className="p-3 text-right">Receipt</th>
+                <th className="px-4 py-2.5">Invoice #</th>
+                <th className="px-4 py-2.5">Date & Time</th>
+                <th className="px-4 py-2.5">Customer / Buyer</th>
+                <th className="px-4 py-2.5">Volume (L)</th>
+                <th className="px-4 py-2.5">Quality</th>
+                <th className="px-4 py-2.5">Rate / L</th>
+                <th className="px-4 py-2.5">Total Cash</th>
+                <th className="px-4 py-2.5">Settlement</th>
+                <th className="px-4 py-2.5 text-right">Receipt</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-stone-100">
+            <tbody className="divide-y divide-[#E7ECE8]">
               {filteredInvoices.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="p-8 text-center text-stone-400">
-                    No milk sale invoices recorded yet.
+                  <td colSpan={9} className="p-10 text-center text-[#77827B]">
+                    No milk sale invoices recorded yet. Click "New Cash Sale" to record your first transaction.
                   </td>
                 </tr>
               ) : (
                 filteredInvoices.map(inv => (
-                  <tr key={inv.id} className="hover:bg-stone-50/70">
-                    <td className="p-3 font-mono font-bold text-stone-900">{inv.invoiceNumber}</td>
-                    <td className="p-3 font-medium text-stone-600">
-                      {inv.date}{' '}
-                      <span className="text-[10px] text-stone-400 block">{inv.time}</span>
+                  <tr key={inv.id} className="hover:bg-[#F1FAF5]/40 transition-colors">
+                    <td className="px-4 py-2.5 font-mono font-black text-[#202923] text-xs">{inv.invoiceNumber}</td>
+                    <td className="px-4 py-2.5">
+                      <span className="font-bold text-[#202923] block">{inv.date}</span>
+                      <span className="text-[10px] text-[#77827B]">{inv.time}</span>
                     </td>
-                    <td className="p-3 font-bold text-stone-800">
-                      {inv.customerName}
+                    <td className="px-4 py-2.5">
+                      <span className="font-bold text-[#202923] block">{inv.customerName}</span>
                       {inv.receiverName && (
-                        <span className="text-[10px] text-stone-400 block">
-                          Rec: {inv.receiverName}
-                        </span>
+                        <span className="text-[10px] text-[#77827B]">Recv: {inv.receiverName}</span>
                       )}
                     </td>
-                    <td className="p-3 font-extrabold text-stone-900 text-sm">
-                      {inv.litres ? Number(inv.litres).toFixed(1) : '0'} L
+                    <td className="px-4 py-2.5 font-black text-[#124B38] text-sm">
+                      {inv.litres ? Number(inv.litres).toFixed(1) : '0'} <span className="text-[10px] text-[#77827B] font-semibold">L</span>
                     </td>
-                    <td className="p-3 font-mono text-[11px] text-stone-600">
-                      {inv.fatPercent ? `${inv.fatPercent}%` : '-'} /{' '}
-                      {inv.snfPercent ? `${inv.snfPercent}%` : '-'}
-                    </td>
-                    <td className="p-3 font-mono text-stone-600">Rs. {inv.ratePerL}</td>
-                    <td className="p-3 font-bold text-stone-900 text-sm">
-                      Rs. {Number(inv.totalAmount || 0).toLocaleString()}
-                    </td>
-                    <td className="p-3">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                        <CheckCircle2 className="w-3 h-3 text-emerald-700" />
-                        <span>Instant Cash Paid</span>
+                    <td className="px-4 py-2.5">
+                      <span className="font-semibold text-[#202923] text-xs">
+                        {inv.fatPercent ? `${inv.fatPercent}%` : '—'} / {inv.snfPercent ? `${inv.snfPercent}%` : '—'}
                       </span>
                     </td>
-                    <td className="p-3 text-right">
+                    <td className="px-4 py-2.5 font-semibold text-[#77827B]">₨ {inv.ratePerL}</td>
+                    <td className="px-4 py-2.5 font-black text-[#124B38] text-sm">
+                      ₨ {Number(inv.totalAmount || 0).toLocaleString()}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-[#DDF5E9] border border-[#16A36A]/20 text-[#124B38]">
+                        <CheckCircle2 className="w-3 h-3 text-[#16A36A]" />
+                        <span>Paid Cash</span>
+                      </span>
+                    </td>
+                    <td className="px-4 py-2.5 text-right">
                       <button
                         onClick={() => setSelectedInvoiceToPrint(inv)}
-                        className="p-1.5 text-stone-600 hover:text-stone-900 hover:bg-stone-100 rounded-lg cursor-pointer transition-colors"
+                        className="p-1.5 text-[#77827B] hover:text-[#124B38] hover:bg-[#DDF5E9]/50 rounded-lg cursor-pointer transition-colors"
                         title="Print Official Cash Receipt"
                       >
                         <Printer className="w-4 h-4" />
@@ -277,6 +324,7 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
       {/* Create Instant Cash Sale Modal */}
       <Modal
         title="Record Instant Cash Milk Sale"
+        subtitle="All milk sales are 100% cash settled — amount auto-credited to revenue ledger"
         isOpen={showInvoiceModal}
         onClose={() => setShowInvoiceModal(false)}
         maxWidth="lg"
@@ -285,302 +333,295 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
             <button
               type="button"
               onClick={handleResetForm}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg cursor-pointer transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#DC5362] bg-[#FDF2F2] hover:bg-[#DC5362]/10 border border-[#DC5362]/30 rounded-xl cursor-pointer transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset</span>
+              <span>Reset Form</span>
             </button>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <button
                 onClick={() => setShowInvoiceModal(false)}
-                className="px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-lg cursor-pointer"
+                className="px-4 py-2.5 text-xs font-bold text-[#77827B] hover:text-[#202923] hover:bg-[#E7ECE8] rounded-xl cursor-pointer transition-colors"
               >
                 Cancel
               </button>
               <button
                 onClick={handleSaveInvoice}
-                className="px-4 py-2 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg cursor-pointer shadow-xs"
+                className="px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-xs cursor-pointer transition-colors"
               >
-                Save & Cash Settle (Rs. {totalCalc.toLocaleString()})
+                Save & Cash Settle (₨ {totalCalc.toLocaleString()})
               </button>
             </div>
           </div>
         }
       >
-        <div className="space-y-3.5 text-xs">
-          <div className="grid grid-cols-2 gap-3">
-            {/* Direct Plain Text Input for Customer Name */}
+        <div className="space-y-4 text-xs">
+          <div className="grid grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-stone-700 font-bold mb-1">
-                Customer / Buyer Name *
-              </label>
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">Customer / Buyer Name *</label>
               <input
                 type="text"
-                placeholder="Type customer or buyer name directly..."
+                placeholder="Type buyer name..."
                 value={invoiceForm.customerName}
                 onChange={e => setInvoiceForm({ ...invoiceForm, customerName: e.target.value })}
-                className="w-full px-3 py-2 text-xs font-semibold bg-white border border-stone-300 rounded-lg focus:border-emerald-600 focus:outline-none"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-semibold text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
                 autoFocus
               />
             </div>
-
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Received by (Person)</label>
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">Received By (Person)</label>
               <input
                 type="text"
                 placeholder="e.g. Self, Driver, Shopkeeper"
                 value={invoiceForm.receiverName}
                 onChange={e => setInvoiceForm({ ...invoiceForm, receiverName: e.target.value })}
-                className="w-full px-3 py-2 border border-stone-200 rounded-lg text-xs"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Sale Date *</label>
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">Sale Date *</label>
               <input
                 type="date"
                 value={invoiceForm.date}
                 onChange={e => setInvoiceForm({ ...invoiceForm, date: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
               />
             </div>
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Exact Time *</label>
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">Time of Sale</label>
               <input
                 type="time"
                 value={invoiceForm.time}
                 onChange={e => setInvoiceForm({ ...invoiceForm, time: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-stone-700 font-bold mb-1">Milk Quantity (Litres) *</label>
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">Milk Quantity (Litres) *</label>
               <input
                 type="number"
                 step="0.1"
                 min="0"
-                placeholder="e.g. 150"
+                placeholder="e.g. 150.0"
                 value={invoiceForm.litres}
                 onChange={e => setInvoiceForm({ ...invoiceForm, litres: e.target.value })}
-                className="w-full px-3 py-2 text-base font-bold border border-stone-300 rounded-lg focus:border-emerald-600"
+                className="w-full px-3.5 py-3 text-base font-black text-[#124B38] bg-white border border-[#E7ECE8] rounded-[14px] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
               />
             </div>
             <div>
-              <label className="block text-stone-700 font-bold mb-1">Rate per Litre (Rs.) *</label>
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">Rate Per Litre (₨) *</label>
               <input
                 type="number"
                 step="0.01"
                 min="0"
                 value={invoiceForm.ratePerL}
                 onChange={e => setInvoiceForm({ ...invoiceForm, ratePerL: e.target.value })}
-                className="w-full px-3 py-2 text-base font-bold border border-stone-300 rounded-lg focus:border-emerald-600"
+                className="w-full px-3.5 py-3 text-base font-black text-[#202923] bg-white border border-[#E7ECE8] rounded-[14px] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Tested Fat %</label>
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">Lab Fat %</label>
               <input
                 type="number"
                 step="0.01"
                 placeholder="e.g. 4.10"
                 value={invoiceForm.fatPercent}
                 onChange={e => setInvoiceForm({ ...invoiceForm, fatPercent: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
               />
             </div>
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Tested SNF %</label>
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">Lab SNF %</label>
               <input
                 type="number"
                 step="0.01"
                 placeholder="e.g. 8.55"
                 value={invoiceForm.snfPercent}
                 onChange={e => setInvoiceForm({ ...invoiceForm, snfPercent: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
               />
             </div>
           </div>
 
-          {/* Automatic Instant Cash Settlement Banner */}
-          <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-300 flex items-center justify-between text-xs">
+          {/* Automatic Cash Settlement Banner */}
+          <div className="p-4 bg-[#F1FAF5] rounded-[18px] border border-[#DDF5E9] flex items-center justify-between">
             <div>
-              <span className="text-emerald-800 font-semibold block">Total Cash Amount Received</span>
-              <span className="text-xl font-black text-emerald-950">
-                Rs. {totalCalc.toLocaleString()}
+              <span className="text-[#124B38] font-bold text-[11px] uppercase tracking-wider block">Total Cash Received</span>
+              <span className="text-2xl font-black text-[#124B38]">
+                ₨ {totalCalc.toLocaleString()}
               </span>
             </div>
             <div className="text-right">
-              <span className="px-2.5 py-1 bg-emerald-700 text-white rounded-md text-[10px] font-bold uppercase tracking-wider block">
-                100% Instant Cash Paid
+              <span className="px-3 py-1 bg-[#124B38] text-white rounded-xl text-[10px] font-black uppercase tracking-wider block">
+                100% Instant Cash
               </span>
-              <span className="text-[10px] text-emerald-800 font-medium mt-0.5 block">Auto-credited to Cash Ledger</span>
+              <span className="text-[10px] text-[#1A7254] font-bold mt-1 block">Auto-credited to Revenue Ledger</span>
             </div>
           </div>
 
           <div>
-            <label className="block text-stone-600 font-semibold mb-1">Notes (Optional)</label>
+            <label className="block text-xs font-bold text-[#202923] mb-1.5">Notes (Optional)</label>
             <textarea
               rows={2}
-              placeholder="e.g. Paid in full via cash at gate"
+              placeholder="e.g. Paid in full via cash at gate delivery..."
               value={invoiceForm.notes}
               onChange={e => setInvoiceForm({ ...invoiceForm, notes: e.target.value })}
-              className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+              className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none resize-none"
             />
           </div>
         </div>
       </Modal>
 
-      {/* Printable Delivery Cash Receipt */}
+      {/* Printable Cash Receipt Modal */}
       <Modal
         title={`Cash Receipt — ${selectedInvoiceToPrint?.invoiceNumber || ''}`}
+        subtitle="Official tax-exempt agricultural milk sale receipt"
         isOpen={Boolean(selectedInvoiceToPrint)}
         onClose={() => setSelectedInvoiceToPrint(null)}
         maxWidth="lg"
         footer={
           <div className="flex items-center justify-between w-full">
-            <span className="text-[11px] text-stone-500">
-              Tax status: Agricultural / Raw Milk Exempt · Generated by BA Dairy ERP
+            <span className="text-[11px] text-[#77827B] font-semibold">
+              Agricultural / Raw Milk Exempt · Generated by {farmName} ERP
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <button
                 onClick={() => setSelectedInvoiceToPrint(null)}
-                className="px-3 py-1.5 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-lg cursor-pointer"
+                className="px-4 py-2.5 text-xs font-bold text-[#77827B] hover:text-[#202923] hover:bg-[#E7ECE8] rounded-xl cursor-pointer transition-colors"
               >
                 Close
               </button>
               <button
                 onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg shadow-xs transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-xs transition-colors cursor-pointer"
               >
-                <Printer className="w-4 h-4" />
-                <span>Print Cash Receipt</span>
+                <Printer className="w-4 h-4 text-[#DDF5E9]" />
+                <span>Print Receipt</span>
               </button>
             </div>
           </div>
         }
       >
         {selectedInvoiceToPrint && (
-          <div className="printable-sheet p-6 bg-white border border-stone-200 rounded-2xl space-y-5 text-stone-800 text-xs" id="delivery-receipt">
+          <div className="printable-sheet p-6 bg-white border border-[#E7ECE8] rounded-[22px] space-y-5 text-[#202923] text-xs" id="delivery-receipt">
             {/* Header Brand */}
-            <div className="border-b-2 border-emerald-800 pb-4 flex items-start justify-between">
+            <div className="border-b-2 border-[#124B38] pb-5 flex items-start justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-800 to-emerald-950 text-white font-black text-xl flex items-center justify-center shadow-md">
+                <div className="w-12 h-12 rounded-[14px] bg-gradient-to-br from-[#0C382B] to-[#1A7254] text-white font-black text-xl flex items-center justify-center shadow-md">
                   BA
                 </div>
                 <div>
-                  <h2 className="text-xl font-black tracking-tight text-emerald-950 uppercase">{farmName}</h2>
-                  <p className="text-[11px] text-stone-500">Pure Organic Dairy Farm · Fresh Milk Supply Division</p>
-                  <p className="text-[10px] text-stone-400">NTN / Registration: 849204-BA · Cash Sales Register</p>
+                  <h2 className="text-xl font-black tracking-tight text-[#202923] uppercase">{farmName}</h2>
+                  <p className="text-[11px] text-[#77827B]">Premium Organic Dairy · Fresh Milk Supply Division</p>
+                  <p className="text-[10px] text-[#77827B]/70">Agricultural Raw Milk · Cash Sales Register</p>
                 </div>
               </div>
               <div className="text-right">
-                <span className="inline-block px-3 py-1 bg-emerald-100 text-emerald-900 border border-emerald-300 font-extrabold rounded-md text-[11px] tracking-wider uppercase">
+                <span className="inline-block px-3 py-1 bg-[#DDF5E9] text-[#124B38] border border-[#16A36A]/30 font-extrabold rounded-xl text-[11px] tracking-wider uppercase">
                   Official Cash Receipt
                 </span>
-                <div className="text-sm font-mono font-black text-stone-900 mt-1">
+                <div className="text-sm font-mono font-black text-[#202923] mt-1">
                   #{selectedInvoiceToPrint.invoiceNumber}
                 </div>
-                <div className="text-[11px] text-stone-500">
-                  Date: {selectedInvoiceToPrint.date} · {selectedInvoiceToPrint.time || 'Morning'}
+                <div className="text-[11px] text-[#77827B]">
+                  {selectedInvoiceToPrint.date} · {selectedInvoiceToPrint.time || 'Morning'}
                 </div>
               </div>
             </div>
 
-            {/* Consignee & Dispatch Information */}
+            {/* Customer and Settlement */}
             <div className="grid grid-cols-2 gap-4">
-              <div className="p-3 bg-stone-50 rounded-xl border border-stone-200">
-                <span className="text-[10px] text-stone-400 font-bold uppercase tracking-wider">Customer / Buyer</span>
-                <div className="text-sm font-black text-stone-900 mt-0.5">{selectedInvoiceToPrint.customerName}</div>
-                <div className="text-xs text-stone-600 mt-1">
-                  Receiver: <b className="text-stone-800">{selectedInvoiceToPrint.receiverName || 'Direct Cash'}</b>
+              <div className="p-3.5 bg-[#F5F7F6] rounded-[16px] border border-[#E7ECE8]">
+                <span className="text-[10px] text-[#77827B] font-extrabold uppercase tracking-wider">Customer / Buyer</span>
+                <div className="text-sm font-black text-[#202923] mt-1">{selectedInvoiceToPrint.customerName}</div>
+                <div className="text-xs text-[#77827B] mt-1">
+                  Receiver: <b className="text-[#202923]">{selectedInvoiceToPrint.receiverName || 'Direct Cash'}</b>
                 </div>
               </div>
-
-              <div className="p-3 bg-stone-50 rounded-xl border border-stone-200">
-                <span className="text-[10px] text-stone-400 font-bold uppercase tracking-wider">Settlement Status</span>
-                <div className="text-xs font-bold text-emerald-800 mt-0.5">
-                  Payment: <span className="uppercase font-black text-emerald-900">100% Instant Cash Paid</span>
-                </div>
-                <div className="text-[11px] text-stone-500 mt-1">Remaining Balance: Rs. 0 (Fully Cleared)</div>
+              <div className="p-3.5 bg-[#F1FAF5] rounded-[16px] border border-[#DDF5E9]">
+                <span className="text-[10px] text-[#77827B] font-extrabold uppercase tracking-wider">Settlement</span>
+                <div className="text-sm font-black text-[#124B38] mt-1">100% Instant Cash Paid</div>
+                <div className="text-[11px] text-[#1A7254] mt-1">Balance: ₨ 0 — Fully Cleared</div>
               </div>
             </div>
 
-            {/* Itemized Quality & Pricing Table */}
-            <div className="border border-stone-200 rounded-xl overflow-hidden">
+            {/* Itemized Table */}
+            <div className="border border-[#E7ECE8] rounded-[16px] overflow-hidden">
               <table className="w-full text-left text-xs">
-                <thead className="bg-stone-100 text-stone-700 font-bold border-b border-stone-200">
+                <thead className="bg-[#F5F7F6] text-[#77827B] font-extrabold border-b border-[#E7ECE8]">
                   <tr>
-                    <th className="py-2.5 px-3">Description</th>
-                    <th className="py-2.5 px-3 text-right">Volume</th>
-                    <th className="py-2.5 px-3 text-center">Quality (Fat / SNF)</th>
-                    <th className="py-2.5 px-3 text-right">Unit Rate</th>
-                    <th className="py-2.5 px-3 text-right">Amount (PKR)</th>
+                    <th className="py-2.5 px-4">Description</th>
+                    <th className="py-2.5 px-4 text-right">Volume</th>
+                    <th className="py-2.5 px-4 text-center">Quality</th>
+                    <th className="py-2.5 px-4 text-right">Rate</th>
+                    <th className="py-2.5 px-4 text-right">Amount (₨)</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-stone-100">
+                <tbody>
                   <tr>
-                    <td className="py-3 px-3">
-                      <div className="font-bold text-stone-900">Fresh Raw Whole Cow Milk</div>
-                      <div className="text-[10px] text-stone-400">Pure herd collection, filtered & chilled at 4°C</div>
+                    <td className="py-3.5 px-4">
+                      <div className="font-bold text-[#202923]">Fresh Raw Whole Cow Milk</div>
+                      <div className="text-[10px] text-[#77827B]">Pure herd collection, filtered & chilled at 4°C</div>
                     </td>
-                    <td className="py-3 px-3 text-right font-extrabold text-stone-900">
-                      {selectedInvoiceToPrint.litres} Litres
+                    <td className="py-3.5 px-4 text-right font-black text-[#202923]">
+                      {selectedInvoiceToPrint.litres} L
                     </td>
-                    <td className="py-3 px-3 text-center">
-                      <span className="inline-block px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 font-semibold text-[11px] border border-emerald-200">
+                    <td className="py-3.5 px-4 text-center">
+                      <span className="inline-block px-2.5 py-0.5 rounded-lg bg-[#DDF5E9] text-[#124B38] font-bold text-[11px] border border-[#16A36A]/20">
                         {selectedInvoiceToPrint.fatPercent || '4.1'}% Fat · {selectedInvoiceToPrint.snfPercent || '8.5'}% SNF
                       </span>
                     </td>
-                    <td className="py-3 px-3 text-right font-semibold text-stone-800">
-                      Rs. {selectedInvoiceToPrint.ratePerL}
+                    <td className="py-3.5 px-4 text-right font-semibold text-[#202923]">
+                      ₨ {selectedInvoiceToPrint.ratePerL}
                     </td>
-                    <td className="py-3 px-3 text-right font-black text-stone-900 text-sm">
-                      Rs. {Number(selectedInvoiceToPrint.totalAmount || 0).toLocaleString()}
+                    <td className="py-3.5 px-4 text-right font-black text-[#124B38] text-sm">
+                      ₨ {Number(selectedInvoiceToPrint.totalAmount || 0).toLocaleString()}
                     </td>
                   </tr>
                 </tbody>
               </table>
             </div>
 
-            {/* Total and Paid Summary */}
-            <div className="grid grid-cols-2 gap-4 items-end pt-2">
-              <div className="p-3 bg-stone-50 rounded-xl border border-stone-200 text-[11px] text-stone-600 space-y-1">
-                <div className="font-bold text-stone-800">Payment Declaration:</div>
+            {/* Totals */}
+            <div className="grid grid-cols-2 gap-4 items-end pt-1">
+              <div className="p-3.5 bg-[#F5F7F6] rounded-[16px] border border-[#E7ECE8] text-[11px] text-[#77827B] space-y-1">
+                <div className="font-bold text-[#202923]">Payment Declaration:</div>
                 <p>Received full payment in cash upon milk dispatch. Thank you for your business!</p>
               </div>
-
-              <div className="space-y-1.5 text-xs text-right bg-stone-50 p-3 rounded-xl border border-stone-200">
-                <div className="flex justify-between text-stone-600">
+              <div className="space-y-1.5 text-xs text-right bg-[#F5F7F6] p-3.5 rounded-[16px] border border-[#E7ECE8]">
+                <div className="flex justify-between text-[#77827B]">
                   <span>Gross Delivery Value:</span>
-                  <span className="font-bold text-stone-900">Rs. {Number(selectedInvoiceToPrint.totalAmount || 0).toLocaleString()}</span>
+                  <span className="font-bold text-[#202923]">₨ {Number(selectedInvoiceToPrint.totalAmount || 0).toLocaleString()}</span>
                 </div>
-                <div className="flex justify-between text-emerald-800">
-                  <span>Cash Paid at Dispatch:</span>
-                  <span className="font-bold">Rs. {Number(selectedInvoiceToPrint.totalAmount || 0).toLocaleString()}</span>
+                <div className="flex justify-between text-[#124B38]">
+                  <span>Cash Received:</span>
+                  <span className="font-bold">₨ {Number(selectedInvoiceToPrint.totalAmount || 0).toLocaleString()}</span>
                 </div>
-                <div className="flex justify-between border-t border-stone-300 pt-1.5 text-sm font-black text-emerald-900">
+                <div className="flex justify-between border-t border-[#E7ECE8] pt-1.5 text-sm font-black text-[#124B38]">
                   <span>Balance Due:</span>
-                  <span>Rs. 0 (Cleared)</span>
+                  <span>₨ 0 (Cleared)</span>
                 </div>
               </div>
             </div>
 
             {/* Signatures */}
             <div className="pt-6 grid grid-cols-2 gap-8 text-center text-xs">
-              <div className="signature-box pt-3 border-t border-stone-300">
-                <div className="font-bold text-stone-900">Dairy Cashier / Milker</div>
-                <div className="text-[10px] text-stone-400">Signature & Farm Quality Seal</div>
+              <div className="pt-3 border-t border-[#E7ECE8]">
+                <div className="font-bold text-[#202923]">Dairy Cashier / Milker</div>
+                <div className="text-[10px] text-[#77827B]">Signature & Farm Quality Seal</div>
               </div>
-              <div className="signature-box pt-3 border-t border-stone-300">
-                <div className="font-bold text-stone-900">Buyer / Customer</div>
-                <div className="text-[10px] text-stone-400">Cash Paid & Goods Received</div>
+              <div className="pt-3 border-t border-[#E7ECE8]">
+                <div className="font-bold text-[#202923]">Buyer / Customer</div>
+                <div className="text-[10px] text-[#77827B]">Cash Paid & Goods Received</div>
               </div>
             </div>
           </div>

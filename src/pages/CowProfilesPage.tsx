@@ -66,75 +66,75 @@ function getFormattedAge(dob: string): string {
 }
 
 function statusColor(status: string) {
-  if (status === 'Active') return 'bg-emerald-100 text-emerald-800 border-emerald-300';
-  if (status === 'Sold') return 'bg-blue-100 text-blue-800 border-blue-300';
-  return 'bg-rose-100 text-rose-800 border-rose-300';
+  if (status === 'Active') return 'bg-[#F1FAF5] text-[#124B38] border-[#DDF5E9]';
+  if (status === 'Sold') return 'bg-[#EBF3FC] text-[#4686D9] border-[#D6E7FC]';
+  return 'bg-[#FDF2F2] text-[#DC5362] border-[#F9D2D2]';
 }
 
 function reproColor(repro: string) {
-  if (repro === 'Pregnant') return 'bg-amber-100 text-amber-800';
-  if (repro === 'Milking') return 'bg-emerald-100 text-emerald-800';
-  if (repro === 'Dry') return 'bg-stone-100 text-stone-700';
-  return 'bg-purple-100 text-purple-800';
+  if (repro === 'Pregnant') return 'bg-[#FFF8ED] text-[#E9A23B] border border-[#FBE3B5]';
+  if (repro === 'Milking') return 'bg-[#F1FAF5] text-[#16A36A] border border-[#DDF5E9]';
+  if (repro === 'Dry') return 'bg-[#F5F7F6] text-[#77827B] border border-[#E7ECE8]';
+  return 'bg-[#F5F0FA] text-[#7C3AED] border border-[#EBDFF8]';
 }
 
 // ─── Cow Card (grid item) ─────────────────────────────────────────────────────
 const CowCard: React.FC<{ animal: any; onClick: () => void }> = ({ animal, onClick }) => {
-  const initials = (animal.id || 'XX').slice(0, 2).toUpperCase();
   return (
     <button
       onClick={onClick}
-      className="bg-white rounded-2xl border border-stone-200 shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all duration-200 text-left overflow-hidden group cursor-pointer w-full"
+      className="bg-white rounded-[18px] border border-[#E7ECE8] shadow-2xs hover:shadow-md hover:border-[#124B38]/40 hover:-translate-y-0.5 transition-all duration-200 text-left overflow-hidden group cursor-pointer w-full flex flex-col justify-between"
     >
       {/* Photo / Avatar */}
-      <div className="relative h-28 bg-gradient-to-br from-emerald-50 to-stone-100 flex items-center justify-center overflow-hidden">
+      <div className="relative h-28 bg-[#F5F7F6] border-b border-[#E7ECE8] flex items-center justify-center overflow-hidden">
         {animal.photoUrl ? (
-          <img src={animal.photoUrl} alt={animal.id} className="w-full h-full object-cover" />
+          <img src={animal.photoUrl} alt={animal.id} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
         ) : (
-          <div className="flex flex-col items-center gap-1">
-            <div className="w-14 h-14 rounded-full bg-gradient-to-br from-emerald-400 to-teal-600 text-white font-black text-xl flex items-center justify-center shadow-md">
-              {initials}
+          <div className="flex flex-col items-center gap-1.5 text-[#77827B]">
+            <div className="w-12 h-12 rounded-2xl bg-[#E7ECE8] text-[#124B38] font-bold text-sm flex items-center justify-center shadow-2xs font-mono">
+              {(animal.id || 'COW').slice(-3)}
             </div>
-            <span className="text-[10px] text-stone-400">No photo</span>
+            <span className="text-[10px] text-[#77827B] font-medium tracking-wide">No Photo</span>
           </div>
         )}
         {/* Sex badge */}
-        <span className={`absolute top-2 right-2 text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${
-          animal.sex === 'Female' ? 'bg-pink-100 text-pink-700 border-pink-300' : 'bg-sky-100 text-sky-700 border-sky-300'
+        <span className={`absolute top-2.5 right-2.5 text-[9.5px] font-bold px-2 py-0.5 rounded-full border shadow-2xs ${
+          animal.sex === 'Female' ? 'bg-[#FDF2F2] text-[#DC5362] border-[#F9D2D2]' : 'bg-[#EBF3FC] text-[#4686D9] border-[#D6E7FC]'
         }`}>
           {animal.sex === 'Female' ? '♀ Female' : '♂ Male'}
         </span>
       </div>
 
       {/* Info */}
-      <div className="p-3 space-y-2">
+      <div className="p-3.5 space-y-2.5 flex-1 flex flex-col justify-between">
         <div>
-          <div className="font-extrabold text-stone-900 text-sm truncate group-hover:text-emerald-700 transition-colors">
+          <div className="font-extrabold text-[#202923] text-sm truncate group-hover:text-[#124B38] transition-colors tracking-tight">
             {animal.id}
           </div>
           {animal.tag1 && animal.tag1 !== animal.id && (
-            <div className="text-[10px] text-stone-400 flex items-center gap-1 mt-0.5">
-              <Tag className="w-2.5 h-2.5" /> {animal.tag1}
+            <div className="text-[10.5px] text-[#77827B] flex items-center gap-1 mt-0.5 font-medium">
+              <Tag className="w-2.5 h-2.5 text-[#124B38]" /> {animal.tag1}
             </div>
           )}
+          <div className="text-[11px] text-[#77827B] font-medium mt-0.5 truncate">{animal.breed || '–'}</div>
         </div>
 
-        <div className="text-[10px] text-stone-600 font-medium">{animal.breed || '–'}</div>
-
         <div className="flex items-center gap-1.5 flex-wrap">
-          <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold border ${statusColor(animal.status)}`}>
+          <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold border ${statusColor(animal.status)}`}>
             {animal.status}
           </span>
           {animal.reproStatus && (
-            <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold ${reproColor(animal.reproStatus)}`}>
+            <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold ${reproColor(animal.reproStatus)}`}>
               {animal.reproStatus}
             </span>
           )}
         </div>
 
-        <div className="flex justify-between text-[10px] text-stone-500 pt-1 border-t border-stone-100">
-          <span>🎂 {getFormattedAge(animal.dob)}</span>
-          <span className="text-emerald-700 font-bold">{animal.group || '–'}</span>
+        <div className="flex justify-between text-[10.5px] text-[#77827B] pt-2 border-t border-[#E7ECE8]">
+          <span>{getFormattedAge(animal.dob)}</span>
+          <span className="text-[#124B38] font-bold bg-[#F1FAF5] px-2 py-0.2 rounded-md border border-[#DDF5E9]">
+            {animal.group || '–'}
+          </span>
         </div>
       </div>
     </button>
@@ -1062,31 +1062,31 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
   return (
     <div className="h-full flex flex-col overflow-hidden gap-3 animate-in fade-in duration-150">
       {/* Toolbar */}
-      <div className="shrink-0 bg-white border border-stone-200 rounded-xl p-3 shadow-xs flex flex-wrap items-center gap-2.5">
+      <div className="shrink-0 bg-white border border-[#E7ECE8] rounded-[16px] p-3 shadow-2xs flex flex-wrap items-center gap-2.5">
         <div className="relative flex-1 min-w-[200px] max-w-sm">
-          <Search className="w-4 h-4 absolute left-3 top-2.5 text-stone-400" />
+          <Search className="w-4 h-4 absolute left-3 top-2.5 text-[#77827B]" />
           <input
             type="text"
-            placeholder="Search ID, tag, breed, number..."
+            placeholder="Search Tag, Breed, Stage..."
             value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 text-xs bg-stone-50 border border-stone-200 rounded-lg focus:outline-none focus:border-emerald-600 focus:bg-white"
+            className="w-full pl-9 pr-3 py-1.5 text-xs bg-[#F5F7F6] border border-[#E7ECE8] rounded-xl focus:outline-none focus:border-[#124B38] focus:bg-white text-[#202923] font-medium"
           />
           {searchTerm && (
             <button onClick={() => setSearchTerm('')} className="absolute right-2 top-2 cursor-pointer">
-              <X className="w-3.5 h-3.5 text-stone-400" />
+              <X className="w-3.5 h-3.5 text-[#77827B]" />
             </button>
           )}
         </div>
 
         {/* Sex filter */}
-        <div className="flex rounded-lg overflow-hidden border border-stone-200 text-xs font-bold">
+        <div className="flex rounded-xl overflow-hidden border border-[#E7ECE8] text-xs font-bold bg-[#F5F7F6] p-0.5">
           {(['All', 'Female', 'Male'] as const).map(s => (
             <button
               key={s}
               onClick={() => setSexFilter(s)}
-              className={`px-3 py-1.5 cursor-pointer transition-colors ${
-                sexFilter === s ? 'bg-[#16734b] text-white' : 'bg-white text-stone-600 hover:bg-stone-50'
+              className={`px-3 py-1 rounded-lg cursor-pointer transition-all ${
+                sexFilter === s ? 'bg-[#124B38] text-white shadow-2xs' : 'text-[#77827B] hover:text-[#202923]'
               }`}
             >
               {s === 'Female' ? '♀ Female' : s === 'Male' ? '♂ Male' : 'All'}
@@ -1098,7 +1098,7 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
         <select
           value={statusFilter}
           onChange={e => setStatusFilter(e.target.value)}
-          className="text-xs px-2.5 py-1.5 bg-stone-50 border border-stone-200 rounded-lg text-stone-700 font-medium"
+          className="text-xs px-3 py-1.5 bg-[#F5F7F6] border border-[#E7ECE8] rounded-xl text-[#202923] font-semibold"
         >
           <option value="Active">Active</option>
           <option value="Sold">Sold</option>
@@ -1106,14 +1106,14 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
           <option value="">All Statuses</option>
         </select>
 
-        <span className="text-xs font-bold text-stone-500">
-          {filtered.length} animals
+        <span className="text-xs font-bold text-[#77827B] px-2">
+          {filtered.length} cattle
         </span>
 
         {/* Add Animal Button */}
         <button
           onClick={() => setShowAddModal(true)}
-          className="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg shadow-xs transition-colors cursor-pointer"
+          className="ml-auto inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-xs transition-all cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>Add Animal</span>
@@ -1124,16 +1124,16 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
       <div className="flex-1 min-h-0 overflow-y-auto pr-1">
         {loading ? (
           <div className="flex items-center justify-center h-48">
-            <div className="animate-spin rounded-full h-8 w-8 border-3 border-emerald-600 border-t-transparent" />
+            <div className="animate-spin rounded-full h-8 w-8 border-3 border-[#124B38] border-t-transparent" />
           </div>
         ) : filtered.length === 0 ? (
-          <div className="bg-white border border-stone-200 rounded-xl p-12 text-center text-stone-400">
+          <div className="bg-white border border-[#E7ECE8] rounded-[18px] p-12 text-center text-[#77827B]">
             <div className="text-4xl mb-3">🐄</div>
-            <div className="font-bold text-stone-600 mb-1">No animals found</div>
+            <div className="font-extrabold text-[#202923] text-sm mb-1">No Cattle Found</div>
             <div className="text-xs">Click "+ Add Animal" to register a female or male cattle.</div>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5">
             {filtered.map(animal => (
               <CowCard
                 key={animal.id || Math.random()}
@@ -1145,40 +1145,42 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
         )}
       </div>
 
-      {/* Add Animal Modal */}
+      {/* Add Animal Modal (Reference B Style) */}
       <Modal
         title="Register New Cattle Profile"
+        subtitle="Add a new female dairy cow, heifer or breeding bull into the herd roster"
         isOpen={showAddModal}
         onClose={() => setShowAddModal(false)}
+        maxWidth="lg"
         footer={
           <>
             <button
               onClick={() => setShowAddModal(false)}
-              className="px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-lg cursor-pointer"
+              className="btn-secondary-base"
             >
               Cancel
             </button>
             <button
               onClick={handleSaveAnimal}
-              className="px-4 py-2 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg cursor-pointer"
+              className="btn-primary-base"
             >
-              Save Animal
+              Save Animal Profile
             </button>
           </>
         }
       >
-        <div className="space-y-3 text-xs max-h-[72vh] overflow-y-auto pr-1">
+        <div className="space-y-3.5 text-xs max-h-[72vh] overflow-y-auto pr-1">
           {/* Sex toggle */}
           <div>
-            <label className="block text-stone-700 font-bold mb-1">Sex / Gender *</label>
-            <div className="grid grid-cols-2 gap-2">
+            <label className="block text-[#202923] font-bold mb-1.5">Sex / Gender *</label>
+            <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
                 onClick={() => setFormData({ ...formData, sex: 'Female' })}
-                className={`py-2 px-3 rounded-lg border font-bold text-center cursor-pointer transition-colors ${
+                className={`py-2.5 px-3 rounded-xl border font-bold text-center cursor-pointer transition-all ${
                   formData.sex === 'Female'
-                    ? 'bg-pink-50 border-pink-400 text-pink-700'
-                    : 'bg-stone-50 border-stone-200 text-stone-600'
+                    ? 'bg-[#FDF2F2] border-[#F9D2D2] text-[#DC5362] shadow-2xs'
+                    : 'bg-[#F5F7F6] border-[#E7ECE8] text-[#77827B]'
                 }`}
               >
                 ♀ Female (Cow / Heifer)
@@ -1186,10 +1188,10 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
               <button
                 type="button"
                 onClick={() => setFormData({ ...formData, sex: 'Male' })}
-                className={`py-2 px-3 rounded-lg border font-bold text-center cursor-pointer transition-colors ${
+                className={`py-2.5 px-3 rounded-xl border font-bold text-center cursor-pointer transition-all ${
                   formData.sex === 'Male'
-                    ? 'bg-sky-50 border-sky-400 text-sky-700'
-                    : 'bg-stone-50 border-stone-200 text-stone-600'
+                    ? 'bg-[#EBF3FC] border-[#D6E7FC] text-[#4686D9] shadow-2xs'
+                    : 'bg-[#F5F7F6] border-[#E7ECE8] text-[#77827B]'
                 }`}
               >
                 ♂ Male (Bull / Sire)
@@ -1199,43 +1201,43 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Ear Tag / ID Number *</label>
+              <label className="block text-[#202923] font-bold mb-1">Ear Tag / ID Number *</label>
               <input
                 type="text"
-                placeholder="e.g. COW-101 or 405"
+                placeholder="e.g. TAG-101"
                 value={formData.id}
                 onChange={e => setFormData({ ...formData, id: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg font-bold"
+                className="form-input-base font-bold"
               />
             </div>
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Breed *</label>
+              <label className="block text-[#202923] font-bold mb-1">Breed *</label>
               <input
                 type="text"
                 placeholder="e.g. Sahiwal, Holstein, Cross"
                 value={formData.breed}
                 onChange={e => setFormData({ ...formData, breed: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className="form-input-base"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Date of Birth</label>
+              <label className="block text-[#77827B] font-semibold mb-1">Date of Birth</label>
               <input
                 type="date"
                 value={formData.dob}
                 onChange={e => setFormData({ ...formData, dob: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className="form-input-base"
               />
             </div>
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Group / Shed</label>
+              <label className="block text-[#77827B] font-semibold mb-1">Group / Shed</label>
               <select
                 value={formData.group}
                 onChange={e => setFormData({ ...formData, group: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg bg-white"
+                className="form-input-base bg-white"
               >
                 {groups.map(g => (
                   <option key={g} value={g}>{g}</option>
@@ -1247,14 +1249,14 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
           {/* Life Stage */}
           {formData.sex === 'Female' ? (
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Current Production State</label>
+              <label className="block text-[#77827B] font-semibold mb-1">Current Production State</label>
               <select
                 value={formData.simpleState}
                 onChange={e => setFormData({ ...formData, simpleState: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg bg-white"
+                className="form-input-base bg-white font-semibold"
               >
                 <option value="Milking">Milking Cow</option>
-                <option value="Pregnant">Pregnant & Dry</option>
+                <option value="Pregnant">Pregnant &amp; Dry</option>
                 <option value="Dry">Dry Cow</option>
                 <option value="Heifer">Heifer (Not Yet Calved)</option>
                 <option value="Calf">Calf</option>
@@ -1262,11 +1264,11 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
             </div>
           ) : (
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Male Life Stage</label>
+              <label className="block text-[#77827B] font-semibold mb-1">Male Life Stage</label>
               <select
                 value={formData.maleState}
                 onChange={e => setFormData({ ...formData, maleState: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg bg-white"
+                className="form-input-base bg-white font-semibold"
               >
                 <option value="Adult Sire">Adult Breeding Bull</option>
                 <option value="Young Bull">Young Growing Bull</option>
@@ -1278,11 +1280,11 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
           {/* Origin */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Origin</label>
+              <label className="block text-[#77827B] font-semibold mb-1">Origin</label>
               <select
                 value={formData.originType}
                 onChange={e => setFormData({ ...formData, originType: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg bg-white"
+                className="form-input-base bg-white font-semibold"
               >
                 <option value="Farm Born">Farm Born</option>
                 <option value="Purchased">Purchased</option>
@@ -1290,13 +1292,13 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
             </div>
             {formData.originType === 'Purchased' && (
               <div>
-                <label className="block text-stone-600 font-semibold mb-1">Purchase Price (Rs.)</label>
+                <label className="block text-[#77827B] font-semibold mb-1">Purchase Price (Rs.)</label>
                 <input
                   type="number"
                   placeholder="e.g. 250000"
                   value={formData.purchasePrice}
                   onChange={e => setFormData({ ...formData, purchasePrice: e.target.value })}
-                  className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                  className="form-input-base"
                 />
               </div>
             )}
@@ -1304,40 +1306,40 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
 
           {formData.originType === 'Purchased' && (
             <div>
-              <label className="block text-stone-600 font-semibold mb-1">Seller / Supplier Name</label>
+              <label className="block text-[#77827B] font-semibold mb-1">Seller / Supplier Name</label>
               <input
                 type="text"
                 placeholder="Market or Seller name"
                 value={formData.supplier}
                 onChange={e => setFormData({ ...formData, supplier: e.target.value })}
-                className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+                className="form-input-base"
               />
             </div>
           )}
 
           {/* Notes */}
           <div>
-            <label className="block text-stone-600 font-semibold mb-1">Notes / Identification Marks</label>
+            <label className="block text-[#77827B] font-semibold mb-1">Notes / Identification Marks</label>
             <textarea
               rows={2}
-              placeholder="e.g. White spot on forehead, high pedigree"
+              placeholder="e.g. White star on forehead, high pedigree"
               value={formData.notes}
               onChange={e => setFormData({ ...formData, notes: e.target.value })}
-              className="w-full px-3 py-1.5 border border-stone-200 rounded-lg"
+              className="form-input-base"
             />
           </div>
 
-          {/* Photo */}
+          {/* Photo Upload */}
           <div>
-            <label className="block text-stone-600 font-semibold mb-1">Photo (Optional)</label>
+            <label className="block text-[#77827B] font-semibold mb-1">Animal Photograph (Optional)</label>
             <div className="flex items-center gap-3">
-              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-stone-100 hover:bg-stone-200 rounded-lg cursor-pointer text-stone-700 font-medium">
-                <Upload className="w-3.5 h-3.5" />
-                <span>Upload Image</span>
+              <label className="inline-flex items-center gap-2 px-3.5 py-2 bg-[#F5F7F6] hover:bg-[#E7ECE8] rounded-xl cursor-pointer text-[#202923] text-xs font-semibold border border-[#E7ECE8] transition-colors">
+                <Upload className="w-4 h-4 text-[#124B38]" />
+                <span>Upload Photograph</span>
                 <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
               </label>
               {formData.photoUrl && (
-                <img src={formData.photoUrl} alt="Preview" className="w-10 h-10 rounded-lg object-cover border" />
+                <img src={formData.photoUrl} alt="Preview" className="w-12 h-12 rounded-xl object-cover border border-[#E7ECE8] shadow-2xs" />
               )}
             </div>
           </div>

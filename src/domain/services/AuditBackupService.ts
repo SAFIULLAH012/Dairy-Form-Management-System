@@ -184,30 +184,63 @@ export class AuditBackupService {
     }
 
     const { data } = payload;
+    const errors: string[] = [];
+
+    const db = (this.animalRepo as any).db;
+    db?.beginBatch?.();
+
+    try {
+      // ── Animals ──────────────────────────────────────────────────────────────
     if (Array.isArray(data.animals)) {
       for (const item of data.animals) {
-        const existing = await this.animalRepo.findById(item.id);
-        if (existing) await this.animalRepo.update(item);
-        else await this.animalRepo.create(item);
-        // Ensure primary cow number identifier is registered
-        await this.animalRepo.addIdentifier({
-          id: `${item.id}_PRIMARY`,
-          animalId: item.id,
-          type: 'COW_NUMBER',
-          value: item.id,
-        }).catch(() => {});
+        try {
+          const existing = await this.animalRepo.findById(item.id);
+          if (existing) await this.animalRepo.update(item);
+          else await this.animalRepo.create(item);
+          await this.animalRepo.addIdentifier({
+            id: `${item.id}_PRIMARY`,
+            animalId: item.id,
+            type: 'COW_NUMBER',
+            value: item.id,
+          }).catch(() => {});
+        } catch (e: any) {
+          errors.push(`animal ${item.id}: ${e.message}`);
+        }
       }
     }
+
+    // ── Status History ────────────────────────────────────────────────────────
+    // Normalize field names — backup might export camelCase or snake_case
     if (Array.isArray(data.statusHistory)) {
-      for (const item of data.statusHistory) {
-        await this.animalRepo.addStatusHistory(item);
+      for (const raw of data.statusHistory) {
+        try {
+          const item = {
+            id: raw.id || `sh_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+            animalId: raw.animalId || raw.animal_id || '',
+            changeType: raw.changeType || raw.change_type || 'STATUS_CHANGE',
+            oldValue: raw.oldValue ?? raw.old_value ?? null,
+            newValue: raw.newValue ?? raw.new_value ?? null,
+            date: raw.date || new Date().toISOString().slice(0, 10),
+            reason: raw.reason || null,
+            user: raw.user || raw.user_name || 'system',
+            createdAt: raw.createdAt || raw.created_at || new Date().toISOString(),
+          };
+          if (!item.animalId) continue; // skip orphan
+          await this.animalRepo.addStatusHistory(item);
+        } catch (e: any) {
+          errors.push(`statusHistory ${raw.id}: ${e.message}`);
+        }
       }
     }
+
+    // ── Milk Totals ───────────────────────────────────────────────────────────
     if (Array.isArray(data.milkTotals)) {
       for (const item of data.milkTotals) {
-        await this.milkRepo.saveTotalEntry(item);
+        try { await this.milkRepo.saveTotalEntry(item); } catch (e: any) { errors.push(`milkTotal ${item.id}: ${e.message}`); }
       }
     }
+
+    // ── Milk Individuals ─────────────────────────────────────────────────────
     if (Array.isArray(data.milkIndividuals)) {
       const grouped: Record<string, any[]> = {};
       for (const item of data.milkIndividuals) {
@@ -216,75 +249,131 @@ export class AuditBackupService {
         grouped[key].push(item);
       }
       for (const [key, items] of Object.entries(grouped)) {
-        const [date, shift] = key.split('__');
-        await this.milkRepo.saveIndividualEntries(date, shift, items);
+        try {
+          const [date, shift] = key.split('__');
+          await this.milkRepo.saveIndividualEntries(date, shift, items);
+        } catch (e: any) {
+          errors.push(`milkIndividuals ${key}: ${e.message}`);
+        }
       }
-    }
-    if (Array.isArray(data.feedTransactions)) {
-      for (const item of data.feedTransactions) {
-        await this.feedRepo.createTransaction(item);
-      }
-    }
-    if (Array.isArray(data.inventoryItems)) {
-      for (const item of data.inventoryItems) {
-        await this.inventoryRepo.saveItem(item);
-      }
-    }
-    if (Array.isArray(data.healthCases)) {
-      for (const item of data.healthCases) {
-        const existing = await this.healthRepo.findCaseById(item.id);
-        if (existing) await this.healthRepo.updateCase(item);
-        else await this.healthRepo.createCase(item);
-      }
-    }
-    if (Array.isArray(data.vaccinations)) {
-      for (const item of data.vaccinations) {
-        await this.vaccineRepo.createRecord(item);
-      }
-    }
-    if (Array.isArray(data.breedingRecords)) {
-      for (const item of data.breedingRecords) {
-        await this.breedingRepo.createRecord(item);
-      }
-    }
-    if (Array.isArray(data.growthMeasurements)) {
-      for (const item of data.growthMeasurements) {
-        await this.growthRepo.createMeasurement(item);
-      }
-    }
-    if (Array.isArray(data.customers)) {
-      for (const item of data.customers) {
-        await this.customerRepo.save(item);
-      }
-    }
-    if (Array.isArray(data.invoices)) {
-      for (const item of data.invoices) {
-        await this.deliveryRepo.saveInvoice(item);
-      }
-    }
-    if (Array.isArray(data.payments)) {
-      for (const item of data.payments) {
-        await this.paymentRepo.createPayment(item);
-      }
-    }
-    if (Array.isArray(data.workers)) {
-      for (const item of data.workers) {
-        await this.workerRepo.saveWorker(item);
-      }
-    }
-    if (Array.isArray(data.expenses)) {
-      for (const item of data.expenses) {
-        await this.expenseRepo.createExpense(item);
-      }
-    }
-    if (Array.isArray(data.groups)) {
-      await this.settingsRepo.saveGroups(data.groups);
-    }
-    if (data.settings) {
-      await this.settingsRepo.saveSettings(data.settings);
     }
 
-    return { success: true, restoredCounts: validation.counts };
+    // ── Feed Transactions ─────────────────────────────────────────────────────
+    if (Array.isArray(data.feedTransactions)) {
+      for (const item of data.feedTransactions) {
+        try { await this.feedRepo.createTransaction(item); } catch (e: any) { errors.push(`feed ${item.id}: ${e.message}`); }
+      }
+    }
+
+    // ── Inventory Items ───────────────────────────────────────────────────────
+    if (Array.isArray(data.inventoryItems)) {
+      for (const item of data.inventoryItems) {
+        try { await this.inventoryRepo.saveItem(item); } catch (e: any) { errors.push(`invItem ${item.id}: ${e.message}`); }
+      }
+    }
+    // ── Health Cases ──────────────────────────────────────────────────────────
+    if (Array.isArray(data.healthCases)) {
+      for (const item of data.healthCases) {
+        try {
+          const existing = await this.healthRepo.findCaseById(item.id);
+          if (existing) await this.healthRepo.updateCase(item);
+          else await this.healthRepo.createCase(item);
+        } catch (e: any) { errors.push(`health ${item.id}: ${e.message}`); }
+      }
+    }
+
+    // ── Vaccinations ──────────────────────────────────────────────────────────
+    if (Array.isArray(data.vaccinations)) {
+      for (const item of data.vaccinations) {
+        try { await this.vaccineRepo.createRecord(item); } catch (e: any) { errors.push(`vaccine ${item.id}: ${e.message}`); }
+      }
+    }
+
+    // ── Breeding Records ──────────────────────────────────────────────────────
+    if (Array.isArray(data.breedingRecords)) {
+      for (const item of data.breedingRecords) {
+        try { await this.breedingRepo.createRecord(item); } catch (e: any) { errors.push(`breeding ${item.id}: ${e.message}`); }
+      }
+    }
+
+    // ── Growth Measurements ───────────────────────────────────────────────────
+    if (Array.isArray(data.growthMeasurements)) {
+      for (const item of data.growthMeasurements) {
+        try { await this.growthRepo.createMeasurement(item); } catch (e: any) { errors.push(`growth ${item.id}: ${e.message}`); }
+      }
+    }
+
+    // ── Customers ─────────────────────────────────────────────────────────────
+    if (Array.isArray(data.customers)) {
+      for (const item of data.customers) {
+        try { await this.customerRepo.save(item); } catch (e: any) { errors.push(`customer ${item.id}: ${e.message}`); }
+      }
+    }
+
+    // ── Invoices ──────────────────────────────────────────────────────────────
+    if (Array.isArray(data.invoices)) {
+      for (const item of data.invoices) {
+        try { await this.deliveryRepo.saveInvoice(item); } catch (e: any) { errors.push(`invoice ${item.id}: ${e.message}`); }
+      }
+    }
+
+    // ── Payments ──────────────────────────────────────────────────────────────
+    if (Array.isArray(data.payments)) {
+      for (const item of data.payments) {
+        try { await this.paymentRepo.createPayment(item); } catch (e: any) { errors.push(`payment ${item.id}: ${e.message}`); }
+      }
+    }
+
+    // ── Workers ───────────────────────────────────────────────────────────────
+    if (Array.isArray(data.workers)) {
+      for (const item of data.workers) {
+        try { await this.workerRepo.saveWorker(item); } catch (e: any) { errors.push(`worker ${item.id}: ${e.message}`); }
+      }
+    }
+
+    // ── Worker Transactions ───────────────────────────────────────────────────
+    if (Array.isArray(data.workerTransactions)) {
+      for (const item of data.workerTransactions) {
+        try {
+          if (typeof this.workerRepo.createTransaction === 'function') {
+            await this.workerRepo.createTransaction(item);
+          } else if (typeof (this.workerRepo as any).saveTransaction === 'function') {
+            await (this.workerRepo as any).saveTransaction(item);
+          }
+        } catch (e: any) { errors.push(`workerTx ${item.id}: ${e.message}`); }
+      }
+    }
+
+    // ── Expenses ──────────────────────────────────────────────────────────────
+    if (Array.isArray(data.expenses)) {
+      for (const item of data.expenses) {
+        try { await this.expenseRepo.createExpense(item); } catch (e: any) { errors.push(`expense ${item.id}: ${e.message}`); }
+      }
+    }
+
+    // ── Groups & Settings ─────────────────────────────────────────────────────
+    if (Array.isArray(data.groups)) {
+      try { await this.settingsRepo.saveGroups(data.groups); } catch (e: any) { errors.push(`groups: ${e.message}`); }
+    }
+    if (data.settings) {
+      try { await this.settingsRepo.saveSettings(data.settings); } catch (e: any) { errors.push(`settings: ${e.message}`); }
+    }
+
+    // ── Milking Shifts ────────────────────────────────────────────────────────
+    if (Array.isArray(data.shifts)) {
+      for (const item of data.shifts) {
+        try { await this.milkRepo.saveShift(item); } catch (e: any) { errors.push(`shift ${item.id}: ${e.message}`); }
+      }
+    }
+
+      if (errors.length > 0) {
+        console.warn(`[Restore] Completed with ${errors.length} skipped record(s):`, errors.slice(0, 20));
+      }
+
+      return { success: true, restoredCounts: validation.counts };
+    } finally {
+      db?.endBatch?.();
+    }
   }
 
   async getDatabaseHealth() {

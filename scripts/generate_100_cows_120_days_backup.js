@@ -33,13 +33,22 @@ console.log(`Generating backup dataset spanning 120 days: ${dates[0]} to ${dates
 // 1. Settings & Groups
 const groups = ['High', 'Medium', 'Low', 'Dry'];
 const settings = {
+  id: 'default',
   farmName: 'BA Farm',
-  ownerName: 'BA Livestock Group',
-  contactNumber: '+92 300 1234567',
-  address: 'Green Farm Road, Okara, Punjab, Pakistan',
-  primaryMilkUnit: 'Litre',
-  primaryFeedUnit: 'Maund',
+  farmAddress: 'Green Farm Road, Okara, Punjab, Pakistan',
+  phone: '+92 300 1234567',
+  email: 'info@bafarm.pk',
   currency: 'PKR',
+  dateFormat: 'YYYY-MM-DD',
+  timeFormat: '24h',
+  weightUnit: 'KG',
+  milkUnit: 'Litre',
+  feedUnit: 'Mann',
+  timezone: 'Asia/Karachi',
+  defaultPaymentTermsDays: 0,
+  defaultMilkShifts: ['Morning', 'Evening'],
+  reminderMinutes: 15,
+  lowStockHorizonDays: 7
 };
 
 // 2. Milking Shifts
@@ -117,22 +126,25 @@ for (let i = 1; i <= 100; i++) {
   statusHistory.push({
     id: `SH_${tag}_INIT`,
     animalId: tag,
+    changeType: 'STATUS_CHANGE',
+    oldValue: 'New',
+    newValue: 'Active',
     date: dates[0],
-    oldStatus: 'New',
-    newStatus: 'Active',
-    reason: 'Initial Herd Registration'
+    reason: 'Initial Herd Registration',
+    user: 'Admin',
+    createdAt: `${dates[0]}T08:00:00.000Z`
   });
 }
 
 // 4. Inventory Items
 const inventoryItems = [
-  { id: 'INV_SILAGE', name: 'Corn Silage (Makai Achar)', category: 'FEED', unit: 'Mann', quantity: 850, minThreshold: 100, unitCost: 32, location: 'Pit #1' },
-  { id: 'INV_VANDA', name: 'High Yield Concentrate Vanda 20%', category: 'FEED', unit: 'KG', quantity: 12000, minThreshold: 2000, unitCost: 110, location: 'Feed Shed' },
-  { id: 'INV_TOORI', name: 'Wheat Straw (Gandum Toori)', category: 'FEED', unit: 'Mann', quantity: 420, minThreshold: 80, unitCost: 24, location: 'Dry Barn' },
-  { id: 'INV_RHODES', name: 'Rhodes Grass Hay', category: 'FEED', unit: 'Mann', quantity: 310, minThreshold: 50, unitCost: 28, location: 'Hay Shed' },
-  { id: 'INV_FMD_VAC', name: 'Aftovaxpur FMD Vaccine', category: 'MEDICINE', unit: 'Vial', quantity: 15, minThreshold: 5, unitCost: 4500, location: 'Cold Storage Fridge' },
-  { id: 'INV_SEMEN_HF', name: 'Alta Genetics HF Semen Straws', category: 'SEMEN', unit: 'Vial', quantity: 45, minThreshold: 10, unitCost: 3500, location: 'Nitrogen Tank #1' },
-  { id: 'INV_TEATDIP', name: 'Chlorhexidine Teat Dip Sanitizer', category: 'CONSUMABLE', unit: 'Litre', quantity: 60, minThreshold: 15, unitCost: 450, location: 'Milking Parlor' }
+  { id: 'INV_SILAGE', name: 'Corn Silage (Makai Achar)', category: 'FEED', unit: 'Mann', currentStock: 850, quantity: 850, minStockThreshold: 100, minThreshold: 100, unitCost: 32, totalValue: 850 * 32, avgDailyConsumption: 35, location: 'Pit #1', updatedAt: `${dates[dates.length - 1]}T08:00:00.000Z` },
+  { id: 'INV_VANDA', name: 'High Yield Concentrate Vanda 20%', category: 'FEED', unit: 'KG', currentStock: 12000, quantity: 12000, minStockThreshold: 2000, minThreshold: 2000, unitCost: 110, totalValue: 12000 * 110, avgDailyConsumption: 250, location: 'Feed Shed', updatedAt: `${dates[dates.length - 1]}T08:00:00.000Z` },
+  { id: 'INV_TOORI', name: 'Wheat Straw (Gandum Toori)', category: 'FEED', unit: 'Mann', currentStock: 420, quantity: 420, minStockThreshold: 80, minThreshold: 80, unitCost: 24, totalValue: 420 * 24, avgDailyConsumption: 15, location: 'Dry Barn', updatedAt: `${dates[dates.length - 1]}T08:00:00.000Z` },
+  { id: 'INV_RHODES', name: 'Rhodes Grass Hay', category: 'FEED', unit: 'Mann', currentStock: 310, quantity: 310, minStockThreshold: 50, minThreshold: 50, unitCost: 28, totalValue: 310 * 28, avgDailyConsumption: 12, location: 'Hay Shed', updatedAt: `${dates[dates.length - 1]}T08:00:00.000Z` },
+  { id: 'INV_FMD_VAC', name: 'Aftovaxpur FMD Vaccine', category: 'MEDICINE', unit: 'Vial', currentStock: 15, quantity: 15, minStockThreshold: 5, minThreshold: 5, unitCost: 4500, totalValue: 15 * 4500, avgDailyConsumption: 0.1, location: 'Cold Storage Fridge', updatedAt: `${dates[dates.length - 1]}T08:00:00.000Z` },
+  { id: 'INV_SEMEN_HF', name: 'Alta Genetics HF Semen Straws', category: 'SEMEN', unit: 'Vial', currentStock: 45, quantity: 45, minStockThreshold: 10, minThreshold: 10, unitCost: 3500, totalValue: 45 * 3500, avgDailyConsumption: 0.3, location: 'Nitrogen Tank #1', updatedAt: `${dates[dates.length - 1]}T08:00:00.000Z` },
+  { id: 'INV_TEATDIP', name: 'Chlorhexidine Teat Dip Sanitizer', category: 'CONSUMABLE', unit: 'Litre', currentStock: 60, quantity: 60, minStockThreshold: 15, minThreshold: 15, unitCost: 450, totalValue: 60 * 450, avgDailyConsumption: 0.5, location: 'Milking Parlor', updatedAt: `${dates[dates.length - 1]}T08:00:00.000Z` }
 ];
 
 // 5. 120 Days of Feed Transactions (High, Medium, Low, Dry)
@@ -152,7 +164,8 @@ dates.forEach((date, dayIdx) => {
     totalCost: 1400 * 32, // Rs. 44,800
     cowCount: 35,
     supplier: 'Farm Pit Reserve',
-    notes: 'Morning & evening silage distribution: 1 Mann (40 KG) per cow'
+    notes: 'Morning & evening silage distribution: 1 Mann (40 KG) per cow',
+    createdAt: `${date}T08:00:00.000Z`
   });
 
   // Medium Group: 30 cows get 24 Maunds Silage + Rhodes Grass (0.8 Mann / 32 KG per cow)
@@ -167,7 +180,8 @@ dates.forEach((date, dayIdx) => {
     totalCost: 960 * 30, // Rs. 28,800
     cowCount: 30,
     supplier: 'Farm Pit Reserve',
-    notes: 'Standard ration for Medium production cows'
+    notes: 'Standard ration for Medium production cows',
+    createdAt: `${date}T08:00:00.000Z`
   });
 
   // Low Group: 20 cows get 13 Maunds (0.65 Mann / 26 KG per cow)
@@ -182,7 +196,8 @@ dates.forEach((date, dayIdx) => {
     totalCost: 520 * 26, // Rs. 13,520
     cowCount: 20,
     supplier: 'Hay Barn',
-    notes: 'Maintenance feed ration'
+    notes: 'Maintenance feed ration',
+    createdAt: `${date}T08:00:00.000Z`
   });
 
   // Dry Group: 15 cows get 9 Maunds (0.6 Mann / 24 KG per cow)
@@ -197,7 +212,8 @@ dates.forEach((date, dayIdx) => {
     totalCost: 360 * 24, // Rs. 8,640
     cowCount: 15,
     supplier: 'Dry Barn',
-    notes: 'Pre-calving dry cow maintenance ration'
+    notes: 'Pre-calving dry cow maintenance ration',
+    createdAt: `${date}T08:00:00.000Z`
   });
 });
 
@@ -239,7 +255,9 @@ dates.forEach((date, dayIdx) => {
       litres: mYield,
       fatPercent: randFloat(3.9, 4.4, 2),
       snfPercent: randFloat(8.4, 8.8, 2),
-      reason: 'Normal'
+      reason: 'Normal',
+      createdAt: `${date}T06:00:00.000Z`,
+      updatedAt: `${date}T06:00:00.000Z`
     });
 
     milkIndividuals.push({
@@ -250,7 +268,9 @@ dates.forEach((date, dayIdx) => {
       litres: eYield,
       fatPercent: randFloat(4.0, 4.5, 2),
       snfPercent: randFloat(8.4, 8.8, 2),
-      reason: 'Normal'
+      reason: 'Normal',
+      createdAt: `${date}T18:00:00.000Z`,
+      updatedAt: `${date}T18:00:00.000Z`
     });
   });
 
@@ -265,7 +285,9 @@ dates.forEach((date, dayIdx) => {
     fatPercent: 4.15,
     snfPercent: 8.58,
     mode: 'individual',
-    locked: true
+    locked: true,
+    createdAt: `${date}T07:00:00.000Z`,
+    updatedAt: `${date}T07:00:00.000Z`
   });
 
   milkTotals.push({
@@ -276,7 +298,9 @@ dates.forEach((date, dayIdx) => {
     fatPercent: 4.22,
     snfPercent: 8.60,
     mode: 'individual',
-    locked: true
+    locked: true,
+    createdAt: `${date}T19:00:00.000Z`,
+    updatedAt: `${date}T19:00:00.000Z`
   });
 });
 
@@ -317,7 +341,9 @@ dates.forEach((date, dayIdx) => {
     status: 'Paid',
     paymentTerms: 'Instant Cash',
     dueDate: date,
-    notes: '100% Cash Settle at gate upon milk dispatch.'
+    notes: '100% Cash Settle at gate upon milk dispatch.',
+    createdAt: `${date}T09:00:00.000Z`,
+    updatedAt: `${date}T09:00:00.000Z`
   });
 
   payments.push({
@@ -404,29 +430,33 @@ const sires = ['AltaZAZZLE-HF', 'Semex-SUPERSTAR', 'Sahiwal-Sire-JANG-99', 'Chol
 animals.filter(a => a.sex === 'Female').slice(0, 45).forEach((cow, idx) => {
   const aiDate = dates[idx * 2 + 5];
   const isPreg = cow.reproStatus === 'Pregnant';
+  const expectedCalving = isPreg ? addDays(aiDate, 283) : undefined;
+  const dryOffTarget = isPreg ? addDays(aiDate, 223) : undefined;
+  const nextHeat = isPreg ? undefined : addDays(aiDate, 21);
+
   breedingRecords.push({
     id: `BREED_${cow.id}_${idx}`,
     animalId: cow.id,
     date: aiDate,
-    breedingDate: aiDate,
     event: 'Insemination',
-    method: 'A.I.',
     sireBreedOrId: pick(sires),
     inseminatorName: 'Dr. Tariq (Certified AI Tech)',
-    cost: 3500,
-    status: isPreg ? 'Confirmed Pregnant' : 'Open',
-    calvingDate: isPreg ? addDays(aiDate, 283) : undefined,
-    notes: isPreg ? 'Confirmed pregnant by rectal palpation at 60 days.' : 'Follow-up check recorded.'
+    expectedCalvingDate: expectedCalving,
+    recommendedDryOffDate: dryOffTarget,
+    expectedNextHeatDate: nextHeat,
+    status: isPreg ? 'Confirmed Pregnant' : 'Pending Check',
+    notes: isPreg ? 'Confirmed pregnant by rectal palpation at 60 days.' : 'Follow-up heat check recorded.',
+    createdAt: `${aiDate}T10:00:00.000Z`
   });
 });
 
 // 11. Workers & Monthly Salary Transactions
 const workers = [
-  { id: 'WRK_1', name: 'Muhammad Arshad', role: 'Herd Manager & Inseminator', phone: '+92 301 2345678', salary: 65000, status: 'Active', hireDate: '2023-01-01' },
-  { id: 'WRK_2', name: 'Bashir Ahmed', role: 'Head Milker & Parlor Lead', phone: '+92 302 3456789', salary: 45000, status: 'Active', hireDate: '2023-03-15' },
-  { id: 'WRK_3', name: 'Tariq Mehmood', role: 'Tractor Driver & Silage Feeder', phone: '+92 303 4567890', salary: 40000, status: 'Active', hireDate: '2023-06-01' },
-  { id: 'WRK_4', name: 'Asif Ali', role: 'Assistant Milker', phone: '+92 304 5678901', salary: 35000, status: 'Active', hireDate: '2024-02-01' },
-  { id: 'WRK_5', name: 'Imran Khan', role: 'Yard Sanitation & Cattle Handler', phone: '+92 305 6789012', salary: 32000, status: 'Active', hireDate: '2024-05-10' }
+  { id: 'WRK_1', name: 'Muhammad Arshad', role: 'Herd Manager & Inseminator', phone: '+92 301 2345678', monthlySalary: 65000, salary: 65000, status: 'Active', joiningDate: '2023-01-01', hireDate: '2023-01-01', createdAt: '2023-01-01T08:00:00.000Z' },
+  { id: 'WRK_2', name: 'Bashir Ahmed', role: 'Head Milker & Parlor Lead', phone: '+92 302 3456789', monthlySalary: 45000, salary: 45000, status: 'Active', joiningDate: '2023-03-15', hireDate: '2023-03-15', createdAt: '2023-03-15T08:00:00.000Z' },
+  { id: 'WRK_3', name: 'Tariq Mehmood', role: 'Tractor Driver & Silage Feeder', phone: '+92 303 4567890', monthlySalary: 40000, salary: 40000, status: 'Active', joiningDate: '2023-06-01', hireDate: '2023-06-01', createdAt: '2023-06-01T08:00:00.000Z' },
+  { id: 'WRK_4', name: 'Asif Ali', role: 'Assistant Milker', phone: '+92 304 5678901', monthlySalary: 35000, salary: 35000, status: 'Active', joiningDate: '2024-02-01', hireDate: '2024-02-01', createdAt: '2024-02-01T08:00:00.000Z' },
+  { id: 'WRK_5', name: 'Imran Khan', role: 'Yard Sanitation & Cattle Handler', phone: '+92 305 6789012', monthlySalary: 32000, salary: 32000, status: 'Active', joiningDate: '2024-05-10', hireDate: '2024-05-10', createdAt: '2024-05-10T08:00:00.000Z' }
 ];
 
 const workerTransactions = [];
@@ -437,10 +467,12 @@ workers.forEach(w => {
     workerTransactions.push({
       id: `WTX_${w.id}_${m}`,
       workerId: w.id,
+      workerName: w.name,
       date: m,
       type: 'Salary',
-      amount: w.salary,
-      notes: `Monthly payroll salary disbursement for ${m.slice(0, 7)}`
+      amount: w.monthlySalary,
+      notes: `Monthly payroll salary disbursement for ${m.slice(0, 7)}`,
+      createdAt: `${m}T09:00:00.000Z`
     });
   });
 });
@@ -463,10 +495,13 @@ dates.filter((_, idx) => idx % 7 === 0).forEach((d, idx) => {
     date: d,
     category: item.cat,
     amount: item.amt,
-    method: 'Cash',
+    vendor: 'Local Farm Suppliers & Services',
     paidTo: 'Local Farm Suppliers & Services',
+    paymentMethod: 'Cash',
+    method: 'Cash',
     reference: `EXP-VOUCHER-${idx + 101}`,
-    notes: item.desc
+    notes: item.desc,
+    createdAt: `${d}T10:00:00.000Z`
   });
 });
 
@@ -503,7 +538,17 @@ const backupPayload = {
 
 const outputFilename = 'BA_FARM_100_COWS_120_DAYS_BACKUP.json';
 const outputPath = path.resolve(process.cwd(), outputFilename);
-fs.writeFileSync(outputPath, JSON.stringify(backupPayload, null, 2), 'utf-8');
+const jsonString = JSON.stringify(backupPayload, null, 2);
+fs.writeFileSync(outputPath, jsonString, 'utf-8');
+
+// Also write copy to user's Desktop for immediate access
+const desktopPath = path.resolve('C:\\Users\\Seefoo Sial\\Desktop', outputFilename);
+try {
+  fs.writeFileSync(desktopPath, jsonString, 'utf-8');
+  console.log(`✅ Also saved to Desktop: ${desktopPath}`);
+} catch (err) {
+  // Ignore if desktop path is not accessible
+}
 
 console.log(`✅ Successfully generated master backup file: ${outputPath}`);
 console.log(`Summary of generated data:`);

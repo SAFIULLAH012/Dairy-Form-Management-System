@@ -7,6 +7,16 @@ import { MigrationRunner } from './migrations.ts';
 export class SQLiteDatabase implements IDatabaseAdapter {
   private db: Database | null = null;
   private dbPath: string;
+  private isBatch = false;
+
+  beginBatch(): void {
+    this.isBatch = true;
+  }
+
+  endBatch(): void {
+    this.isBatch = false;
+    this.save();
+  }
 
   constructor(filePath?: string) {
     this.dbPath = filePath || path.resolve(process.cwd(), 'dairy_farm.sqlite');
@@ -64,7 +74,9 @@ export class SQLiteDatabase implements IDatabaseAdapter {
   run(sql: string, params: any[] = []): void {
     const db = this.getDb();
     db.run(sql, this.sanitizeParams(params));
-    this.save();
+    if (!this.isBatch) {
+      this.save();
+    }
   }
 
   all<T = any>(sql: string, params: any[] = []): T[] {
@@ -90,7 +102,9 @@ export class SQLiteDatabase implements IDatabaseAdapter {
   exec(sql: string): void {
     const db = this.getDb();
     db.exec(sql);
-    this.save();
+    if (!this.isBatch) {
+      this.save();
+    }
   }
 
   transaction<T>(fn: () => T): T {
