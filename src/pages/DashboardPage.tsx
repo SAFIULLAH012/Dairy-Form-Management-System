@@ -353,290 +353,101 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
       {/* ── Middle Section: Herd Lifecycle + Live Stock Inventory Widget ── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5 flex-1 min-h-0 overflow-hidden">
         {/* Herd Census & Analytics (2 cols) */}
-        <div className="bg-white p-3 lg:p-3.5 rounded-[16px] border border-[#E7ECE8] shadow-xs lg:col-span-2 flex flex-col min-h-0 overflow-hidden">
-          {/* ── 1. Daily Milk Collection Curve (Elevated to Upper Position) ── */}
-          <div className="flex flex-col flex-1 min-h-0">
-            <div className="flex items-center justify-between border-b border-[#E7ECE8] pb-1.5 shrink-0">
-              <div className="flex items-center gap-1.5">
-                <div className="w-6 h-6 rounded-lg bg-[#F1FAF5] text-[#124B38] flex items-center justify-center">
-                  <Activity className="w-3.5 h-3.5" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-[11px] text-[#202923] flex items-center gap-1">
-                    <span>Daily Milk Collection Curve</span>
-                  </h3>
-                  <p className="text-[9px] text-[#77827B]">
-                    Dynamic milk yield trajectory with interactive day inspection
-                  </p>
-                </div>
-              </div>
+        <div className="bg-white p-3 lg:p-3.5 rounded-[16px] border border-[#E7ECE8] shadow-xs lg:col-span-2 flex flex-col justify-between overflow-hidden">
+          <div className="flex items-center justify-between border-b border-[#E7ECE8] pb-1.5 shrink-0">
+            <h3 className="font-bold text-xs text-[#202923] flex items-center gap-1.5">
+              <span>🐄 Herd Census &amp; Livestock Dynamics</span>
+            </h3>
+            <button
+              onClick={() => onNavigate('cowprofiles')}
+              className="text-[11px] font-bold text-[#124B38] hover:underline cursor-pointer"
+            >
+              All Cows View
+            </button>
+          </div>
 
-              {/* Chart Meta Badges */}
-              <div className="flex items-center gap-1.5 text-[10px]">
-                {financialStats?.dailyTrend?.length > 0 && (
-                  <>
-                    <span className="px-2 py-0.5 rounded-md bg-[#F5F7F6] text-[#202923] font-bold border border-[#E7ECE8]">
-                      Avg: <strong className="text-[#124B38]">{(financialStats.dailyTrend.reduce((s: number, t: any) => s + (t.litres || 0), 0) / Math.max(1, financialStats.dailyTrend.length)).toFixed(1)} L/d</strong>
-                    </span>
-                    <span className="px-2 py-0.5 rounded-md bg-[#F1FAF5] text-[#124B38] font-bold border border-[#DDF5E9]">
-                      {financialStats.dailyTrend.length} Days
-                    </span>
-                  </>
-                )}
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center text-xs pt-1.5 shrink-0">
+            <div className="p-2 bg-[#F5F7F6] rounded-xl border border-[#E7ECE8]">
+              <div className="text-[9px] text-[#77827B] font-semibold uppercase">Females</div>
+              <div className="text-base font-black text-[#202923] mt-0.5">
+                {herdStats?.femalesCount ?? 0}
               </div>
             </div>
+            <div className="p-2 bg-[#F1FAF5] rounded-xl border border-[#DDF5E9]">
+              <div className="text-[9px] text-[#124B38] font-semibold uppercase">Milking</div>
+              <div className="text-base font-black text-[#124B38] mt-0.5">
+                {herdStats?.milkingCount ?? 0}
+              </div>
+            </div>
+            <div className="p-2 bg-[#FFF8ED] rounded-xl border border-[#FBE3B5]">
+              <div className="text-[9px] text-[#E9A23B] font-semibold uppercase">Pregnant</div>
+              <div className="text-base font-black text-[#E9A23B] mt-0.5">
+                {herdStats?.pregnantCount ?? 0}
+              </div>
+            </div>
+            <div className="p-2 bg-[#F0F5FF] rounded-xl border border-[#D0E2FF]">
+              <div className="text-[9px] text-[#2F68B4] font-semibold uppercase">Dry</div>
+              <div className="text-base font-black text-[#2F68B4] mt-0.5">
+                {herdStats?.dryCount ?? 0}
+              </div>
+            </div>
+            <div className="p-2 bg-[#F5F0FA] rounded-xl border border-[#E7D6F5]">
+              <div className="text-[9px] text-[#7C3AED] font-semibold uppercase">Young Stock</div>
+              <div className="text-base font-black text-[#7C3AED] mt-0.5">
+                {(herdStats?.heifersCount ?? 0) + (herdStats?.calvesCount ?? 0)}
+              </div>
+            </div>
+            <div className="p-2 bg-[#FDF2F2] rounded-xl border border-[#F9D2D2]">
+              <div className="text-[9px] text-[#DC5362] font-semibold uppercase">Sick Cases</div>
+              <div className="text-base font-black text-[#DC5362] mt-0.5">{openHealthCases}</div>
+            </div>
+          </div>
 
-            {/* Interactive SVG Curve Container (flex-1 min-h-0 fits dynamically without scrolling) */}
-            <div className="relative pt-1 pb-1 flex-1 min-h-0 flex items-center justify-center overflow-hidden">
+          {/* Compact Milk Trend SVG */}
+          <div className="pt-2 flex-1 min-h-0 flex flex-col justify-end">
+            <div className="text-[10px] font-bold text-[#77827B] uppercase tracking-wide mb-1 flex items-center justify-between">
+              <span>Daily Milk Curve</span>
+              <span className="font-mono text-[#202923] font-bold">{financialStats?.dailyTrend?.length || 0} Days</span>
+            </div>
+            <div className="bg-[#F5F7F6] p-2 rounded-xl border border-[#E7ECE8] h-28 flex items-center justify-center">
               {financialStats?.dailyTrend?.length > 0 ? (
-                (() => {
-                  const trend = financialStats.dailyTrend;
-                  const maxVal = Math.max(1, ...trend.map((t: any) => t.litres || 0));
-                  const W = 680;
-                  const H = 95;
-                  const baselineY = 78;
-                  const topY = 16;
-                  const hRange = baselineY - topY;
-
-                  const points = trend.map((t: any, i: number) => {
-                    const x = 20 + (i / Math.max(1, trend.length - 1)) * (W - 40);
-                    const y = baselineY - ((t.litres || 0) / maxVal) * hRange;
-                    return { ...t, x, y, index: i };
-                  });
-
-                  const polylinePoints = points.map((p: any) => `${p.x},${p.y}`).join(' ');
-                  const areaPoints = `${points[0].x},${baselineY} ` + polylinePoints + ` ${points[points.length - 1].x},${baselineY}`;
-
-                  return (
-                    <div className="w-full h-full relative flex items-center">
-                      <svg
-                        viewBox={`0 0 ${W} ${H}`}
-                        className="w-full h-full overflow-visible select-none"
-                        preserveAspectRatio="none"
-                        onMouseMove={(e) => {
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          const mouseX = ((e.clientX - rect.left) / rect.width) * W;
-                          let closest = points[0];
-                          let minDist = Math.abs(mouseX - points[0].x);
-                          for (let i = 1; i < points.length; i++) {
-                            const dist = Math.abs(mouseX - points[i].x);
-                            if (dist < minDist) {
-                              minDist = dist;
-                              closest = points[i];
-                            }
-                          }
-                          setHoveredPoint(closest);
-                        }}
-                        onMouseLeave={() => setHoveredPoint(null)}
-                      >
-                        <defs>
-                          <linearGradient id="milkCurveGrad" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#124B38" stopOpacity="0.22" />
-                            <stop offset="100%" stopColor="#124B38" stopOpacity="0.0" />
-                          </linearGradient>
-                        </defs>
-
-                        {/* Baseline Grid Line */}
-                        <line x1="12" y1={baselineY} x2={W - 12} y2={baselineY} stroke="#E7ECE8" strokeWidth="1" />
-
-                        {/* Area Fill */}
-                        <polygon points={areaPoints} fill="url(#milkCurveGrad)" />
-
-                        {/* Histogram Guides & Column Bars under dots */}
-                        {points.map((p: any) => {
-                          const isH = hoveredPoint?.index === p.index;
-                          return (
-                            <g key={p.date}>
-                              {/* Histogram vertical stem line */}
-                              <line
-                                x1={p.x}
-                                y1={baselineY}
-                                x2={p.x}
-                                y2={p.y}
-                                stroke={isH ? '#124B38' : '#E2E8F0'}
-                                strokeWidth={isH ? '2' : '1'}
-                                strokeDasharray={isH ? 'none' : '2 2'}
-                              />
-                              {/* Histogram bar */}
-                              <rect
-                                x={p.x - 2}
-                                y={p.y}
-                                width={4}
-                                height={baselineY - p.y}
-                                rx={1.5}
-                                fill={isH ? 'rgba(18, 75, 56, 0.35)' : 'rgba(18, 75, 56, 0.06)'}
-                              />
-                            </g>
-                          );
-                        })}
-
-                        {/* Main Continuous Curve */}
+                <svg viewBox="0 0 650 90" className="w-full h-full overflow-visible">
+                  <line x1="10" y1="80" x2="640" y2="80" stroke="#E7ECE8" strokeWidth="1" />
+                  {(() => {
+                    const trend = financialStats.dailyTrend;
+                    const maxVal = Math.max(1, ...trend.map((t: any) => t.litres));
+                    const points = trend.map((t: any, i: number) => {
+                      const x = 15 + (i / Math.max(1, trend.length - 1)) * 620;
+                      const y = 80 - (t.litres / maxVal) * 65;
+                      return `${x},${y}`;
+                    });
+                    return (
+                      <>
                         <polyline
                           fill="none"
                           stroke="#124B38"
                           strokeWidth="2.5"
                           strokeLinecap="round"
                           strokeLinejoin="round"
-                          points={polylinePoints}
+                          points={points.join(' ')}
                         />
-
-                        {/* Dots on Curve */}
-                        {points.map((p: any) => {
-                          const isH = hoveredPoint?.index === p.index;
+                        {trend.map((t: any, i: number) => {
+                          const x = 15 + (i / Math.max(1, trend.length - 1)) * 620;
+                          const y = 80 - (t.litres / maxVal) * 65;
                           return (
-                            <circle
-                              key={p.date}
-                              cx={p.x}
-                              cy={p.y}
-                              r={isH ? 4 : 2}
-                              fill={isH ? '#124B38' : '#1A7254'}
-                              stroke="#FFFFFF"
-                              strokeWidth={isH ? 2 : 1}
-                              className="transition-all duration-100"
-                            />
+                            <circle key={t.date} cx={x} cy={y} r="2.5" fill="#124B38">
+                              <title>{`${t.date}: ${t.litres} L`}</title>
+                            </circle>
                           );
                         })}
-
-                        {/* Moving Arrow Marker over Active Dot */}
-                        {hoveredPoint && (
-                          <g className="transition-all duration-100 ease-out pointer-events-none">
-                            {/* Downward pointing triangle/arrow above the dot */}
-                            <polygon
-                              points={`${hoveredPoint.x},${hoveredPoint.y - 5} ${hoveredPoint.x - 4},${hoveredPoint.y - 11} ${hoveredPoint.x + 4},${hoveredPoint.y - 11}`}
-                              fill="#124B38"
-                            />
-                            {/* Target highlight ring */}
-                            <circle
-                              cx={hoveredPoint.x}
-                              cy={hoveredPoint.y}
-                              r="6"
-                              fill="none"
-                              stroke="#124B38"
-                              strokeWidth="1.5"
-                              opacity="0.5"
-                            />
-                          </g>
-                        )}
-                      </svg>
-
-                      {/* Floating Tooltip Pill Above The Moving Arrow */}
-                      {hoveredPoint && (
-                        <div
-                          className="absolute pointer-events-none transition-all duration-100 ease-out z-30"
-                          style={{
-                            left: `${(hoveredPoint.x / W) * 100}%`,
-                            top: `${(hoveredPoint.y / H) * 100}%`,
-                            transform: 'translate(-50%, -130%)',
-                          }}
-                        >
-                          <div className="bg-[#0C382B] text-white px-2.5 py-1 rounded-xl shadow-xl border border-[#1A7254] text-center whitespace-nowrap">
-                            <div className="text-[9px] font-bold text-[#A7F3D0] tracking-wide flex items-center justify-center gap-1">
-                              <Calendar className="w-2.5 h-2.5" />
-                              <span>{hoveredPoint.date}</span>
-                            </div>
-                            <div className="text-[11px] font-black tracking-tight text-white mt-0.5">
-                              {Number(hoveredPoint.litres || 0).toLocaleString()} <span className="text-[9px] font-bold text-[#DDF5E9]">Litres</span>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()
+                      </>
+                    );
+                  })()}
+                </svg>
               ) : (
-                <div className="p-3 text-center text-xs text-[#77827B]">
-                  No daily milk data recorded in this period.
-                </div>
+                <span className="text-[11px] text-[#77827B]">No milk trends logged in this window</span>
               )}
             </div>
-          </div>
-
-          {/* ── 2. Herd Census & Livestock Dynamics (Tight, Balanced, Zero Overflow) ── */}
-          <div className="border-t border-[#E7ECE8] pt-2 shrink-0">
-            <div className="flex items-center justify-between pb-1">
-              <div>
-                <h4 className="font-extrabold text-[10.5px] text-[#202923] flex items-center gap-1">
-                  <span>Herd Census &amp; Livestock Dynamics</span>
-                </h4>
-                <p className="text-[9px] text-[#77827B]">
-                  Active Herd: <strong>{herdStats?.femalesCount ?? 0} Adult Females</strong> • Stage Breakdown
-                </p>
-              </div>
-              <button
-                onClick={() => onNavigate('cowprofiles')}
-                className="text-[10.5px] font-bold text-[#124B38] hover:underline flex items-center gap-0.5 cursor-pointer"
-              >
-                <span>View Roster</span>
-                <ChevronRight className="w-3 h-3" />
-              </button>
-            </div>
-
-            {/* Herd Census Pills Grid (Compact) */}
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-center text-xs">
-              <div className="p-1.5 bg-[#F5F7F6] rounded-xl border border-[#E7ECE8]">
-                <div className="text-[8px] text-[#77827B] font-bold uppercase tracking-wider">Females</div>
-                <div className="text-sm lg:text-base font-black text-[#202923] mt-0.5">
-                  {herdStats?.femalesCount ?? 0}
-                </div>
-              </div>
-              <div className="p-1.5 bg-[#F1FAF5] rounded-xl border border-[#DDF5E9]">
-                <div className="text-[8px] text-[#124B38] font-bold uppercase tracking-wider">Milking</div>
-                <div className="text-sm lg:text-base font-black text-[#124B38] mt-0.5">
-                  {herdStats?.milkingCount ?? 0}
-                </div>
-              </div>
-              <div className="p-1.5 bg-[#FFF8ED] rounded-xl border border-[#FBE3B5]">
-                <div className="text-[8px] text-[#E9A23B] font-bold uppercase tracking-wider">Pregnant</div>
-                <div className="text-sm lg:text-base font-black text-[#E9A23B] mt-0.5">
-                  {herdStats?.pregnantCount ?? 0}
-                </div>
-              </div>
-              <div className="p-1.5 bg-[#F5F7F6] rounded-xl border border-[#E7ECE8]">
-                <div className="text-[8px] text-[#77827B] font-bold uppercase tracking-wider">Dry Cows</div>
-                <div className="text-sm lg:text-base font-black text-[#202923] mt-0.5">
-                  {herdStats?.dryCount ?? 0}
-                </div>
-              </div>
-              <div className="p-1.5 bg-[#F5F0FA] rounded-xl border border-[#E7D6F5]">
-                <div className="text-[8px] text-[#7C3AED] font-bold uppercase tracking-wider">Young Stock</div>
-                <div className="text-sm lg:text-base font-black text-[#7C3AED] mt-0.5">
-                  {(herdStats?.heifersCount ?? 0) + (herdStats?.calvesCount ?? 0)}
-                </div>
-              </div>
-              <div className="p-1.5 bg-[#FDF2F2] rounded-xl border border-[#F9D2D2]">
-                <div className="text-[8px] text-[#DC5362] font-bold uppercase tracking-wider">Sick Cases</div>
-                <div className="text-sm lg:text-base font-black text-[#DC5362] mt-0.5">{openHealthCases}</div>
-              </div>
-            </div>
-
-            {/* Biological Herd Stage Distribution Bar */}
-            {herdStats?.femalesCount > 0 && (
-              <div className="mt-1.5 pt-1 border-t border-[#E7ECE8]/60 flex items-center gap-2">
-                <span className="text-[8.5px] font-bold text-[#77827B] uppercase shrink-0">Split:</span>
-                <div className="flex-1 h-1.5 rounded-full bg-[#E7ECE8] overflow-hidden flex">
-                  <div
-                    style={{ width: `${Math.round(((herdStats?.milkingCount || 0) / herdStats.femalesCount) * 100)}%` }}
-                    className="bg-[#124B38] h-full"
-                    title={`Milking: ${herdStats?.milkingCount || 0}`}
-                  />
-                  <div
-                    style={{ width: `${Math.round(((herdStats?.pregnantCount || 0) / herdStats.femalesCount) * 100)}%` }}
-                    className="bg-[#E9A23B] h-full"
-                    title={`Pregnant: ${herdStats?.pregnantCount || 0}`}
-                  />
-                  <div
-                    style={{ width: `${Math.round(((herdStats?.dryCount || 0) / herdStats.femalesCount) * 100)}%` }}
-                    className="bg-[#77827B] h-full"
-                    title={`Dry: ${herdStats?.dryCount || 0}`}
-                  />
-                </div>
-                <div className="flex items-center gap-2 text-[8.5px] font-bold shrink-0">
-                  <span className="text-[#124B38]">● {Math.round(((herdStats?.milkingCount || 0) / herdStats.femalesCount) * 100)}% Milking</span>
-                  <span className="text-[#E9A23B]">● {Math.round(((herdStats?.pregnantCount || 0) / herdStats.femalesCount) * 100)}% Pregnant</span>
-                  <span className="text-[#77827B]">● {Math.round(((herdStats?.dryCount || 0) / herdStats.femalesCount) * 100)}% Dry</span>
-                </div>
-              </div>
-            )}
           </div>
         </div>
 
