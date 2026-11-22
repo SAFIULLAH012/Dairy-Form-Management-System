@@ -216,8 +216,8 @@ export default function App() {
           pendingCount={pendingCount}
         />
 
-        {/* Content body */}
-        <main className="flex-1 p-3 lg:p-4 overflow-hidden flex flex-col min-h-0">
+        {/* Content body - Zero-scrolling 100vh viewport */}
+        <main className="flex-1 p-2.5 lg:p-3 overflow-hidden flex flex-col min-h-0">
           <ErrorBoundary>
             {currentTab === 'dashboard' && (
               <DashboardPage

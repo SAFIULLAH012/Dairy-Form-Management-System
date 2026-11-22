@@ -24,7 +24,7 @@ export const Header: React.FC<HeaderProps> = ({
   });
 
   return (
-    <header className="sticky top-0 z-30 flex items-center justify-between px-5 py-3.5 bg-white border-b border-[#E7ECE8] shadow-xs shrink-0">
+    <header className="sticky top-0 z-30 flex items-center justify-between px-4 py-2 bg-white border-b border-[#E7ECE8] shadow-xs shrink-0">
       <div className="flex items-center gap-3 min-w-0">
         <button
           onClick={onOpenMobileMenu}
