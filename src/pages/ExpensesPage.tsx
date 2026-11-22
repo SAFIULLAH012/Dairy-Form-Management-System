@@ -233,7 +233,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({ autoOpenNonce }) => 
 
       {/* Expenses Table */}
       <div className="flex-1 min-h-0 bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col overflow-hidden">
-        <div className="flex-1 overflow-hidden">
+        <div className="flex-1 overflow-y-auto">
           <table className="w-full text-left text-xs text-[#202923]">
             <thead className="bg-[#F5F7F6] text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] border-b border-[#E7ECE8] sticky top-0 z-10 shadow-2xs">
               <tr>

@@ -236,7 +236,7 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
           </div>
           <span className="text-[11px] font-semibold text-[#77827B] bg-white border border-[#E7ECE8] px-2.5 py-0.5 rounded-full">{totalEntries.length} Recorded Shifts</span>
         </div>
-        <div className="flex-1 overflow-hidden">
+        <div className="flex-1 overflow-y-auto">
           <table className="w-full text-left text-xs text-[#202923]">
             <thead className="bg-[#F5F7F6] text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] border-b border-[#E7ECE8] sticky top-0 z-10 shadow-2xs">
               <tr>

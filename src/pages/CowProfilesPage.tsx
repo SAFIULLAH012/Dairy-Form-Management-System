@@ -1121,7 +1121,7 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
       </div>
 
       {/* Grid Container */}
-      <div className="flex-1 min-h-0 overflow-hidden pr-1">
+      <div className="flex-1 min-h-0 overflow-y-auto pr-1">
         {loading ? (
           <div className="flex items-center justify-center h-48">
             <div className="animate-spin rounded-full h-8 w-8 border-3 border-[#124B38] border-t-transparent" />

@@ -217,7 +217,7 @@ export const FeedPage: React.FC<FeedPageProps> = ({ autoOpenNonce }) => {
       </div>
 
       {/* Feed Log — grouped by date */}
-      <div className="flex-1 min-h-0 overflow-hidden space-y-3.5 pr-0.5">
+      <div className="flex-1 min-h-0 overflow-y-auto space-y-3.5 pr-0.5">
         {loading ? (
           <div className="p-12 text-center text-[#77827B] text-xs bg-white rounded-[20px] border border-[#E7ECE8]">Loading feed records...</div>
         ) : sortedDates.length === 0 ? (
