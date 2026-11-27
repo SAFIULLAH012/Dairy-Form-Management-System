@@ -52,6 +52,7 @@ export const AnimalsPage: React.FC<AnimalsPageProps> = ({ autoOpenNonce }) => {
     reproStatus: 'Milking',
     milkStatus: 'Milking',
     status: 'Active',
+    lactationNumber: '1',
     notes: '',
     photoUrl: '',
   });
@@ -107,6 +108,7 @@ export const AnimalsPage: React.FC<AnimalsPageProps> = ({ autoOpenNonce }) => {
       reproStatus: 'Milking',
       milkStatus: 'Milking',
       status: 'Active',
+      lactationNumber: '1',
       notes: '',
       photoUrl: '',
     });
@@ -128,6 +130,7 @@ export const AnimalsPage: React.FC<AnimalsPageProps> = ({ autoOpenNonce }) => {
       reproStatus: animal.reproStatus || 'Milking',
       milkStatus: animal.milkStatus || 'Milking',
       status: animal.status || 'Active',
+      lactationNumber: animal.lactationNumber !== undefined ? String(animal.lactationNumber) : '1',
       notes: animal.notes || '',
       photoUrl: animal.photoUrl || '',
     });
@@ -177,6 +180,7 @@ export const AnimalsPage: React.FC<AnimalsPageProps> = ({ autoOpenNonce }) => {
         reproStatus,
         milkStatus,
         status: formData.status || 'Active',
+        lactationNumber: Math.max(0, parseInt(formData.lactationNumber || '0', 10)),
         notes: formData.notes?.trim() || undefined,
         photoUrl: formData.photoUrl || undefined,
       };
@@ -691,20 +695,37 @@ export const AnimalsPage: React.FC<AnimalsPageProps> = ({ autoOpenNonce }) => {
             </select>
           </div>
 
-          <div>
-            <label className="block text-stone-600 font-semibold mb-1">
-              Group (Feeding Group / Bada) *
-            </label>
-            <select
-              value={formData.group}
-              onChange={e => setFormData({ ...formData, group: e.target.value })}
-              className="w-full px-3 py-2 border-2 border-stone-300 rounded-lg bg-white font-semibold text-stone-700 focus:border-emerald-500 focus:outline-none"
-            >
-              {groups.map(g => (
-                <option key={g} value={g}>{g}</option>
-              ))}
-            </select>
-            <p className="mt-1 text-[10px] text-stone-500">Naye groups banane ke liye Settings me jayen.</p>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-stone-600 font-semibold mb-1">
+                Lactation # (Bachay kitnay diye hain) *
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                placeholder="e.g. 0, 1, 2, 3..."
+                value={formData.lactationNumber}
+                onChange={e => setFormData({ ...formData, lactationNumber: e.target.value })}
+                className="w-full px-3 py-2 border-2 border-stone-300 rounded-lg focus:border-emerald-500 focus:outline-none font-bold text-stone-800"
+              />
+              <p className="mt-1 text-[10px] text-stone-500">Delivery par ye khud barh jaye ga.</p>
+            </div>
+            <div>
+              <label className="block text-stone-600 font-semibold mb-1">
+                Group (Feeding Group / Bada) *
+              </label>
+              <select
+                value={formData.group}
+                onChange={e => setFormData({ ...formData, group: e.target.value })}
+                className="w-full px-3 py-2 border-2 border-stone-300 rounded-lg bg-white font-semibold text-stone-700 focus:border-emerald-500 focus:outline-none"
+              >
+                {groups.map(g => (
+                  <option key={g} value={g}>{g}</option>
+                ))}
+              </select>
+              <p className="mt-1 text-[10px] text-stone-500">Naye groups banane ke liye Settings me jayen.</p>
+            </div>
           </div>
 
           <div>

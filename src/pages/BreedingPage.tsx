@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/api.ts';
 import { Modal } from '../components/Modal.tsx';
-import { GitBranch, Plus, Sparkles, Baby, TrendingUp, Calendar, Heart, Printer, Syringe, ShieldCheck } from 'lucide-react';
+import { GitBranch, Plus, Sparkles, Baby, TrendingUp, Calendar, Heart, Printer, Syringe, ShieldCheck, Search, Check } from 'lucide-react';
 import { calculateBreedingPredictions } from '../domain/calculations.ts';
 import { DirectReportPrinter } from '../domain/services/DirectReportPrinter.ts';
 
@@ -20,19 +20,24 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
   const [showGrowthModal, setShowGrowthModal] = useState<any | null>(null);
   const [growthList, setGrowthList] = useState<any[]>([]);
 
-  // Breeding Event Form
+  // Search cow inside breeding modal
+  const [cowSearchQuery, setCowSearchQuery] = useState('');
+
+  // Breeding Event Form with requested defaults: Semen ID, Semen Name, Date, Dr. Umair Aslam
   const [eventForm, setEventForm] = useState({
     animalId: '',
     date: new Date().toISOString().slice(0, 10),
     event: 'Insemination' as any,
     breedingMethod: 'AI' as 'AI' | 'Natural' | 'Hormone' | 'Other',
-    strawNumber: '',
+    semenId: 'SEM-402',
+    semenName: 'Semex Friesian #402',
+    strawNumber: 'SEM-402',
     bullId: '',
-    sireBreedOrId: 'Imported Holstein Bull #402',
+    sireBreedOrId: 'Semex Friesian #402',
     injectionName: '',
     injectionBatchOrNo: '',
     injectionDose: '',
-    inseminatorName: 'Dr. Tariq',
+    inseminatorName: 'Dr. Umair Aslam',
     status: 'Pending Check',
     notes: '',
   });
@@ -99,9 +104,19 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
       alert('Breeding event date cannot be in the future.');
       return;
     }
+    if (!eventForm.animalId) {
+      alert('Please select a cow.');
+      return;
+    }
     try {
       const status = eventForm.status || (eventForm.event === 'Insemination' ? 'Pending Check' : eventForm.event === 'Pregnant' ? 'Confirmed Pregnant' : 'Completed');
-      await api.recordBreedingEvent({ ...eventForm, status });
+      await api.recordBreedingEvent({
+        ...eventForm,
+        strawNumber: eventForm.semenId || eventForm.strawNumber,
+        sireBreedOrId: eventForm.semenName || eventForm.sireBreedOrId,
+        inseminatorName: eventForm.inseminatorName || 'Dr. Umair Aslam',
+        status,
+      });
       setShowEventModal(false);
       loadData();
     } catch (err: any) {
@@ -254,11 +269,11 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
             <thead className="sticky top-0 z-10 bg-[#F5F7F6] border-b border-[#E7ECE8]">
               <tr>
                 <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Date</th>
-                <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Cow ID</th>
+                <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Cow ID &amp; Lactation</th>
                 <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Breeding Event &amp; Method</th>
-                <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Semen Straw / Bull Tag</th>
-                <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Injection &amp; Batch #</th>
-                <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Inseminator / Vet</th>
+                <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Semen ID (Straw #)</th>
+                <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Semen Name (Sire / Breed)</th>
+                <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Doctor / Vet</th>
                 <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Exp. Calving (283d)</th>
                 <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Dry-off (-60d)</th>
                 <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Next Heat (~21d)</th>
@@ -279,14 +294,23 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
                 </tr>
               ) : (
                 records.map(r => {
+                  const cowObj = cows.find(c => c.id === r.animalId);
+                  const lactNum = cowObj?.lactationNumber !== undefined ? cowObj.lactationNumber : 1;
                   const isBull = r.breedingMethod === 'Natural' ||
-                    (Boolean(r.bullId) && !r.strawNumber) ||
+                    (Boolean(r.bullId) && !r.strawNumber && !r.semenId) ||
                     (r.sireBreedOrId && !r.strawNumber && /\bbull\b/i.test(r.sireBreedOrId) && !/\bstraw\b/i.test(r.sireBreedOrId));
 
                   return (
                     <tr key={r.id} className="hover:bg-[#F1FAF5] transition-colors">
                       <td className="p-3 font-semibold text-[#202923]">{r.date}</td>
-                      <td className="p-3 font-extrabold text-[#124B38]">{r.animalId}</td>
+                      <td className="p-3">
+                        <div className="font-extrabold text-[#124B38] text-xs flex items-center gap-1.5">
+                          <span>{r.animalId}</span>
+                          <span className="bg-amber-100 text-amber-900 px-1.5 py-0.2 rounded text-[9.5px] font-black border border-amber-200">
+                            Lact #{lactNum}
+                          </span>
+                        </div>
+                      </td>
                       <td className="p-3">
                         <div className="flex flex-col gap-1 items-start">
                           <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${eventBadge(r.event)}`}>
@@ -296,7 +320,7 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
                             <span className="text-[9.5px] font-bold text-sky-700 bg-sky-50 px-1.5 py-0.5 rounded border border-sky-100">
                               🐂 Natural Bull
                             </span>
-                          ) : (r.strawNumber || r.event === 'Insemination' || r.breedingMethod === 'AI') ? (
+                          ) : (r.semenId || r.strawNumber || r.event === 'Insemination' || r.breedingMethod === 'AI') ? (
                             <span className="text-[9.5px] font-bold text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-100">
                               💉 A.I. Straw
                             </span>
@@ -307,36 +331,14 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
                           ) : null}
                         </div>
                       </td>
-                      <td className="p-3">
-                        {isBull ? (
-                          <div>
-                            <span className="font-bold text-[#202923] block">🐂 {r.bullId || r.sireBreedOrId || 'Farm Bull'}</span>
-                          </div>
-                        ) : (r.strawNumber || r.sireBreedOrId) ? (
-                          <div>
-                            {r.strawNumber && <span className="font-bold text-purple-900 block">Straw #: {r.strawNumber}</span>}
-                            <span className="text-[10px] text-[#77827B]">{r.sireBreedOrId || 'A.I. Semen'}</span>
-                          </div>
-                        ) : (
-                          <span className="text-[#a8a29e]">—</span>
-                        )}
+                      <td className="p-3 font-bold text-purple-900">
+                        {isBull ? `🐂 ${r.bullId || r.sireBreedOrId || 'Farm Bull'}` : (r.semenId || r.strawNumber || '—')}
                       </td>
-                      <td className="p-3">
-                        {r.injectionName ? (
-                          <div>
-                            <span className="font-bold text-emerald-800 block">💉 {r.injectionName}</span>
-                            <span className="text-[10px] text-[#77827B]">
-                              {[r.injectionBatchOrNo ? `Batch #${r.injectionBatchOrNo}` : '', r.injectionDose].filter(Boolean).join(' · ')}
-                            </span>
-                          </div>
-                        ) : r.notes && /dalmazin|conceptal|lutalyse|receptal|fertagyl|cidr|pgf|injection/i.test(r.notes) ? (
-                          <span className="text-emerald-700 font-medium">💉 {r.notes}</span>
-                        ) : (
-                          <span className="text-[#a8a29e]">—</span>
-                        )}
+                      <td className="p-3 text-[#202923] font-semibold">
+                        {isBull ? (r.bullId || 'Natural Bull Service') : (r.semenName || r.sireBreedOrId || '—')}
                       </td>
-                      <td className="p-3 text-[#77827B] font-medium">
-                        {r.inseminatorName || '—'}
+                      <td className="p-3 text-[#124B38] font-bold">
+                        {r.inseminatorName || 'Dr. Umair Aslam'}
                       </td>
                       <td className="p-3 font-bold text-[#202923]">
                         {r.expectedCalvingDate ? (
@@ -368,8 +370,8 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
 
       {/* Record Breeding Event Modal */}
       <Modal
-        title="Record Breeding / Reproductive Event"
-        subtitle="Log A.I. semen straw, natural bull service, hormone injection or pregnancy check"
+        title="Record Breeding / Insemination Event"
+        subtitle="Search cow, enter semen ID & name, date, and doctor details"
         isOpen={showEventModal}
         onClose={() => setShowEventModal(false)}
         footer={
@@ -384,34 +386,148 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
               onClick={handleSaveEvent}
               className="px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-sm transition-colors cursor-pointer"
             >
-              Save Event
+              Save Breeding Record
             </button>
           </>
         }
       >
         <div className="space-y-3.5 text-xs">
+          {/* Cow Search & Selection Box */}
+          <div className="bg-[#F5F7F6] p-3 rounded-[14px] border border-[#E7ECE8] space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-[11px] font-bold text-[#202923] flex items-center gap-1.5">
+                <Search className="w-3.5 h-3.5 text-[#124B38]" />
+                <span>Search &amp; Select Cow *</span>
+              </label>
+              {(() => {
+                const cur = cows.find(c => c.id === eventForm.animalId);
+                return cur ? (
+                  <span className="text-[10.5px] font-extrabold text-[#124B38] bg-[#DDF5E9] px-2 py-0.5 rounded-md flex items-center gap-1">
+                    <Check className="w-3 h-3 text-[#124B38]" /> Selected: {cur.id}
+                  </span>
+                ) : null;
+              })()}
+            </div>
+
+            <div className="relative">
+              <input
+                type="text"
+                placeholder="Type cow Tag / ID / Breed (e.g. C-101, Sahiwal, High)..."
+                value={cowSearchQuery}
+                onChange={e => setCowSearchQuery(e.target.value)}
+                className="w-full pl-8 pr-3 py-2 bg-white border border-[#E7ECE8] rounded-[12px] text-xs outline-none focus:border-[#124B38] font-medium"
+              />
+              <Search className="w-3.5 h-3.5 text-[#77827B] absolute left-2.5 top-2.5" />
+            </div>
+
+            {/* Quick Filtered Cows Chips */}
+            <div className="max-h-28 overflow-y-auto pr-1 grid grid-cols-2 sm:grid-cols-3 gap-1.5 pt-1">
+              {cows
+                .filter(c =>
+                  !cowSearchQuery ||
+                  c.id.toLowerCase().includes(cowSearchQuery.toLowerCase()) ||
+                  (c.tag1 && c.tag1.toLowerCase().includes(cowSearchQuery.toLowerCase())) ||
+                  (c.breed && c.breed.toLowerCase().includes(cowSearchQuery.toLowerCase())) ||
+                  (c.group && c.group.toLowerCase().includes(cowSearchQuery.toLowerCase()))
+                )
+                .map(cow => {
+                  const isSelected = eventForm.animalId === cow.id;
+                  const lact = cow.lactationNumber !== undefined ? cow.lactationNumber : 1;
+                  return (
+                    <button
+                      key={cow.id}
+                      type="button"
+                      onClick={() => setEventForm({ ...eventForm, animalId: cow.id })}
+                      className={`p-2 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
+                        isSelected
+                          ? 'bg-[#124B38] text-white border-[#124B38] shadow-xs'
+                          : 'bg-white hover:bg-[#F1FAF5] border-[#E7ECE8] text-[#202923]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between w-full">
+                        <span className="font-extrabold text-xs">{cow.id}</span>
+                        <span className={`text-[9px] px-1 py-0.2 rounded font-black ${
+                          isSelected ? 'bg-white/20 text-white' : 'bg-[#FEF3C7] text-[#92400e]'
+                        }`}>
+                          Lact #{lact}
+                        </span>
+                      </div>
+                      <div className={`text-[9.5px] truncate mt-0.5 ${isSelected ? 'text-emerald-100' : 'text-[#77827B]'}`}>
+                        {cow.breed || 'Cross'} · {cow.reproStatus || 'Open'}
+                      </div>
+                    </button>
+                  );
+                })}
+            </div>
+
+            {/* Selected Cow Detail Banner */}
+            {(() => {
+              const cur = cows.find(c => c.id === eventForm.animalId);
+              if (!cur) return null;
+              const lact = cur.lactationNumber !== undefined ? cur.lactationNumber : 1;
+              return (
+                <div className="bg-white p-2 rounded-[12px] border border-[#124B38]/20 flex items-center justify-between text-xs">
+                  <div>
+                    <span className="font-black text-[#124B38]">{cur.id}</span>
+                    <span className="text-[#77827B] ml-1.5 font-medium">({cur.breed || 'Cross'} · {cur.group || 'High'} Group)</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="bg-amber-100 text-amber-900 font-extrabold px-2 py-0.5 rounded text-[10px] border border-amber-200">
+                      Lactation #{lact} ({lact} calves calved)
+                    </span>
+                    <span className="bg-emerald-100 text-emerald-900 font-bold px-2 py-0.5 rounded text-[10px] border border-emerald-200">
+                      {cur.reproStatus || 'Open'}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+
+          {/* Date & Doctor (Default Dr. Umair Aslam, custom selectable) */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Female Cow *</label>
-              <select
-                value={eventForm.animalId}
-                onChange={e => setEventForm({ ...eventForm, animalId: e.target.value })}
-                className={inputCls}
-              >
-                {cows.map(cow => (
-                  <option key={cow.id} value={cow.id}>
-                    {cow.id} ({cow.group} · {cow.reproStatus})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Date *</label>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Breeding Date (Default / Custom) *</label>
               <input
                 type="date"
                 value={eventForm.date}
                 onChange={e => setEventForm({ ...eventForm, date: e.target.value })}
                 className={inputCls}
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Attending Doctor / Inseminator *</label>
+              <input
+                type="text"
+                placeholder="Dr. Umair Aslam"
+                value={eventForm.inseminatorName}
+                onChange={e => setEventForm({ ...eventForm, inseminatorName: e.target.value })}
+                className={`${inputCls} font-bold text-[#124B38]`}
+              />
+              <span className="text-[9.5px] text-[#77827B] mt-0.5 block">Default: Dr. Umair Aslam (Aap change bhi kar saktay hain)</span>
+            </div>
+          </div>
+
+          {/* Semen ID & Semen Name (Default / Custom) */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Semen ID / Straw # (Default / Custom) *</label>
+              <input
+                type="text"
+                placeholder="e.g. SEM-402, ST-101"
+                value={eventForm.semenId}
+                onChange={e => setEventForm({ ...eventForm, semenId: e.target.value, strawNumber: e.target.value })}
+                className={`${inputCls} font-bold text-purple-900`}
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Semen Name / Sire Breed (Default / Custom) *</label>
+              <input
+                type="text"
+                placeholder="e.g. Semex Friesian #402"
+                value={eventForm.semenName}
+                onChange={e => setEventForm({ ...eventForm, semenName: e.target.value, sireBreedOrId: e.target.value })}
+                className={`${inputCls} font-bold text-[#202923]`}
               />
             </div>
           </div>
@@ -469,35 +585,7 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
             </div>
           )}
 
-          {/* Dynamic Service Inputs: A.I. Straw vs Bull vs Injection */}
-          {eventForm.breedingMethod === 'AI' && (
-            <div className="p-3 bg-purple-50/60 rounded-[14px] border border-purple-100 space-y-2.5">
-              <span className="font-bold text-purple-950 block text-[11px]">💉 Artificial Insemination (A.I.) Straw Details</span>
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="text-[10.5px] font-bold text-[#57534e] mb-1 block">Semen Straw # / Batch # *</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. ST-402, ABS-9821"
-                    value={eventForm.strawNumber}
-                    onChange={e => setEventForm({ ...eventForm, strawNumber: e.target.value })}
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className="text-[10.5px] font-bold text-[#57534e] mb-1 block">Sire / Bull Breed &amp; ID</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Holstein Friesian Semex #101"
-                    value={eventForm.sireBreedOrId}
-                    onChange={e => setEventForm({ ...eventForm, sireBreedOrId: e.target.value })}
-                    className={inputCls}
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
+          {/* Dynamic Service Inputs: Natural Bull */}
           {eventForm.breedingMethod === 'Natural' && (
             <div className="p-3 bg-sky-50/60 rounded-[14px] border border-sky-100 space-y-2.5">
               <span className="font-bold text-sky-950 block text-[11px]">🐂 Natural Service Bull Details</span>
@@ -507,14 +595,14 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
                   type="text"
                   placeholder="e.g. Bull #12 (Pure Sahiwal), Sultan"
                   value={eventForm.bullId}
-                  onChange={e => setEventForm({ ...eventForm, bullId: e.target.value, sireBreedOrId: e.target.value })}
+                  onChange={e => setEventForm({ ...eventForm, bullId: e.target.value, sireBreedOrId: e.target.value, semenName: e.target.value })}
                   className={inputCls}
                 />
               </div>
             </div>
           )}
 
-          {/* Injection & Hormonal details (for AI or Hormone or optional) */}
+          {/* Injection & Hormonal details (Optional / Protocol) */}
           <div className="p-3 bg-emerald-50/60 rounded-[14px] border border-emerald-100 space-y-2.5">
             <span className="font-bold text-emerald-950 block text-[11px]">💉 Injection / Medicine Administered (Optional / Protocol)</span>
             <div className="grid grid-cols-3 gap-2">
@@ -551,27 +639,15 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Doctor / Inseminator / Vet</label>
-              <input
-                type="text"
-                placeholder="e.g. Dr. Tariq"
-                value={eventForm.inseminatorName}
-                onChange={e => setEventForm({ ...eventForm, inseminatorName: e.target.value })}
-                className={inputCls}
-              />
-            </div>
-            <div>
-              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Notes &amp; Protocol Details</label>
-              <input
-                type="text"
-                placeholder="e.g. First service post-calving, Ovsynch protocol day 0"
-                value={eventForm.notes}
-                onChange={e => setEventForm({ ...eventForm, notes: e.target.value })}
-                className={inputCls}
-              />
-            </div>
+          <div>
+            <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Notes &amp; Protocol Details</label>
+            <input
+              type="text"
+              placeholder="e.g. First service post-calving, Ovsynch protocol day 0"
+              value={eventForm.notes}
+              onChange={e => setEventForm({ ...eventForm, notes: e.target.value })}
+              className={inputCls}
+            />
           </div>
         </div>
       </Modal>

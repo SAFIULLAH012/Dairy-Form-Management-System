@@ -351,9 +351,15 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
           <div className="p-5 space-y-5">
 
             {/* Key stats */}
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {[
                 { label: 'Age', value: getFormattedAge(curAnimal.dob), icon: Calendar, color: 'text-amber-600' },
+                {
+                  label: 'Lactation',
+                  value: curAnimal.sex === 'Female' ? `Lactation #${curAnimal.lactationNumber !== undefined ? curAnimal.lactationNumber : 1}` : 'N/A',
+                  icon: Tag,
+                  color: 'text-purple-600'
+                },
                 { label: 'Group', value: curAnimal.group || '–', icon: Activity, color: 'text-emerald-700' },
                 { label: 'Stage', value: curAnimal.stage || '–', icon: Tag, color: 'text-blue-600' },
               ].map(s => (
@@ -1055,6 +1061,7 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
     group: 'High',
     simpleState: 'Milking',
     maleState: 'Adult Sire',
+    lactationNumber: '1',
     notes: '',
     photoUrl: '',
   });
@@ -1177,6 +1184,7 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
       reproStatus,
       milkStatus,
       status: 'Active',
+      lactationNumber: formData.sex === 'Female' ? Math.max(0, parseInt(formData.lactationNumber || '0', 10)) : 0,
       notes: formData.notes?.trim() || undefined,
       photoUrl: formData.photoUrl || undefined,
     };
@@ -1205,6 +1213,7 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
         group: groups[0] || 'High',
         simpleState: 'Milking',
         maleState: 'Adult Sire',
+        lactationNumber: '1',
         notes: '',
         photoUrl: '',
       });
@@ -1415,19 +1424,36 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
 
           {/* Life Stage */}
           {formData.sex === 'Female' ? (
-            <div>
-              <label className="block text-[#77827B] font-semibold mb-1">Current Production State</label>
-              <select
-                value={formData.simpleState}
-                onChange={e => setFormData({ ...formData, simpleState: e.target.value })}
-                className="form-input-base bg-white font-semibold"
-              >
-                <option value="Milking">Milking Cow</option>
-                <option value="Pregnant">Pregnant &amp; Dry</option>
-                <option value="Dry">Dry Cow</option>
-                <option value="Heifer">Heifer (Not Yet Calved)</option>
-                <option value="Calf">Calf</option>
-              </select>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[#77827B] font-semibold mb-1">Current Production State</label>
+                <select
+                  value={formData.simpleState}
+                  onChange={e => setFormData({ ...formData, simpleState: e.target.value })}
+                  className="form-input-base bg-white font-semibold"
+                >
+                  <option value="Milking">Milking Cow</option>
+                  <option value="Pregnant">Pregnant &amp; Dry</option>
+                  <option value="Dry">Dry Cow</option>
+                  <option value="Heifer">Heifer (Not Yet Calved)</option>
+                  <option value="Calf">Calf</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[#77827B] font-semibold mb-1">
+                  Lactation # (Bachay kitnay diye hain) *
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  placeholder="e.g. 0 (Heifer), 1, 2, 3..."
+                  value={formData.lactationNumber}
+                  onChange={e => setFormData({ ...formData, lactationNumber: e.target.value })}
+                  className="form-input-base font-bold text-stone-800"
+                />
+                <span className="text-[10px] text-stone-400">Delivery par ye khud barh jaye ga.</span>
+              </div>
             </div>
           ) : (
             <div>

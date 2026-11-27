@@ -200,10 +200,10 @@ export const AnimalProfileModal: React.FC<AnimalProfileModalProps> = ({ animalId
         <div className="space-y-5">
 
           {/* Header Stats & Quick Repro Modifier */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
             <div className="bg-stone-50 p-3 rounded-xl border border-stone-200">
               <div className="text-stone-400 text-[10px] uppercase font-bold tracking-wider mb-1">Breed</div>
-              <div className="font-bold text-stone-800">{animal?.breed || '-'}</div>
+              <div className="font-bold text-stone-800 truncate">{animal?.breed || '-'}</div>
             </div>
             <div className="bg-stone-50 p-3 rounded-xl border border-stone-200">
               <div className="text-stone-400 text-[10px] uppercase font-bold tracking-wider mb-1">Age</div>
@@ -211,6 +211,17 @@ export const AnimalProfileModal: React.FC<AnimalProfileModalProps> = ({ animalId
                 {animal?.dob ? calculateAge(animal.dob).display : (animal?.calculatedAge || '-')}
               </div>
             </div>
+            {animal?.sex === 'Female' && (
+              <div className="bg-amber-50 p-3 rounded-xl border border-amber-200">
+                <div className="text-amber-700 text-[10px] uppercase font-bold tracking-wider mb-1">Lactation #</div>
+                <div className="font-black text-amber-950 text-sm">
+                  Lactation #{animal?.lactationNumber !== undefined ? animal.lactationNumber : 1}
+                </div>
+                <div className="text-[9px] text-amber-800">
+                  {animal?.lactationNumber ? `${animal.lactationNumber} calves born` : 'First lactation'}
+                </div>
+              </div>
+            )}
             <div className="bg-emerald-50 p-3 rounded-xl border border-emerald-200">
               <div className="text-emerald-700 text-[10px] uppercase font-bold tracking-wider mb-1">Milk Status</div>
               <div className="font-bold text-emerald-950">{animal?.milkStatus || '-'}</div>

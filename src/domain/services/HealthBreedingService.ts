@@ -241,6 +241,18 @@ export class HealthBreedingService {
         reproStatus: 'Nil',
         updatedAt: now,
       });
+    } else if (data.event === 'Calving') {
+      const anim = await this.animalRepo.findById(data.animalId);
+      if (anim) {
+        await this.animalRepo.update({
+          ...anim,
+          stage: 'Adult',
+          reproStatus: 'Milking',
+          milkStatus: 'Milking',
+          lactationNumber: (Number(anim.lactationNumber) || 0) + 1,
+          updatedAt: now,
+        });
+      }
     }
 
     // Schedule reminders for biological predictions
@@ -322,6 +334,7 @@ export class HealthBreedingService {
         stage: 'Adult',
         reproStatus: 'Milking',
         milkStatus: 'Milking',
+        lactationNumber: dam.lactationNumber || 1,
         updatedAt: now,
       });
       await this.animalRepo.addStatusHistory({

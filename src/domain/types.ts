@@ -29,6 +29,7 @@ export interface Animal {
   reproStatus: ReproductiveStatus;
   milkStatus: MilkStatus;
   status: AnimalRecordStatus;
+  lactationNumber?: number; // Pehlay kitnay bachay diye hain (Lactation Count)
   purchaseDate?: string;
   purchasePrice?: number;
   supplier?: string;
@@ -216,6 +217,8 @@ export interface BreedingRecord {
   date: string;
   event: BreedingEventType;
   breedingMethod?: BreedingMethod;
+  semenId?: string; // Semen Straw ID / Straw # (e.g. SEM-402, ST-101)
+  semenName?: string; // Semen Sire Name / Breed (e.g. Semex Friesian #402)
   sireBreedOrId?: string;
   strawNumber?: string;
   bullId?: string;

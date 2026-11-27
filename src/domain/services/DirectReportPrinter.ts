@@ -973,18 +973,18 @@ export const DirectReportPrinter = {
     <thead>
       <tr>
         <th style="width: 20px;">#</th>
-        <th>Tag / ID</th>
+        <th>Cow Tag / ID</th>
         <th>Breed</th>
+        <th>Lactation #</th>
         <th>Repro Status</th>
-        <th>Last Event &amp; Date</th>
-        <th>Service Method</th>
-        <th>Semen Straw # / Bull Tag</th>
-        <th>Injection / Medicine &amp; Batch #</th>
+        <th>Breeding Date</th>
+        <th>Semen ID (Straw #)</th>
+        <th>Semen Name (Sire / Breed)</th>
         <th>Doctor / Vet</th>
         <th>Expected Calving (283d)</th>
         <th>Dry-off Target (-60d)</th>
         <th>Next Heat (~21d)</th>
-        <th>Notes / Protocol</th>
+        <th>Injection / Notes</th>
       </tr>
     </thead>
     <tbody>
@@ -999,63 +999,57 @@ export const DirectReportPrinter = {
 
         // Method determination
         const isBullService = lastB?.breedingMethod === 'Natural' ||
-          (Boolean(lastB?.bullId) && !lastB?.strawNumber) ||
+          (Boolean(lastB?.bullId) && !lastB?.strawNumber && !lastB?.semenId) ||
           (lastB?.sireBreedOrId && !lastB?.strawNumber && /\bbull\b/i.test(lastB.sireBreedOrId) && !/\bstraw\b/i.test(lastB.sireBreedOrId));
 
-        const methodBadge = isBullService
-          ? `<span class="badge badge-bull">🐂 Natural Bull</span>`
-          : (lastB?.strawNumber || lastB?.event === 'Insemination' || lastB?.breedingMethod === 'AI')
-          ? `<span class="badge badge-ai">💉 A.I. Straw</span>`
-          : (lastB?.injectionName || lastB?.breedingMethod === 'Hormone')
-          ? `<span class="badge badge-inj">💉 Hormone Inj</span>`
-          : `<span class="badge badge-status">${lastB?.event || 'Normal'}</span>`;
+        // Semen ID / Straw #
+        const semenId = isBullService
+          ? `<span class="badge badge-bull">🐂 ${lastB?.bullId || lastB?.sireBreedOrId || 'Natural Bull'}</span>`
+          : (lastB?.semenId || lastB?.strawNumber)
+          ? `<strong>${lastB.semenId || lastB.strawNumber}</strong>`
+          : '—';
 
-        // Semen Straw vs Natural Bull details
-        let sireDetails = '—';
-        if (isBullService) {
-          const bId = lastB?.bullId || lastB?.sireBreedOrId || lastB?.sire || 'Farm Bull';
-          sireDetails = `<strong>🐂 Bull:</strong> ${bId}`;
-        } else if (lastB?.strawNumber || lastB?.sireBreedOrId || lastB?.sire) {
-          const straw = lastB?.strawNumber ? `<strong>Straw #:</strong> ${lastB.strawNumber}` : '';
-          const sire = lastB?.sireBreedOrId || lastB?.sire || '';
-          sireDetails = [straw, sire ? `(${sire})` : ''].filter(Boolean).join(' ') || 'Standard Straw';
-        }
+        // Semen Name / Sire Breed
+        const semenName = isBullService
+          ? (lastB?.bullId || lastB?.sireBreedOrId || 'Farm Sire')
+          : (lastB?.semenName || lastB?.sireBreedOrId || (lastB?.semenId ? 'Standard Sire' : '—'));
 
         // Injection / Medicine Details
         let injectionDetails = '—';
         if (lastB?.injectionName || lastB?.injectionBatchOrNo) {
           const name = lastB?.injectionName ? `<strong>${lastB.injectionName}</strong>` : 'Injection';
-          const batch = lastB?.injectionBatchOrNo ? `Batch/No: ${lastB.injectionBatchOrNo}` : '';
-          const dose = lastB?.injectionDose ? `(${lastB.injectionDose})` : '';
+          const batch = lastB?.injectionBatchOrNo ? `(#${lastB.injectionBatchOrNo})` : '';
+          const dose = lastB?.injectionDose ? `[${lastB.injectionDose}]` : '';
           injectionDetails = `<span style="color: #047857;">💉 ${[name, batch, dose].filter(Boolean).join(' ')}</span>`;
-        } else if (lastB?.notes && /dalmazin|conceptal|lutalyse|receptal|fertagyl|cidr|pgf|injection/i.test(lastB.notes)) {
-          injectionDetails = `<span style="color: #047857;">💉 ${lastB.notes}</span>`;
+        } else if (lastB?.notes) {
+          injectionDetails = `<span style="color: #6b7280;">${lastB.notes}</span>`;
         }
 
-        const vet = lastB?.inseminatorName || lastB?.technician || '—';
+        const vet = lastB?.inseminatorName || lastB?.technician || 'Dr. Umair Aslam';
+        const lact = a.lactationNumber !== undefined ? a.lactationNumber : 1;
 
         return `
           <tr class="${isPreg ? 'preg' : isPend ? 'pend' : ''}">
             <td>${i + 1}</td>
             <td><strong>${a.id}</strong> ${a.tag1 ? `(${a.tag1})` : ''}</td>
             <td>${a.breed || '—'}</td>
+            <td><strong>Lact #${lact}</strong> <span style="font-size: 6.5pt; color: #78716c;">(${lact} calvings)</span></td>
             <td>
               <span class="badge ${isPreg ? 'status-preg' : isPend ? 'status-pend' : 'badge-status'}">
                 ${isPreg ? '✓ Pregnant' : isPend ? '⏳ Inseminated' : 'Open / Cycling'}
               </span>
             </td>
             <td>
-              <strong>${lastB?.event || '—'}</strong>
-              <div style="font-size: 7pt; color: #6b7280;">${evDate}</div>
+              <strong>${evDate}</strong>
+              <div style="font-size: 6.8pt; color: #6b7280;">${lastB?.event || 'Routine'}</div>
             </td>
-            <td>${methodBadge}</td>
-            <td>${sireDetails}</td>
-            <td>${injectionDetails}</td>
-            <td>${vet}</td>
+            <td>${semenId}</td>
+            <td><strong>${semenName}</strong></td>
+            <td><strong>${vet}</strong></td>
             <td style="font-weight: 800; color: #4a044e;">${expCalv}</td>
             <td style="color: #6b7280;">${dryOff}</td>
             <td style="color: #6b7280;">${nextHeat}</td>
-            <td style="font-size: 7pt; color: #6b7280;">${lastB?.notes || '—'}</td>
+            <td style="font-size: 7pt;">${injectionDetails}</td>
           </tr>
         `;
       }).join('')}
