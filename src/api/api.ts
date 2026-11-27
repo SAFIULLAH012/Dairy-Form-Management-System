@@ -703,12 +703,12 @@ export const api = {
     }
   },
 
+  async cleanDatabase() {
+    return getLocalApp().cleanDatabase();
+  },
+
   async getAuditLogs() {
-    try {
-      return await fetchJson<any[]>('/api/audit');
-    } catch {
-      return getLocalApp().getAuditLogs();
-    }
+    return [];
   },
 
   async exportBackup() {

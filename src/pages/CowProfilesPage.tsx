@@ -1116,9 +1116,14 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
       return;
     }
 
-    const isDuplicate = animals.some(a => a.id?.toUpperCase() === tag.toUpperCase());
+    const targetTag = tag.toUpperCase();
+    const isDuplicate = animals.some(a =>
+      a.id?.trim().toUpperCase() === targetTag ||
+      a.tag1?.trim().toUpperCase() === targetTag ||
+      a.cowNumber?.trim().toUpperCase() === targetTag
+    );
     if (isDuplicate) {
-      alert(`⚠️ Tag "${tag}" is already registered on this farm! Tag ID must be unique.`);
+      alert(`⚠️ Tag "${tag}" is already registered on this farm! Duplicate tag numbers are not allowed.`);
       return;
     }
 

@@ -33,45 +33,25 @@ export class AnimalService {
   }
 
   async registerAnimal(data: Omit<Animal, 'createdAt' | 'updatedAt'>, user: string = 'Operator'): Promise<Animal> {
-    const existing = await this.animalRepo.findById(data.id);
-    if (existing) {
-      throw new Error(`Animal with ID '${data.id}' already exists.`);
+    const tagToCheck = (data.tag1 || data.id || '').trim();
+    const existingById = await this.animalRepo.findById(data.id.trim());
+    const existingByTag = tagToCheck ? await this.animalRepo.findByIdentifier(tagToCheck) : null;
+    if (existingById || existingByTag) {
+      const dupId = (existingById || existingByTag)!.id;
+      throw new Error(`Duplicate tag number: "${tagToCheck || data.id}" is already assigned to animal "${dupId}".`);
     }
 
     const now = new Date().toISOString();
     const animal: Animal = {
       ...data,
+      id: data.id.trim(),
+      tag1: (data.tag1 || data.id).trim(),
+      cowNumber: (data.cowNumber || data.id).trim(),
       createdAt: now,
       updatedAt: now,
     };
 
     const saved = await this.animalRepo.create(animal);
-
-    // Register primary identifiers
-    await this.animalRepo.addIdentifier({
-      id: `${animal.id}_PRIMARY`,
-      animalId: animal.id,
-      type: 'COW_NUMBER',
-      value: animal.id,
-    });
-
-    if (animal.tag1) {
-      await this.animalRepo.addIdentifier({
-        id: `${animal.id}_TAG1`,
-        animalId: animal.id,
-        type: 'TAG_1',
-        value: animal.tag1,
-      });
-    }
-
-    if (animal.tag2) {
-      await this.animalRepo.addIdentifier({
-        id: `${animal.id}_TAG2`,
-        animalId: animal.id,
-        type: 'TAG_2',
-        value: animal.tag2,
-      });
-    }
 
     await this.auditRepo.log({
       id: `AUDIT_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,

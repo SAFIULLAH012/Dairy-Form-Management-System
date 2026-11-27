@@ -23,7 +23,7 @@ export interface BackupPayload {
   appVersion: string;
   data: {
     animals: any[];
-    statusHistory: any[];
+    statusHistory?: any[];
     groups: string[];
     shifts: any[];
     milkTotals: any[];
@@ -43,7 +43,7 @@ export interface BackupPayload {
     expenses: any[];
     reminders: any[];
     settings: any;
-    auditLogs: any[];
+    auditLogs?: any[];
   };
 }
 
@@ -69,7 +69,6 @@ export class AuditBackupService {
 
   async generateFullBackup(): Promise<BackupPayload> {
     const animals = await this.animalRepo.listAll();
-    const statusHistory = await this.animalRepo.getStatusHistory();
     const groups = await this.settingsRepo.getGroups();
     const settings = await this.settingsRepo.getSettings();
     const shifts = await this.milkRepo.getShifts();
@@ -89,7 +88,6 @@ export class AuditBackupService {
     const workerTxs = await this.workerRepo.listTransactions();
     const expenses = await this.expenseRepo.listExpenses();
     const reminders = await this.reminderRepo.listTasks();
-    const auditLogs = await this.auditRepo.listLogs(500);
 
     return {
       formatVersion: '1.0',
@@ -97,7 +95,6 @@ export class AuditBackupService {
       appVersion: '1.0.0',
       data: {
         animals,
-        statusHistory,
         groups,
         shifts,
         milkTotals,
@@ -117,7 +114,6 @@ export class AuditBackupService {
         expenses,
         reminders,
         settings,
-        auditLogs,
       },
     };
   }
@@ -386,7 +382,6 @@ export class AuditBackupService {
     const invoices = await this.deliveryRepo.listInvoices();
     const payments = await this.paymentRepo.listAll();
     const expenses = await this.expenseRepo.listExpenses();
-    const audits = await this.auditRepo.listLogs(10);
 
     // Integrity check: look for orphan records
     const animalIdSet = new Set(animals.map(a => a.id));
@@ -410,7 +405,63 @@ export class AuditBackupService {
         orphanBreedingRecords: orphanBreeding.length,
         status: orphanHealth.length === 0 && orphanBreeding.length === 0 ? 'HEALTHY' : 'WARNING',
       },
-      lastOperationTimestamp: audits.length > 0 ? audits[0].timestamp : 'N/A',
+      lastOperationTimestamp: new Date().toISOString(),
+    };
+  }
+
+  async cleanDatabase(): Promise<{
+    expiredTasksRemoved: number;
+    zeroMilkEntriesRemoved: number;
+    wasteTablesDropped: boolean;
+    vacuumed: boolean;
+  }> {
+    const db = (this.animalRepo as any).db;
+    if (!db) {
+      return {
+        expiredTasksRemoved: 0,
+        zeroMilkEntriesRemoved: 0,
+        wasteTablesDropped: false,
+        vacuumed: false,
+      };
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+
+    // Count before deleting
+    const expiredCountRow = db.get?.(
+      `SELECT COUNT(*) as cnt FROM farm_tasks WHERE status = 'Scheduled' AND due_date < ?`,
+      [today]
+    );
+    const expiredTasksRemoved = expiredCountRow?.cnt || 0;
+
+    const zeroMilkRow = db.get?.(
+      `SELECT COUNT(*) as cnt FROM milk_individual_entries WHERE litres <= 0`
+    );
+    const zeroMilkEntriesRemoved = zeroMilkRow?.cnt || 0;
+
+    db.run?.(`DELETE FROM farm_tasks WHERE status = 'Scheduled' AND due_date < ?`, [today]);
+    db.run?.(`DELETE FROM milk_individual_entries WHERE litres <= 0`);
+
+    db.exec?.(`
+      DROP TABLE IF EXISTS animal_identifiers;
+      DROP TABLE IF EXISTS status_history;
+      DROP TABLE IF EXISTS audit_logs;
+      DROP TABLE IF EXISTS milk_corrections_audit;
+    `);
+
+    let vacuumed = false;
+    try {
+      db.exec?.('VACUUM');
+      vacuumed = true;
+    } catch (e) {
+      console.warn('VACUUM skipped:', e);
+    }
+
+    return {
+      expiredTasksRemoved,
+      zeroMilkEntriesRemoved,
+      wasteTablesDropped: true,
+      vacuumed,
     };
   }
 }

@@ -536,9 +536,13 @@ export class LocalAppService {
     return this.auditBackupService.getDatabaseHealth();
   }
 
-  async getAuditLogs() {
+  async cleanDatabase() {
     await this.ensureInit();
-    return this.auditRepo.listLogs();
+    return this.auditBackupService.cleanDatabase();
+  }
+
+  async getAuditLogs() {
+    return [];
   }
 
   validateBackup(content: any) {
@@ -617,12 +621,9 @@ export class LocalAppService {
     await this.ensureInit();
     const tables = [
       'animals',
-      'animal_identifiers',
-      'status_history',
       'milk_shifts',
       'milk_total_entries',
       'milk_individual_entries',
-      'milk_corrections_audit',
       'feed_transactions',
       'inventory_transactions',
       'inventory_items',
@@ -637,7 +638,6 @@ export class LocalAppService {
       'workers',
       'expenses',
       'farm_tasks',
-      'audit_logs',
       'attachment_metadata',
     ];
     this.db.run('PRAGMA foreign_keys = OFF;');

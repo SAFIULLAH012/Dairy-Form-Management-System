@@ -49,27 +49,6 @@ export const migrations: Migration[] = [
           updated_at TEXT NOT NULL
         );
 
-        CREATE TABLE IF NOT EXISTS animal_identifiers (
-          id TEXT PRIMARY KEY,
-          animal_id TEXT NOT NULL,
-          type TEXT NOT NULL,
-          value TEXT NOT NULL UNIQUE,
-          FOREIGN KEY (animal_id) REFERENCES animals(id)
-        );
-
-        CREATE TABLE IF NOT EXISTS status_history (
-          id TEXT PRIMARY KEY,
-          animal_id TEXT NOT NULL,
-          change_type TEXT NOT NULL,
-          old_value TEXT,
-          new_value TEXT,
-          date TEXT NOT NULL,
-          reason TEXT,
-          user_name TEXT,
-          created_at TEXT NOT NULL,
-          FOREIGN KEY (animal_id) REFERENCES animals(id)
-        );
-
         CREATE TABLE IF NOT EXISTS groups_list (
           name TEXT PRIMARY KEY
         );
@@ -356,18 +335,6 @@ export const migrations: Migration[] = [
           updated_at TEXT NOT NULL
         );
 
-        CREATE TABLE IF NOT EXISTS audit_logs (
-          id TEXT PRIMARY KEY,
-          timestamp TEXT NOT NULL,
-          action TEXT NOT NULL,
-          module TEXT NOT NULL,
-          record_id TEXT NOT NULL,
-          old_values TEXT,
-          new_values TEXT,
-          reason TEXT,
-          user_name TEXT NOT NULL
-        );
-
         CREATE TABLE IF NOT EXISTS attachment_metadata (
           id TEXT PRIMARY KEY,
           entity_type TEXT NOT NULL,
@@ -417,8 +384,6 @@ export const migrations: Migration[] = [
         CREATE INDEX IF NOT EXISTS idx_animal_tag2 ON animals(tag2);
         CREATE INDEX IF NOT EXISTS idx_animal_sex_status ON animals(sex, status);
         CREATE INDEX IF NOT EXISTS idx_animal_group ON animals(group_name);
-        CREATE INDEX IF NOT EXISTS idx_animal_identifiers_val ON animal_identifiers(value);
-        CREATE INDEX IF NOT EXISTS idx_status_hist_anim ON status_history(animal_id);
         CREATE INDEX IF NOT EXISTS idx_milk_tot_date ON milk_total_entries(date);
         CREATE INDEX IF NOT EXISTS idx_milk_tot_shift ON milk_total_entries(date, shift);
         CREATE INDEX IF NOT EXISTS idx_milk_ind_date_shift ON milk_individual_entries(date, shift);
@@ -443,8 +408,6 @@ export const migrations: Migration[] = [
         CREATE INDEX IF NOT EXISTS idx_expenses_cat ON expenses(category);
         CREATE INDEX IF NOT EXISTS idx_tasks_due ON farm_tasks(due_date, status);
         CREATE INDEX IF NOT EXISTS idx_tasks_auto ON farm_tasks(auto_key);
-        CREATE INDEX IF NOT EXISTS idx_audit_time ON audit_logs(timestamp);
-        CREATE INDEX IF NOT EXISTS idx_audit_module ON audit_logs(module, record_id);
         CREATE INDEX IF NOT EXISTS idx_attach_entity ON attachment_metadata(entity_type, entity_id);
       `);
     },
@@ -452,26 +415,8 @@ export const migrations: Migration[] = [
   {
     version: 3,
     name: '003_milk_corrections_audit',
-    up: (db: IDatabaseAdapter) => {
-      db.exec(`
-        -- Dedicated table for tracking shift unlocking and milk value corrections
-        CREATE TABLE IF NOT EXISTS milk_corrections_audit (
-          id TEXT PRIMARY KEY,
-          date TEXT NOT NULL,
-          shift TEXT NOT NULL,
-          animal_id TEXT,
-          original_litres REAL,
-          corrected_litres REAL,
-          original_fat REAL,
-          corrected_fat REAL,
-          original_snf REAL,
-          corrected_snf REAL,
-          reason TEXT NOT NULL,
-          user_name TEXT NOT NULL,
-          timestamp TEXT NOT NULL
-        );
-        CREATE INDEX IF NOT EXISTS idx_milk_corr_date ON milk_corrections_audit(date, shift);
-      `);
+    up: (_db: IDatabaseAdapter) => {
+      // Deprecated waste table removed
     },
   },
   {
@@ -499,6 +444,29 @@ export const migrations: Migration[] = [
         db.exec(`ALTER TABLE inventory_items ADD COLUMN total_value REAL DEFAULT 0;`);
       } catch (err) {
         console.log('Column total_value may already exist');
+      }
+    },
+  },
+  {
+    version: 6,
+    name: '006_cleanup_waste_and_unique_tags',
+    up: (db: IDatabaseAdapter) => {
+      // Drop redundant/waste tables on existing databases
+      db.exec(`
+        DROP TABLE IF EXISTS animal_identifiers;
+        DROP TABLE IF EXISTS status_history;
+        DROP TABLE IF EXISTS audit_logs;
+        DROP TABLE IF EXISTS milk_corrections_audit;
+      `);
+      // Enforce unique case-insensitive tag1 at database level
+      try {
+        db.exec(`
+          CREATE UNIQUE INDEX IF NOT EXISTS idx_animals_unique_tag1
+          ON animals(UPPER(tag1))
+          WHERE tag1 IS NOT NULL AND TRIM(tag1) != '';
+        `);
+      } catch (err) {
+        console.warn('Could not create unique tag1 index (existing duplicate tags may exist):', err);
       }
     },
   },

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/api.ts';
+import { ExcelExportService } from '../domain/services/ExcelExportService.ts';
 import { Modal } from '../components/Modal.tsx';
 import {
   Settings,
@@ -8,7 +9,6 @@ import {
   Upload,
   Database,
   Layers,
-  History,
   AlertTriangle,
   CheckCircle,
   Trash2,
@@ -18,16 +18,18 @@ import {
   Plus,
   Server,
   RefreshCw,
+  FileSpreadsheet,
+  Sparkles,
 } from 'lucide-react';
 
 export const SettingsPage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'farm' | 'groups' | 'shifts' | 'health' | 'backup' | 'audit' | 'danger'>('farm');
+  const [activeTab, setActiveTab] = useState<'farm' | 'groups' | 'shifts' | 'health' | 'backup' | 'danger'>('farm');
   const [settings, setSettings] = useState<any | null>(null);
   const [groups, setGroups] = useState<string[]>([]);
   const [shifts, setShifts] = useState<any[]>([]);
   const [healthData, setHealthData] = useState<any | null>(null);
-  const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [cleaning, setCleaning] = useState(false);
 
   // Groups Form
   const [newGroupInput, setNewGroupInput] = useState('');
@@ -50,17 +52,15 @@ export const SettingsPage: React.FC = () => {
   const loadAll = async () => {
     try {
       setLoading(true);
-      const [s, g, h, a, sh] = await Promise.all([
+      const [s, g, h, sh] = await Promise.all([
         api.getSettings(),
         api.getGroups(),
         api.getDatabaseHealth(),
-        api.getAuditLogs(),
         api.getMilkShifts().catch(() => []),
       ]);
       setSettings(s);
       setGroups(g);
       setHealthData(h);
-      setAuditLogs(a);
       setShifts(sh || []);
     } catch (err) {
       console.error('Error loading settings:', err);
@@ -198,6 +198,41 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
+  const handleDownloadExcelBackup = async () => {
+    try {
+      setLoading(true);
+      const backupData = await api.exportBackup();
+      const filename = ExcelExportService.exportFullBackupToExcel(
+        settings?.farmName || 'BA_Dairy_Farm',
+        backupData.data
+      );
+      alert(`✅ Excel Backup exported successfully!\nFile: ${filename}`);
+    } catch (err: any) {
+      alert('Failed to generate Excel backup: ' + (err.message || err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCleanDatabase = async () => {
+    try {
+      setCleaning(true);
+      const res = await api.cleanDatabase();
+      await loadAll();
+      alert(
+        `✅ Database Cleaned & Optimized!\n\n` +
+        `• Expired scheduled tasks removed: ${res.expiredTasksRemoved}\n` +
+        `• Zero-litre milk entries cleaned: ${res.zeroMilkEntriesRemoved}\n` +
+        `• Waste tables removed: ${res.wasteTablesDropped ? 'Yes' : 'No'}\n` +
+        `• SQLite VACUUM compacted: ${res.vacuumed ? 'Yes' : 'Skipped'}`
+      );
+    } catch (err: any) {
+      alert('Database cleanup failed: ' + (err.message || err));
+    } finally {
+      setCleaning(false);
+    }
+  };
+
   const handleConfirmRestore = async () => {
     if (!restorePayload) return;
     const confirmed = window.confirm(
@@ -247,7 +282,6 @@ export const SettingsPage: React.FC = () => {
     { id: 'shifts', label: 'Milking Shifts', icon: Milk },
     { id: 'health', label: 'System Health', icon: Database },
     { id: 'backup', label: 'Backup & Restore', icon: Download },
-    { id: 'audit', label: 'Audit Logs', icon: History },
     { id: 'danger', label: 'Danger Zone', icon: AlertTriangle },
   ];
 
@@ -569,7 +603,28 @@ export const SettingsPage: React.FC = () => {
               </div>
               <div className="text-[#124B38]">• Orphan Health Records: {healthData.integrity.orphanHealthCases}</div>
               <div className="text-[#124B38]">• Orphan Breeding Records: {healthData.integrity.orphanBreedingRecords}</div>
-              <div className="text-[11px] text-[#77827B] pt-1">Last Audited: {healthData.lastOperationTimestamp}</div>
+              <div className="text-[11px] text-[#77827B] pt-1">Last Checked: {healthData.lastOperationTimestamp}</div>
+            </div>
+
+            <div className="p-4 bg-[#F5F7F6] border border-[#E7ECE8] rounded-[16px] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div>
+                <h4 className="font-bold text-xs text-[#202923] flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-[#124B38]" />
+                  1-Click Clean & Optimize Database
+                </h4>
+                <p className="text-[11px] text-[#77827B] mt-0.5">
+                  Removes expired scheduled tasks, 0-litre milk entries, and compacts the SQLite database file.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={cleaning}
+                onClick={handleCleanDatabase}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-[#124B38] hover:bg-[#0C382B] disabled:opacity-50 text-white text-xs font-bold rounded-xl cursor-pointer shadow-sm transition-colors shrink-0"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                {cleaning ? 'Cleaning...' : 'Clean & Optimize Now'}
+              </button>
             </div>
           </div>
         )}
@@ -578,9 +633,9 @@ export const SettingsPage: React.FC = () => {
         {activeTab === 'backup' && (
           <div className="bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] p-5 space-y-4">
             <div className="border-b border-[#E7ECE8] pb-3">
-              <h3 className="font-bold text-sm text-[#202923]">Versioned Complete Backup & Disaster Recovery</h3>
+              <h3 className="font-bold text-sm text-[#202923]">Complete Farm Backup & Disaster Recovery</h3>
               <p className="text-xs text-[#77827B] mt-0.5">
-                Exports entire SQLite database — herds, shifts, invoices, audit logs — into a portable versioned JSON backup.
+                Export your complete farm database into a multi-sheet Excel (.xlsx) workbook for viewing/reporting, or a portable JSON backup for full restore.
               </p>
             </div>
 
@@ -589,21 +644,31 @@ export const SettingsPage: React.FC = () => {
               <div className="p-4 bg-[#F5F7F6] border border-[#E7ECE8] rounded-[16px] space-y-3">
                 <div className="flex items-center gap-2">
                   <div className="w-9 h-9 rounded-xl bg-[#DDF5E9] flex items-center justify-center">
-                    <Download className="w-4 h-4 text-[#124B38]" />
+                    <FileSpreadsheet className="w-4 h-4 text-[#124B38]" />
                   </div>
                   <div>
                     <h4 className="font-bold text-xs text-[#202923]">Export Full Backup</h4>
-                    <p className="text-[10px] text-[#77827B]">Download a verified JSON backup to your computer</p>
+                    <p className="text-[10px] text-[#77827B]">Download multi-sheet Excel (.xlsx) or JSON restore file</p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleDownloadBackup}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#124B38] hover:bg-[#0C382B] text-white text-xs font-bold rounded-xl cursor-pointer shadow-sm transition-colors"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Download Backup File
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={handleDownloadExcelBackup}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#124B38] hover:bg-[#0C382B] text-white text-xs font-bold rounded-xl cursor-pointer shadow-sm transition-colors"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    Export Excel Backup (.xlsx)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownloadBackup}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white hover:bg-[#E7ECE8]/60 text-[#202923] border border-[#E7ECE8] text-xs font-bold rounded-xl cursor-pointer transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    JSON Backup
+                  </button>
+                </div>
               </div>
 
               {/* Import Card */}
@@ -660,59 +725,7 @@ export const SettingsPage: React.FC = () => {
           </div>
         )}
 
-        {/* TAB 6: Audit Logs */}
-        {activeTab === 'audit' && (
-          <div className="bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden flex flex-col" style={{ maxHeight: 'calc(100vh - 180px)' }}>
-            <div className="p-3.5 bg-[#F5F7F6] border-b border-[#E7ECE8] flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-2 text-xs font-bold text-[#202923]">
-                <History className="w-4 h-4 text-[#124B38]" />
-                <span>Immutable Audit Trail (Last 100 Transactions)</span>
-              </div>
-              <span className="text-[11px] font-semibold text-[#77827B]">{auditLogs.length} Entries</span>
-            </div>
-
-            <div className="flex-1 overflow-y-auto">
-              <table className="w-full text-left text-xs text-[#202923]">
-                <thead className="sticky top-0 z-10 bg-[#F5F7F6] border-b border-[#E7ECE8]">
-                  <tr>
-                    <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Timestamp</th>
-                    <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Action</th>
-                    <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Module</th>
-                    <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Record ID</th>
-                    <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Reason</th>
-                    <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Operator</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E7ECE8]">
-                  {auditLogs.map(log => (
-                    <tr key={log.id} className="hover:bg-[#F1FAF5] transition-colors">
-                      <td className="p-2.5 font-mono text-[11px] text-[#77827B]">{log.timestamp}</td>
-                      <td className="p-2.5">
-                        <span
-                          className={`px-1.5 py-0.5 rounded-lg text-[10px] font-bold ${
-                            log.action === 'CREATE'
-                              ? 'bg-[#DDF5E9] text-[#16A36A]'
-                              : log.action === 'UPDATE'
-                              ? 'bg-[#DBEAFE] text-[#4686D9]'
-                              : 'bg-[#FEF3C7] text-[#E9A23B]'
-                          }`}
-                        >
-                          {log.action}
-                        </span>
-                      </td>
-                      <td className="p-2.5 font-semibold text-[11px] text-[#202923]">{log.module}</td>
-                      <td className="p-2.5 font-mono font-bold text-[11px] text-[#124B38]">{log.recordId}</td>
-                      <td className="p-2.5 text-[11px] text-[#77827B] truncate max-w-xs">{log.reason || '-'}</td>
-                      <td className="p-2.5 text-[11px] text-[#202923]">{log.user}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 7: Danger Zone */}
+        {/* TAB 6: Danger Zone */}
         {activeTab === 'danger' && (
           <div className="bg-white rounded-[20px] border-2 border-rose-200 shadow-[0_1px_3px_rgba(0,0,0,0.03)] p-5 space-y-5">
             <div className="border-b border-rose-100 pb-3">

@@ -87,11 +87,13 @@ export class SQLiteAnimalRepository implements IAnimalRepository {
   }
 
   async findByIdentifier(identifier: string): Promise<Animal | null> {
+    const clean = (identifier || '').trim();
+    if (!clean) return null;
     const row = this.db.get(
-      `SELECT a.* FROM animals a
-       INNER JOIN animal_identifiers i ON a.id = i.animal_id
-       WHERE i.value = ? LIMIT 1`,
-      [identifier]
+      `SELECT * FROM animals
+       WHERE UPPER(id) = UPPER(?) OR UPPER(tag1) = UPPER(?) OR UPPER(cow_number) = UPPER(?) OR UPPER(tag2) = UPPER(?)
+       LIMIT 1`,
+      [clean, clean, clean, clean]
     );
     return row ? mapAnimalRow(row) : null;
   }
@@ -116,12 +118,34 @@ export class SQLiteAnimalRepository implements IAnimalRepository {
     return rows.map(mapAnimalRow);
   }
 
+  private assertUniqueTag(id: string, tag1?: string | null, cowNumber?: string | null, excludeId?: string): void {
+    const candidates = [id, tag1, cowNumber]
+      .map(v => (v || '').trim())
+      .filter(Boolean);
+    for (const tag of candidates) {
+      const sql = excludeId
+        ? `SELECT id, tag1 FROM animals
+           WHERE UPPER(id) != UPPER(?)
+             AND (UPPER(id) = UPPER(?) OR UPPER(tag1) = UPPER(?) OR UPPER(cow_number) = UPPER(?))
+           LIMIT 1`
+        : `SELECT id, tag1 FROM animals
+           WHERE UPPER(id) = UPPER(?) OR UPPER(tag1) = UPPER(?) OR UPPER(cow_number) = UPPER(?)
+           LIMIT 1`;
+      const params = excludeId ? [excludeId, tag, tag, tag] : [tag, tag, tag];
+      const dup = this.db.get<{ id: string; tag1?: string }>(sql, params);
+      if (dup) {
+        throw new Error(`Duplicate tag number "${tag}" is already assigned to animal "${dup.id}".`);
+      }
+    }
+  }
+
   async create(a: Animal): Promise<Animal> {
+    this.assertUniqueTag(a.id, a.tag1, a.cowNumber);
     const createdAt = a.createdAt || new Date().toISOString();
     const updatedAt = a.updatedAt || new Date().toISOString();
     const status = a.status || 'Active';
     this.db.run(
-      `INSERT OR REPLACE INTO animals (
+      `INSERT INTO animals (
         id, cow_number, tag1, tag2, sex, dob, breed, group_name, stage, repro_status,
         milk_status, status, purchase_date, purchase_price, supplier, notes, photo_url,
         dam_id, sire_id, birth_weight, weaning_date, sale_date, sale_price, buyer,
@@ -162,6 +186,7 @@ export class SQLiteAnimalRepository implements IAnimalRepository {
   }
 
   async update(a: Animal): Promise<Animal> {
+    this.assertUniqueTag(a.id, a.tag1, a.cowNumber, a.id);
     this.db.run(
       `UPDATE animals SET
         cow_number = ?, tag1 = ?, tag2 = ?, sex = ?, dob = ?, breed = ?, group_name = ?,
@@ -203,56 +228,25 @@ export class SQLiteAnimalRepository implements IAnimalRepository {
     return a;
   }
 
-  async addStatusHistory(h: StatusHistory): Promise<void> {
-    // Normalise field names — backup files may use camelCase or snake_case
-    const changeType = (h as any).changeType || (h as any).change_type || 'STATUS_CHANGE';
-    const animalId   = (h as any).animalId   || (h as any).animal_id   || '';
-    const oldValue   = (h as any).oldValue   ?? (h as any).old_value   ?? null;
-    const newValue   = (h as any).newValue   ?? (h as any).new_value   ?? null;
-    const createdAt  = (h as any).createdAt  || (h as any).created_at  || new Date().toISOString();
-    const userName   = (h as any).user       || (h as any).user_name   || 'system';
-    const id         = h.id || `sh_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-    this.db.run(
-      `INSERT OR REPLACE INTO status_history (id, animal_id, change_type, old_value, new_value, date, reason, user_name, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, animalId, changeType, oldValue, newValue, h.date, h.reason, userName, createdAt]
-    );
+  async addStatusHistory(_h: StatusHistory): Promise<void> {
+    // Waste table removed
   }
 
-  async getStatusHistory(animalId?: string): Promise<StatusHistory[]> {
-    const sql = animalId
-      ? 'SELECT * FROM status_history WHERE animal_id = ? ORDER BY created_at DESC'
-      : 'SELECT * FROM status_history ORDER BY created_at DESC';
-    const params = animalId ? [animalId] : [];
-    const rows = this.db.all(sql, params);
-    return rows.map(r => ({
-      id: r.id,
-      animalId: r.animal_id,
-      changeType: r.change_type,
-      oldValue: r.old_value,
-      newValue: r.new_value,
-      date: r.date,
-      reason: r.reason,
-      user: r.user_name,
-      createdAt: r.created_at,
-    }));
+  async getStatusHistory(_animalId?: string): Promise<StatusHistory[]> {
+    return [];
   }
 
-  async addIdentifier(i: AnimalIdentifier): Promise<void> {
-    this.db.run(
-      'INSERT OR REPLACE INTO animal_identifiers (id, animal_id, type, value) VALUES (?, ?, ?, ?)',
-      [i.id, i.animalId, i.type, i.value]
-    );
+  async addIdentifier(_i: AnimalIdentifier): Promise<void> {
+    // Waste table removed; identifiers live directly on animals table
   }
 
   async getIdentifiers(animalId: string): Promise<AnimalIdentifier[]> {
-    const rows = this.db.all('SELECT * FROM animal_identifiers WHERE animal_id = ?', [animalId]);
-    return rows.map(r => ({
-      id: r.id,
-      animalId: r.animal_id,
-      type: r.type,
-      value: r.value,
-    }));
+    const row = this.db.get<any>('SELECT id, tag1, tag2, cow_number FROM animals WHERE id = ?', [animalId]);
+    if (!row) return [];
+    const list: AnimalIdentifier[] = [{ id: `${row.id}_PRIMARY`, animalId: row.id, type: 'COW_NUMBER', value: row.id }];
+    if (row.tag1) list.push({ id: `${row.id}_TAG1`, animalId: row.id, type: 'TAG_1', value: row.tag1 });
+    if (row.tag2) list.push({ id: `${row.id}_TAG2`, animalId: row.id, type: 'TAG_2', value: row.tag2 });
+    return list;
   }
 }
 
@@ -434,59 +428,12 @@ export class SQLiteMilkRepository implements IMilkRepository {
     return true;
   }
 
-  async recordCorrection(record: MilkCorrectionRecord): Promise<void> {
-    this.db.run(
-      `INSERT INTO milk_corrections_audit (
-        id, date, shift, animal_id, original_litres, corrected_litres,
-        original_fat, corrected_fat, original_snf, corrected_snf,
-        reason, user_name, timestamp
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        record.id,
-        record.date,
-        record.shift,
-        record.animalId || null,
-        record.originalLitres != null ? record.originalLitres : null,
-        record.correctedLitres != null ? record.correctedLitres : null,
-        record.originalFat != null ? record.originalFat : null,
-        record.correctedFat != null ? record.correctedFat : null,
-        record.originalSnf != null ? record.originalSnf : null,
-        record.correctedSnf != null ? record.correctedSnf : null,
-        record.reason,
-        record.userName,
-        record.timestamp,
-      ]
-    );
+  async recordCorrection(_record: MilkCorrectionRecord): Promise<void> {
+    // Waste table removed
   }
 
-  async listCorrections(date?: string, shift?: string): Promise<MilkCorrectionRecord[]> {
-    let sql = 'SELECT * FROM milk_corrections_audit WHERE 1=1';
-    const params: any[] = [];
-    if (date) {
-      sql += ' AND date = ?';
-      params.push(date);
-    }
-    if (shift) {
-      sql += ' AND shift = ?';
-      params.push(shift);
-    }
-    sql += ' ORDER BY timestamp DESC';
-    const rows = this.db.all(sql, params);
-    return rows.map((r: any) => ({
-      id: r.id,
-      date: r.date,
-      shift: r.shift,
-      animalId: r.animal_id,
-      originalLitres: r.original_litres,
-      correctedLitres: r.corrected_litres,
-      originalFat: r.original_fat,
-      correctedFat: r.corrected_fat,
-      originalSnf: r.original_snf,
-      correctedSnf: r.corrected_snf,
-      reason: r.reason,
-      userName: r.user_name,
-      timestamp: r.timestamp,
-    }));
+  async listCorrections(_date?: string, _shift?: string): Promise<MilkCorrectionRecord[]> {
+    return [];
   }
 }
 
@@ -1544,39 +1491,16 @@ export class SQLiteSettingsRepository implements ISettingsRepository {
 }
 
 export class SQLiteAuditRepository implements IAuditRepository {
-  constructor(private db: IDatabaseAdapter) {}
-
-  async log(audit: AuditLog): Promise<void> {
-    this.db.run(
-      `INSERT INTO audit_logs (id, timestamp, action, module, record_id, old_values, new_values, reason, user_name)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        audit.id,
-        audit.timestamp,
-        audit.action,
-        audit.module,
-        audit.recordId,
-        audit.oldValues ? JSON.stringify(audit.oldValues) : null,
-        audit.newValues ? JSON.stringify(audit.newValues) : null,
-        audit.reason,
-        audit.user,
-      ]
-    );
+  constructor(private db: IDatabaseAdapter) {
+    void this.db;
   }
 
-  async listLogs(limit: number = 100): Promise<AuditLog[]> {
-    const rows = this.db.all('SELECT * FROM audit_logs ORDER BY timestamp DESC LIMIT ?', [limit]);
-    return rows.map(r => ({
-      id: r.id,
-      timestamp: r.timestamp,
-      action: r.action,
-      module: r.module,
-      recordId: r.record_id,
-      oldValues: r.old_values ? JSON.parse(r.old_values) : undefined,
-      newValues: r.new_values ? JSON.parse(r.new_values) : undefined,
-      reason: r.reason,
-      user: r.user_name,
-    }));
+  async log(_audit: AuditLog): Promise<void> {
+    // Waste table removed
+  }
+
+  async listLogs(_limit: number = 100): Promise<AuditLog[]> {
+    return [];
   }
 }
 
