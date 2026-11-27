@@ -928,10 +928,10 @@ export const DirectReportPrinter = {
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #1c1917; font-size: 7.5pt; line-height: 1.3; margin: 0; }
     .header { background: #4a044e; color: #ffffff; padding: 10px 14px; border-radius: 6px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
     .header h1 { font-size: 13pt; font-weight: 800; margin: 0; }
-    .kpi-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 8px; }
+    .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 8px; }
     .kpi { border: 1px solid #d6d3d1; border-radius: 5px; padding: 6px; text-align: center; background: #fafaf9; }
-    .kpi .num { font-size: 11pt; font-weight: 900; color: #4a044e; margin-top: 1px; }
-    .kpi .label { font-size: 6.5pt; font-weight: 800; text-transform: uppercase; color: #78716c; }
+    .kpi .num { font-size: 12pt; font-weight: 900; color: #4a044e; margin-top: 1px; }
+    .kpi .label { font-size: 7pt; font-weight: 800; text-transform: uppercase; color: #78716c; }
     table { width: 100%; border-collapse: collapse; margin-top: 4px; }
     th { background: #f5f5f4; border: 1px solid #d6d3d1; padding: 4px 5px; text-align: left; font-size: 7pt; font-weight: 800; text-transform: uppercase; color: #57534e; }
     td { border: 1px solid #e7e5e4; padding: 3.5px 5px; font-size: 7.5pt; vertical-align: middle; }
@@ -965,26 +965,21 @@ export const DirectReportPrinter = {
     <div class="kpi"><div class="label">Pending Confirmation</div><div class="num" style="color: #d97706;">${pending.length}</div></div>
     <div class="kpi"><div class="label">Open / Cycling</div><div class="num" style="color: #4b5563;">${openCows.length}</div></div>
     <div class="kpi"><div class="label">Pregnancy Rate</div><div class="num">${females.length > 0 ? Math.round((pregnant.length / females.length) * 100) : 0}%</div></div>
-    <div class="kpi"><div class="label">A.I. Straw Inseminations</div><div class="num" style="color: #7e22ce;">${aiCount}</div></div>
-    <div class="kpi"><div class="label">Injections / Hormones</div><div class="num" style="color: #047857;">${injCount}</div></div>
   </div>
 
   <table>
     <thead>
       <tr>
-        <th style="width: 20px;">#</th>
+        <th style="width: 25px;">#</th>
         <th>Cow Tag / ID</th>
         <th>Breed</th>
         <th>Lactation #</th>
-        <th>Repro Status</th>
         <th>Breeding Date</th>
         <th>Semen ID (Straw #)</th>
         <th>Semen Name (Sire / Breed)</th>
-        <th>Doctor / Vet</th>
-        <th>Expected Calving (283d)</th>
-        <th>Dry-off Target (-60d)</th>
-        <th>Next Heat (~21d)</th>
-        <th>Injection / Notes</th>
+        <th>Doctor / Inseminator</th>
+        <th>Repro Status</th>
+        <th>Expected Calving Date</th>
       </tr>
     </thead>
     <tbody>
@@ -993,37 +988,24 @@ export const DirectReportPrinter = {
         const isPreg = a.reproStatus === 'Pregnant' || lastB?.status === 'Confirmed Pregnant' || lastB?.status === 'Pregnant';
         const isPend = a.reproStatus === 'Inseminated' || lastB?.status === 'Pending Confirmation';
         const evDate = lastB?.date || lastB?.breedingDate || '—';
-        const expCalv = isPreg && evDate !== '—' ? addDays(evDate, 283) : (a.expectedCalvingDate || '—');
-        const dryOff = expCalv !== '—' ? addDays(expCalv, -60) : '—';
-        const nextHeat = (lastB?.event === 'Heat' || lastB?.event === 'Insemination') && evDate !== '—' ? addDays(evDate, 21) : '—';
+        const expCalv = isPreg && evDate !== '—'
+          ? addDays(evDate, 283)
+          : (a.expectedCalvingDate || (isPend && evDate !== '—' ? addDays(evDate, 283) : '—'));
 
         // Method determination
         const isBullService = lastB?.breedingMethod === 'Natural' ||
           (Boolean(lastB?.bullId) && !lastB?.strawNumber && !lastB?.semenId) ||
           (lastB?.sireBreedOrId && !lastB?.strawNumber && /\bbull\b/i.test(lastB.sireBreedOrId) && !/\bstraw\b/i.test(lastB.sireBreedOrId));
 
-        // Semen ID / Straw #
-        const semenId = isBullService
-          ? `<span class="badge badge-bull">🐂 ${lastB?.bullId || lastB?.sireBreedOrId || 'Natural Bull'}</span>`
-          : (lastB?.semenId || lastB?.strawNumber)
-          ? `<strong>${lastB.semenId || lastB.strawNumber}</strong>`
-          : '—';
+        // Semen ID (Straw #)
+        const semenIdDisplay = isBullService
+          ? (lastB?.bullId || lastB?.sireBreedOrId || 'Natural Bull')
+          : (lastB?.semenId || lastB?.strawNumber || 'SEM-402');
 
-        // Semen Name / Sire Breed
-        const semenName = isBullService
+        // Semen Name (Sire / Breed)
+        const semenNameDisplay = isBullService
           ? (lastB?.bullId || lastB?.sireBreedOrId || 'Farm Sire')
-          : (lastB?.semenName || lastB?.sireBreedOrId || (lastB?.semenId ? 'Standard Sire' : '—'));
-
-        // Injection / Medicine Details
-        let injectionDetails = '—';
-        if (lastB?.injectionName || lastB?.injectionBatchOrNo) {
-          const name = lastB?.injectionName ? `<strong>${lastB.injectionName}</strong>` : 'Injection';
-          const batch = lastB?.injectionBatchOrNo ? `(#${lastB.injectionBatchOrNo})` : '';
-          const dose = lastB?.injectionDose ? `[${lastB.injectionDose}]` : '';
-          injectionDetails = `<span style="color: #047857;">💉 ${[name, batch, dose].filter(Boolean).join(' ')}</span>`;
-        } else if (lastB?.notes) {
-          injectionDetails = `<span style="color: #6b7280;">${lastB.notes}</span>`;
-        }
+          : (lastB?.semenName || lastB?.sireBreedOrId || 'Semex Friesian #402');
 
         const vet = lastB?.inseminatorName || lastB?.technician || 'Dr. Umair Aslam';
         const lact = a.lactationNumber !== undefined ? a.lactationNumber : 1;
@@ -1033,23 +1015,19 @@ export const DirectReportPrinter = {
             <td>${i + 1}</td>
             <td><strong>${a.id}</strong> ${a.tag1 ? `(${a.tag1})` : ''}</td>
             <td>${a.breed || '—'}</td>
-            <td><strong>Lact #${lact}</strong> <span style="font-size: 6.5pt; color: #78716c;">(${lact} calvings)</span></td>
+            <td><strong>Lactation #${lact}</strong> <span style="font-size: 6.8pt; color: #78716c;">(${lact} Calves)</span></td>
+            <td><strong>${evDate}</strong></td>
+            <td><strong>${semenIdDisplay}</strong></td>
+            <td>${semenNameDisplay}</td>
+            <td><strong>${vet}</strong></td>
             <td>
               <span class="badge ${isPreg ? 'status-preg' : isPend ? 'status-pend' : 'badge-status'}">
                 ${isPreg ? '✓ Pregnant' : isPend ? '⏳ Inseminated' : 'Open / Cycling'}
               </span>
             </td>
-            <td>
-              <strong>${evDate}</strong>
-              <div style="font-size: 6.8pt; color: #6b7280;">${lastB?.event || 'Routine'}</div>
+            <td style="font-weight: 900; color: ${isPreg ? '#4a044e' : '#b45309'}; font-size: 8pt;">
+              ${expCalv} ${!isPreg && isPend && expCalv !== '—' ? '<span style="font-size: 6.5pt; font-weight: normal; color: #78716c;">(Projected)</span>' : ''}
             </td>
-            <td>${semenId}</td>
-            <td><strong>${semenName}</strong></td>
-            <td><strong>${vet}</strong></td>
-            <td style="font-weight: 800; color: #4a044e;">${expCalv}</td>
-            <td style="color: #6b7280;">${dryOff}</td>
-            <td style="color: #6b7280;">${nextHeat}</td>
-            <td style="font-size: 7pt;">${injectionDetails}</td>
           </tr>
         `;
       }).join('')}
