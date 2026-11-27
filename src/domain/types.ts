@@ -208,19 +208,27 @@ export type BreedingEventType =
   | 'Dry-off'
   | 'Other';
 
+export type BreedingMethod = 'AI' | 'Natural' | 'Hormone' | 'Other';
+
 export interface BreedingRecord {
   id: string;
   animalId: string;
   date: string;
   event: BreedingEventType;
+  breedingMethod?: BreedingMethod;
   sireBreedOrId?: string;
+  strawNumber?: string;
+  bullId?: string;
+  injectionName?: string;
+  injectionBatchOrNo?: string;
+  injectionDose?: string;
   inseminatorName?: string;
   expectedCalvingDate?: string; // Insemination + 283 days
   recommendedDryOffDate?: string; // Expected Calving - 60 days
   expectedNextHeatDate?: string; // Last Heat + ~21 days
   actualCalvingDate?: string;
   followUpDate?: string;
-  status: 'Recorded' | 'Pending' | 'Completed';
+  status: 'Recorded' | 'Pending' | 'Completed' | string;
   notes?: string;
   createdAt: string;
 }

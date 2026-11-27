@@ -905,63 +905,86 @@ export const DirectReportPrinter = {
 
     const openCows = females.filter((a: any) => !pregnant.some((p: any) => p.id === a.id) && !pending.some((pe: any) => pe.id === a.id));
 
+    const aiCount = (breedingRecords || []).filter((b: any) =>
+      b.breedingMethod === 'AI' || b.strawNumber || (b.event === 'Insemination' && !b.bullId)
+    ).length;
+
+    const naturalBullCount = (breedingRecords || []).filter((b: any) =>
+      b.breedingMethod === 'Natural' || b.bullId || (b.sireBreedOrId && b.sireBreedOrId.toLowerCase().includes('bull'))
+    ).length;
+
+    const injCount = (breedingRecords || []).filter((b: any) =>
+      b.injectionName || b.injectionBatchOrNo || (b.notes && /injection|dalmazin|conceptal|lutalyse|receptal|fertagyl|cidr|pgf/i.test(b.notes))
+    ).length;
+
     const html = `
 <!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Breeding &amp; Pregnancy Report</title>
+  <title>Breeding &amp; Pregnancy Audit Dossier</title>
   <style>
-    @page { size: A4 landscape; margin: 10mm; }
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #1c1917; font-size: 8pt; line-height: 1.35; margin: 0; }
-    .header { background: #581c87; color: #ffffff; padding: 10px 14px; border-radius: 6px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+    @page { size: A4 landscape; margin: 8mm; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #1c1917; font-size: 7.5pt; line-height: 1.3; margin: 0; }
+    .header { background: #4a044e; color: #ffffff; padding: 10px 14px; border-radius: 6px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
     .header h1 { font-size: 13pt; font-weight: 800; margin: 0; }
-    .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
-    .kpi { border: 1px solid #d6d3d1; border-radius: 6px; padding: 7px; text-align: center; background: #fafaf9; }
-    .kpi .num { font-size: 13pt; font-weight: 900; color: #581c87; margin-top: 2px; }
-    .kpi .label { font-size: 7pt; font-weight: 800; text-transform: uppercase; color: #78716c; }
-    table { width: 100%; border-collapse: collapse; margin-top: 6px; }
-    th { background: #f5f5f4; border: 1px solid #d6d3d1; padding: 4px 6px; text-align: left; font-size: 7.5pt; font-weight: 800; text-transform: uppercase; color: #57534e; }
-    td { border: 1px solid #e7e5e4; padding: 4px 6px; font-size: 8pt; }
+    .kpi-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 8px; }
+    .kpi { border: 1px solid #d6d3d1; border-radius: 5px; padding: 6px; text-align: center; background: #fafaf9; }
+    .kpi .num { font-size: 11pt; font-weight: 900; color: #4a044e; margin-top: 1px; }
+    .kpi .label { font-size: 6.5pt; font-weight: 800; text-transform: uppercase; color: #78716c; }
+    table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+    th { background: #f5f5f4; border: 1px solid #d6d3d1; padding: 4px 5px; text-align: left; font-size: 7pt; font-weight: 800; text-transform: uppercase; color: #57534e; }
+    td { border: 1px solid #e7e5e4; padding: 3.5px 5px; font-size: 7.5pt; vertical-align: middle; }
     tr:nth-child(even) { background: #fafaf9; }
     .preg { background: #fdf4ff !important; font-weight: 600; }
     .pend { background: #fffbeb !important; }
-    .footer { border-top: 1px solid #d6d3d1; padding-top: 4px; margin-top: 8px; font-size: 7.5pt; color: #78716c; display: flex; justify-content: space-between; }
+    .badge { display: inline-block; padding: 1.5px 4.5px; border-radius: 4px; font-size: 6.8pt; font-weight: 700; }
+    .badge-bull { background: #e0f2fe; color: #0369a1; border: 0.5px solid #bae6fd; }
+    .badge-ai { background: #f3e8ff; color: #7e22ce; border: 0.5px solid #e9d5ff; }
+    .badge-inj { background: #ecfdf5; color: #047857; border: 0.5px solid #a7f3d0; }
+    .badge-status { background: #f3f4f6; color: #374151; }
+    .status-preg { background: #dcfce7; color: #15803d; border: 0.5px solid #bbf7d0; }
+    .status-pend { background: #fef3c7; color: #b45309; border: 0.5px solid #fde68a; }
+    .footer { border-top: 1px solid #d6d3d1; padding-top: 4px; margin-top: 6px; font-size: 7pt; color: #78716c; display: flex; justify-content: space-between; }
   </style>
 </head>
 <body>
   <div class="header">
     <div>
       <h1>${farmName}</h1>
-      <div style="font-size: 8pt; color: #e9d5ff;">Breeding, Gestation &amp; Pregnancy Audit Dossier</div>
+      <div style="font-size: 8pt; color: #f5d0fe;">Cattle Breeding, Insemination &amp; Pregnancy Audit Dossier</div>
     </div>
     <div style="text-align: right;">
-      <div style="font-size: 9pt; font-weight: 800;">Total Female Herd: ${females.length}</div>
-      <div style="font-size: 7.5pt; color: #e9d5ff;">Printed: ${new Date().toLocaleDateString('en-PK')}</div>
+      <div style="font-size: 8.5pt; font-weight: 800;">Total Female Herd: ${females.length}</div>
+      <div style="font-size: 7pt; color: #f5d0fe;">Scope: ${start} to ${end} | Printed: ${new Date().toLocaleDateString('en-PK')}</div>
     </div>
   </div>
 
   <div class="kpi-row">
     <div class="kpi"><div class="label">Confirmed Pregnant</div><div class="num" style="color: #16a34a;">${pregnant.length}</div></div>
     <div class="kpi"><div class="label">Pending Confirmation</div><div class="num" style="color: #d97706;">${pending.length}</div></div>
-    <div class="kpi"><div class="label">Open / Cycling</div><div class="num">${openCows.length}</div></div>
+    <div class="kpi"><div class="label">Open / Cycling</div><div class="num" style="color: #4b5563;">${openCows.length}</div></div>
     <div class="kpi"><div class="label">Pregnancy Rate</div><div class="num">${females.length > 0 ? Math.round((pregnant.length / females.length) * 100) : 0}%</div></div>
+    <div class="kpi"><div class="label">A.I. Straw Inseminations</div><div class="num" style="color: #7e22ce;">${aiCount}</div></div>
+    <div class="kpi"><div class="label">Injections / Hormones</div><div class="num" style="color: #047857;">${injCount}</div></div>
   </div>
 
   <table>
     <thead>
       <tr>
-        <th style="width: 25px;">#</th>
+        <th style="width: 20px;">#</th>
         <th>Tag / ID</th>
         <th>Breed</th>
         <th>Repro Status</th>
-        <th>Milk Status</th>
-        <th>Last Event</th>
-        <th>Event Date</th>
+        <th>Last Event &amp; Date</th>
+        <th>Service Method</th>
+        <th>Semen Straw # / Bull Tag</th>
+        <th>Injection / Medicine &amp; Batch #</th>
+        <th>Doctor / Vet</th>
         <th>Expected Calving (283d)</th>
         <th>Dry-off Target (-60d)</th>
-        <th>Next Heat Check (~21d)</th>
-        <th>Sire / Tech</th>
+        <th>Next Heat (~21d)</th>
+        <th>Notes / Protocol</th>
       </tr>
     </thead>
     <tbody>
@@ -974,19 +997,65 @@ export const DirectReportPrinter = {
         const dryOff = expCalv !== '—' ? addDays(expCalv, -60) : '—';
         const nextHeat = (lastB?.event === 'Heat' || lastB?.event === 'Insemination') && evDate !== '—' ? addDays(evDate, 21) : '—';
 
+        // Method determination
+        const isBullService = lastB?.breedingMethod === 'Natural' ||
+          (Boolean(lastB?.bullId) && !lastB?.strawNumber) ||
+          (lastB?.sireBreedOrId && !lastB?.strawNumber && /\bbull\b/i.test(lastB.sireBreedOrId) && !/\bstraw\b/i.test(lastB.sireBreedOrId));
+
+        const methodBadge = isBullService
+          ? `<span class="badge badge-bull">🐂 Natural Bull</span>`
+          : (lastB?.strawNumber || lastB?.event === 'Insemination' || lastB?.breedingMethod === 'AI')
+          ? `<span class="badge badge-ai">💉 A.I. Straw</span>`
+          : (lastB?.injectionName || lastB?.breedingMethod === 'Hormone')
+          ? `<span class="badge badge-inj">💉 Hormone Inj</span>`
+          : `<span class="badge badge-status">${lastB?.event || 'Normal'}</span>`;
+
+        // Semen Straw vs Natural Bull details
+        let sireDetails = '—';
+        if (isBullService) {
+          const bId = lastB?.bullId || lastB?.sireBreedOrId || lastB?.sire || 'Farm Bull';
+          sireDetails = `<strong>🐂 Bull:</strong> ${bId}`;
+        } else if (lastB?.strawNumber || lastB?.sireBreedOrId || lastB?.sire) {
+          const straw = lastB?.strawNumber ? `<strong>Straw #:</strong> ${lastB.strawNumber}` : '';
+          const sire = lastB?.sireBreedOrId || lastB?.sire || '';
+          sireDetails = [straw, sire ? `(${sire})` : ''].filter(Boolean).join(' ') || 'Standard Straw';
+        }
+
+        // Injection / Medicine Details
+        let injectionDetails = '—';
+        if (lastB?.injectionName || lastB?.injectionBatchOrNo) {
+          const name = lastB?.injectionName ? `<strong>${lastB.injectionName}</strong>` : 'Injection';
+          const batch = lastB?.injectionBatchOrNo ? `Batch/No: ${lastB.injectionBatchOrNo}` : '';
+          const dose = lastB?.injectionDose ? `(${lastB.injectionDose})` : '';
+          injectionDetails = `<span style="color: #047857;">💉 ${[name, batch, dose].filter(Boolean).join(' ')}</span>`;
+        } else if (lastB?.notes && /dalmazin|conceptal|lutalyse|receptal|fertagyl|cidr|pgf|injection/i.test(lastB.notes)) {
+          injectionDetails = `<span style="color: #047857;">💉 ${lastB.notes}</span>`;
+        }
+
+        const vet = lastB?.inseminatorName || lastB?.technician || '—';
+
         return `
           <tr class="${isPreg ? 'preg' : isPend ? 'pend' : ''}">
             <td>${i + 1}</td>
             <td><strong>${a.id}</strong> ${a.tag1 ? `(${a.tag1})` : ''}</td>
             <td>${a.breed || '—'}</td>
-            <td><strong>${a.reproStatus || (isPreg ? 'Pregnant' : isPend ? 'Inseminated' : 'Open')}</strong></td>
-            <td>${a.milkStatus || '—'}</td>
-            <td>${lastB?.event || '—'}</td>
-            <td>${evDate}</td>
-            <td style="font-weight: 800; color: #581c87;">${expCalv}</td>
-            <td>${dryOff}</td>
-            <td>${nextHeat}</td>
-            <td>${lastB?.sire || lastB?.technician || '—'}</td>
+            <td>
+              <span class="badge ${isPreg ? 'status-preg' : isPend ? 'status-pend' : 'badge-status'}">
+                ${isPreg ? '✓ Pregnant' : isPend ? '⏳ Inseminated' : 'Open / Cycling'}
+              </span>
+            </td>
+            <td>
+              <strong>${lastB?.event || '—'}</strong>
+              <div style="font-size: 7pt; color: #6b7280;">${evDate}</div>
+            </td>
+            <td>${methodBadge}</td>
+            <td>${sireDetails}</td>
+            <td>${injectionDetails}</td>
+            <td>${vet}</td>
+            <td style="font-weight: 800; color: #4a044e;">${expCalv}</td>
+            <td style="color: #6b7280;">${dryOff}</td>
+            <td style="color: #6b7280;">${nextHeat}</td>
+            <td style="font-size: 7pt; color: #6b7280;">${lastB?.notes || '—'}</td>
           </tr>
         `;
       }).join('')}
@@ -994,8 +1063,8 @@ export const DirectReportPrinter = {
   </table>
 
   <div class="footer">
-    <span>${farmName} — Reproduction Management Dossier</span>
-    <span>Pregnant: ${pregnant.length} | Pending: ${pending.length} | Total: ${females.length}</span>
+    <span>${farmName} — Certified Herd Reproduction &amp; Insemination Dossier</span>
+    <span>Pregnant: ${pregnant.length} | Pending: ${pending.length} | A.I. Straws: ${aiCount} | Total Females: ${females.length}</span>
     <span>Printed: ${new Date().toLocaleString('en-PK')}</span>
   </div>
 </body>

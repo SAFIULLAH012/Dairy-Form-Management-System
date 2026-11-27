@@ -258,28 +258,63 @@ export const AnimalProfileModal: React.FC<AnimalProfileModalProps> = ({ animalId
               {latestInsemination ? (
                 <div className="space-y-3">
                   {/* Semen & Insemination Details */}
-                  <div className="bg-purple-50/70 border border-purple-100 rounded-lg p-3 text-xs space-y-1.5">
-                    <div className="font-bold text-purple-950 flex items-center justify-between">
-                      <span>💉 Semen Insemination (A.I. Teeka) Details</span>
-                      <span className="text-[11px] font-normal text-purple-700">
-                        {daysSinceAI} days ago ({aiDate})
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-stone-700 pt-1">
-                      <div>
-                        <span className="text-stone-400 block text-[10px]">Sire / Bull ID</span>
-                        <span className="font-bold">{latestInsemination.sireBreedOrId || latestInsemination.sireId || 'Standard Straw'}</span>
+                  {(() => {
+                    const isBull = latestInsemination.breedingMethod === 'Natural' ||
+                      (Boolean(latestInsemination.bullId) && !latestInsemination.strawNumber) ||
+                      (latestInsemination.sireBreedOrId && !latestInsemination.strawNumber && /\bbull\b/i.test(latestInsemination.sireBreedOrId) && !/\bstraw\b/i.test(latestInsemination.sireBreedOrId));
+
+                    return (
+                      <div className="bg-purple-50/70 border border-purple-100 rounded-lg p-3 text-xs space-y-1.5">
+                        <div className="font-bold text-purple-950 flex items-center justify-between">
+                          <span>{isBull ? '🐂 Natural Service Bull Details' : '💉 Semen Insemination (A.I. Teeka) Details'}</span>
+                          <span className="text-[11px] font-normal text-purple-700">
+                            {daysSinceAI} days ago ({aiDate})
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-stone-700 pt-1">
+                          {isBull ? (
+                            <div>
+                              <span className="text-stone-400 block text-[10px]">Natural Bull Tag / ID</span>
+                              <span className="font-bold text-sky-900">🐂 {latestInsemination.bullId || latestInsemination.sireBreedOrId || 'Farm Bull'}</span>
+                            </div>
+                          ) : (
+                            <>
+                              <div>
+                                <span className="text-stone-400 block text-[10px]">A.I. Straw #</span>
+                                <span className="font-bold text-purple-900">{latestInsemination.strawNumber || 'Standard Straw'}</span>
+                              </div>
+                              <div>
+                                <span className="text-stone-400 block text-[10px]">Sire Breed / ID</span>
+                                <span className="font-bold">{latestInsemination.sireBreedOrId || latestInsemination.sireId || '—'}</span>
+                              </div>
+                            </>
+                          )}
+                          <div>
+                            <span className="text-stone-400 block text-[10px]">Inseminator / Vet</span>
+                            <span className="font-bold">{latestInsemination.inseminatorName || 'Staff Inseminator'}</span>
+                          </div>
+                          <div>
+                            <span className="text-stone-400 block text-[10px]">Breeding Status</span>
+                            <span className="font-bold text-purple-800">{latestInsemination.status || 'Pending Check'}</span>
+                          </div>
+                        </div>
+
+                        {/* Optional Injection details */}
+                        {(latestInsemination.injectionName || latestInsemination.injectionBatchOrNo) && (
+                          <div className="mt-1.5 pt-1.5 border-t border-purple-200/60 flex items-center gap-2 text-[11px] text-emerald-800 font-semibold">
+                            <span>💉 Injection Administered:</span>
+                            <span className="font-bold">{latestInsemination.injectionName}</span>
+                            {latestInsemination.injectionBatchOrNo && (
+                              <span className="text-stone-500">(Batch #{latestInsemination.injectionBatchOrNo})</span>
+                            )}
+                            {latestInsemination.injectionDose && (
+                              <span className="text-stone-600">[{latestInsemination.injectionDose}]</span>
+                            )}
+                          </div>
+                        )}
                       </div>
-                      <div>
-                        <span className="text-stone-400 block text-[10px]">Inseminator / Vet</span>
-                        <span className="font-bold">{latestInsemination.inseminatorName || 'Staff Inseminator'}</span>
-                      </div>
-                      <div>
-                        <span className="text-stone-400 block text-[10px]">Breeding Status</span>
-                        <span className="font-bold text-purple-800">{latestInsemination.status || 'Pending Check'}</span>
-                      </div>
-                    </div>
-                  </div>
+                    );
+                  })()}
 
                   {/* If Pregnant: Full Gestation Countdown & Progress */}
                   {isPregnant ? (
