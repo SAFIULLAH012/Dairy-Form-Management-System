@@ -1043,4 +1043,218 @@ export const DirectReportPrinter = {
 </html>`;
     printHtmlViaIframe(html);
   },
+
+  // ── 9. WORKER SALARY SLIP & ADVANCE SETTLEMENT (PRINTABLE) ────────────────
+  async printWorkerSalarySlip(worker: any, details: {
+    salaryDate: string;
+    period: string;
+    baseSalary: number;
+    advanceBefore: number;
+    advanceDeducted: number;
+    bonus: number;
+    netPaid: number;
+    remainingAdvance: number;
+    notes?: string;
+  }) {
+    const settings = await api.getSettings().catch(() => null);
+    const farmName = settings?.farmName || 'BA Dairy Farm';
+
+    const html = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Worker Salary Voucher - ${worker.name}</title>
+  <style>
+    @page { size: A5 landscape; margin: 6mm; }
+    * { box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #1c1917; font-size: 8.5pt; line-height: 1.35; margin: 0; padding: 4px; }
+    .slip { border: 1.5px solid #103b2a; border-radius: 8px; padding: 12px; background: #fff; }
+    .header { background: #103b2a; color: white; padding: 10px 14px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .header h1 { margin: 0; font-size: 13pt; font-weight: 800; }
+    .info-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; background: #fafaf9; border: 1px solid #e7e5e4; border-radius: 6px; padding: 8px 12px; margin-bottom: 10px; }
+    .info-lbl { font-size: 7pt; font-weight: 800; text-transform: uppercase; color: #78716c; }
+    .info-val { font-size: 9pt; font-weight: 800; color: #1c1917; margin-top: 1px; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+    th, td { padding: 5px 8px; border: 1px solid #d6d3d1; font-size: 8.5pt; }
+    th { background: #f5f5f4; text-transform: uppercase; font-size: 7.5pt; font-weight: 800; color: #44403c; }
+    .total-row { background: #dcfce7; font-weight: 900; font-size: 10pt; color: #14532d; }
+    .adv-row { background: #fffbeb; color: #92400e; font-weight: 800; }
+    .signatures { display: flex; justify-content: space-between; margin-top: 20px; padding: 0 20px; }
+    .sig-box { text-align: center; border-top: 1px dashed #78716c; width: 140px; padding-top: 4px; font-size: 8pt; color: #57534e; }
+  </style>
+</head>
+<body>
+  <div class="slip">
+    <div class="header">
+      <div>
+        <h1>${farmName}</h1>
+        <div style="font-size: 8pt; color: #a7f3d0;">Official Worker Monthly Salary Voucher &amp; Advance Settlement</div>
+      </div>
+      <div style="text-align: right;">
+        <div style="font-size: 9pt; font-weight: 800;">Date: ${details.salaryDate}</div>
+        <div style="font-size: 7.5pt; color: #a7f3d0;">Period: ${details.period}</div>
+      </div>
+    </div>
+
+    <div class="info-grid">
+      <div><div class="info-lbl">Worker Name</div><div class="info-val">${worker.name}</div></div>
+      <div><div class="info-lbl">Role / Designation</div><div class="info-val">${worker.role || 'Farm Hand'}</div></div>
+      <div><div class="info-lbl">Phone Number</div><div class="info-val">${worker.phone || '—'}</div></div>
+      <div><div class="info-lbl">Disbursement Date</div><div class="info-val">${details.salaryDate}</div></div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Salary &amp; Advance Component</th>
+          <th style="text-align: right; width: 120px;">Amount (PKR)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Base Monthly Salary (${details.period})</strong></td>
+          <td style="text-align: right; font-weight: 800;">₨ ${details.baseSalary.toLocaleString()}</td>
+        </tr>
+        ${details.bonus > 0 ? `
+          <tr>
+            <td><strong>Bonus / Performance Allowance</strong></td>
+            <td style="text-align: right; font-weight: 800; color: #16a34a;">+ ₨ ${details.bonus.toLocaleString()}</td>
+          </tr>
+        ` : ''}
+        ${details.advanceDeducted > 0 ? `
+          <tr class="adv-row">
+            <td><strong>Advance Recovery / Deduction (Clipped from Salary by Choice)</strong></td>
+            <td style="text-align: right; font-weight: 800; color: #dc2626;">- ₨ ${details.advanceDeducted.toLocaleString()}</td>
+          </tr>
+        ` : `
+          <tr>
+            <td>Advance Deducted This Month</td>
+            <td style="text-align: right; color: #78716c;">₨ 0 (No advance cut)</td>
+          </tr>
+        `}
+        <tr class="total-row">
+          <td><strong>NET CASH SALARY HANDED OVER TO WORKER</strong></td>
+          <td style="text-align: right; font-size: 11pt;">₨ ${details.netPaid.toLocaleString()}</td>
+        </tr>
+        <tr>
+          <td style="color: #78716c;">Total Outstanding Advance Prior to Payment: ₨ ${details.advanceBefore.toLocaleString()}</td>
+          <td style="text-align: right; font-weight: 800; color: ${details.remainingAdvance > 0 ? '#b45309' : '#16a34a'};">
+            Remaining Advance for Next Month: ₨ ${details.remainingAdvance.toLocaleString()}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    ${details.notes ? `<div style="font-size: 8pt; color: #57534e; margin-bottom: 8px;"><strong>Payment Notes:</strong> ${details.notes}</div>` : ''}
+
+    <div class="signatures">
+      <div class="sig-box">Worker Signature / Thumb</div>
+      <div class="sig-box">Farm Manager Signature</div>
+    </div>
+  </div>
+</body>
+</html>`;
+    printHtmlViaIframe(html);
+  },
+
+  // ── 10. WORKER COMPLETE LEDGER DOSSIER (PRINTABLE) ────────────────────────
+  async printWorkerLedger(workerId: string) {
+    const [ledger, settings] = await Promise.all([
+      api.getWorkerLedger(workerId).catch(() => null),
+      api.getSettings().catch(() => null),
+    ]);
+
+    if (!ledger || !ledger.worker) {
+      alert('Unable to load worker ledger.');
+      return;
+    }
+
+    const farmName = settings?.farmName || 'BA Dairy Farm';
+    const { worker, transactions, summary } = ledger;
+
+    const html = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Worker Ledger - ${worker.name}</title>
+  <style>
+    @page { size: A4 portrait; margin: 10mm; }
+    * { box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #1c1917; font-size: 8.5pt; line-height: 1.35; margin: 0; }
+    .header { background: #103b2a; color: white; padding: 12px 14px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .header h1 { margin: 0; font-size: 14pt; font-weight: 800; }
+    .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+    .kpi { border: 1px solid #d6d3d1; border-radius: 6px; padding: 8px; text-align: center; background: #fafaf9; }
+    .kpi .num { font-size: 13pt; font-weight: 900; color: #103b2a; margin-top: 2px; }
+    .kpi .label { font-size: 7pt; font-weight: 800; text-transform: uppercase; color: #78716c; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    th, td { padding: 6px 8px; border: 1px solid #d6d3d1; font-size: 8.5pt; text-align: left; }
+    th { background: #f5f5f4; text-transform: uppercase; font-size: 7.5pt; font-weight: 800; color: #44403c; }
+    tr:nth-child(even) { background: #fafaf9; }
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 7pt; font-weight: 800; }
+    .badge-adv { background: #fff8ec; color: #b45309; border: 0.5px solid #fde68a; }
+    .badge-sal { background: #dcfce7; color: #15803d; border: 0.5px solid #bbf7d0; }
+    .badge-ded { background: #fef2f2; color: #dc2626; border: 0.5px solid #fecaca; }
+    .footer { border-top: 1px solid #d6d3d1; padding-top: 6px; margin-top: 12px; font-size: 7.5pt; color: #78716c; display: flex; justify-content: space-between; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1>${farmName}</h1>
+      <div style="font-size: 8.5pt; color: #a7f3d0;">Worker Payroll Ledger &amp; Advance Transaction Statement</div>
+    </div>
+    <div style="text-align: right;">
+      <div style="font-size: 9pt; font-weight: 800;">${worker.name} (${worker.role || 'Farm Hand'})</div>
+      <div style="font-size: 7.5pt; color: #a7f3d0;">Printed: ${new Date().toLocaleDateString('en-PK')}</div>
+    </div>
+  </div>
+
+  <div class="kpi-row">
+    <div class="kpi"><div class="label">Monthly Base Salary</div><div class="num">₨ ${(worker.monthlySalary || 0).toLocaleString()}</div></div>
+    <div class="kpi"><div class="label">Total Advance Taken</div><div class="num" style="color: #b45309;">₨ ${(summary.totalAdvance || 0).toLocaleString()}</div></div>
+    <div class="kpi"><div class="label">Advance Recovered</div><div class="num" style="color: #16a34a;">₨ ${(summary.totalDeductions || 0).toLocaleString()}</div></div>
+    <div class="kpi"><div class="label">Current Outstanding Advance</div><div class="num" style="color: ${summary.outstandingAdvance > 0 ? '#dc2626' : '#16a34a'};">₨ ${(summary.outstandingAdvance || 0).toLocaleString()}</div></div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 25px;">#</th>
+        <th>Date</th>
+        <th>Transaction Type</th>
+        <th>Amount (PKR)</th>
+        <th>Notes / Purpose</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${(transactions || []).map((t: any, idx: number) => `
+        <tr>
+          <td>${idx + 1}</td>
+          <td><strong>${t.date}</strong></td>
+          <td>
+            <span class="badge ${
+              t.type === 'Advance' ? 'badge-adv' :
+              t.type === 'Salary Payment' ? 'badge-sal' :
+              t.type === 'Deduction' ? 'badge-ded' : 'badge-sal'
+            }">${t.type}</span>
+          </td>
+          <td style="font-weight: 800; font-family: monospace; font-size: 9pt;">₨ ${Number(t.amount || 0).toLocaleString()}</td>
+          <td style="color: #57534e;">${t.notes || '—'}</td>
+        </tr>
+      `).join('')}
+    </tbody>
+  </table>
+
+  <div class="footer">
+    <span>${farmName} — Official Workforce Management System</span>
+    <span>Outstanding Advance Balance: ₨ ${(summary.outstandingAdvance || 0).toLocaleString()}</span>
+    <span>Printed: ${new Date().toLocaleString('en-PK')}</span>
+  </div>
+</body>
+</html>`;
+    printHtmlViaIframe(html);
+  },
 };
