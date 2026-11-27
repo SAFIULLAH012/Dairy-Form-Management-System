@@ -565,4 +565,441 @@ export const DirectReportPrinter = {
 </html>`;
     printHtmlViaIframe(html);
   },
+
+  // ── 5. INDIVIDUAL COW MILK DOSSIER (CUSTOM DATES) ────────────────────────
+  async printCowMilkReport(animalId: string, fromDate?: string, toDate?: string) {
+    const today = new Date().toISOString().slice(0, 10);
+    const start = fromDate || addDays(today, -30);
+    const end = toDate || today;
+
+    const [animal, history, settings] = await Promise.all([
+      api.getAnimal(animalId).catch(() => null),
+      api.getAnimalMilkHistory(animalId).catch(() => []),
+      api.getSettings().catch(() => null),
+    ]);
+
+    const farmName = settings?.farmName || 'BA Dairy Farm';
+    const tag = animal?.id || animalId;
+
+    const filtered = (history || []).filter((h: any) => {
+      if (!h.date) return false;
+      return h.date >= start && h.date <= end;
+    }).sort((a: any, b: any) => b.date.localeCompare(a.date));
+
+    const totalLitres = filtered.reduce((s: number, r: any) => s + (Number(r.litres) || 0), 0);
+    const avgLitres = filtered.length > 0 ? (totalLitres / filtered.length).toFixed(1) : '0.0';
+
+    const html = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Cow Milk Report - ${tag}</title>
+  <style>
+    @page { size: A4 portrait; margin: 12mm; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #1c1917; font-size: 8.5pt; line-height: 1.35; margin: 0; }
+    .header { background: #064e3b; color: #ffffff; padding: 12px 14px; border-radius: 6px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .header h1 { font-size: 14pt; font-weight: 800; margin: 0; }
+    .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+    .kpi { border: 1px solid #d6d3d1; border-radius: 6px; padding: 8px; text-align: center; background: #fafaf9; }
+    .kpi .num { font-size: 13pt; font-weight: 900; color: #064e3b; margin-top: 2px; }
+    .kpi .label { font-size: 7pt; font-weight: 800; text-transform: uppercase; color: #78716c; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    th { background: #f5f5f4; border: 1px solid #d6d3d1; padding: 5px 7px; text-align: left; font-size: 7.5pt; font-weight: 800; text-transform: uppercase; color: #57534e; }
+    td { border: 1px solid #e7e5e4; padding: 5px 7px; font-size: 8pt; }
+    tr:nth-child(even) { background: #fafaf9; }
+    .footer { border-top: 1px solid #d6d3d1; padding-top: 6px; margin-top: 10px; font-size: 7.5pt; color: #78716c; display: flex; justify-content: space-between; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1>${farmName}</h1>
+      <div style="font-size: 8pt; color: #a7f3d0;">Cow Yield Dossier — Tag: <strong>${tag}</strong> (${animal?.breed || 'Dairy Cattle'})</div>
+    </div>
+    <div style="text-align: right;">
+      <div style="font-size: 9pt; font-weight: 800;">Milk History Report</div>
+      <div style="font-size: 7.5pt; color: #a7f3d0;">Period: ${start} to ${end}</div>
+    </div>
+  </div>
+
+  <div class="kpi-row">
+    <div class="kpi"><div class="label">Total Yield</div><div class="num">${fmt(totalLitres, 1)} L</div></div>
+    <div class="kpi"><div class="label">Shift Average</div><div class="num">${avgLitres} L</div></div>
+    <div class="kpi"><div class="label">Recorded Shifts</div><div class="num">${filtered.length}</div></div>
+    <div class="kpi"><div class="label">Status</div><div class="num" style="font-size: 11pt;">${animal?.milkStatus || 'Milking'}</div></div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 25px;">#</th>
+        <th>Date</th>
+        <th>Shift</th>
+        <th>Yield (Litres)</th>
+        <th>Fat %</th>
+        <th>SNF %</th>
+        <th>Entry Type</th>
+        <th>Notes / Remarks</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${filtered.length === 0 ? '<tr><td colspan="8" style="text-align:center; padding:16px; color:#78716c;">No milk logs recorded for this cow in selected date range.</td></tr>' : ''}
+      ${filtered.map((r: any, i: number) => `
+        <tr>
+          <td>${i + 1}</td>
+          <td><strong>${r.date}</strong></td>
+          <td><span style="font-weight:700;">${r.shift}</span></td>
+          <td style="font-weight:800; color:#064e3b;">${fmt(r.litres, 1)} L</td>
+          <td>${r.fatPercent != null ? r.fatPercent + '%' : '—'}</td>
+          <td>${r.snfPercent != null ? r.snfPercent + '%' : '—'}</td>
+          <td>${r.reason || 'NORMAL'}</td>
+          <td>${r.notes || '—'}</td>
+        </tr>
+      `).join('')}
+    </tbody>
+  </table>
+
+  <div class="footer">
+    <span>${farmName} — Individual Cow Production Dossier</span>
+    <span>Cow: ${tag}</span>
+    <span>Printed: ${new Date().toLocaleString('en-PK')}</span>
+  </div>
+</body>
+</html>`;
+    printHtmlViaIframe(html);
+  },
+
+  // ── 6. INDIVIDUAL COW FEED REPORT (CUSTOM DATES) ──────────────────────────
+  async printCowFeedReport(animalId: string, fromDate?: string, toDate?: string) {
+    const today = new Date().toISOString().slice(0, 10);
+    const start = fromDate || addDays(today, -30);
+    const end = toDate || today;
+
+    const [animal, feedTxs, settings] = await Promise.all([
+      api.getAnimal(animalId).catch(() => null),
+      api.getFeedTransactions(start, end).catch(() => []),
+      api.getSettings().catch(() => null),
+    ]);
+
+    const farmName = settings?.farmName || 'BA Dairy Farm';
+    const tag = animal?.id || animalId;
+    const group = animal?.group || 'Milking Herd';
+
+    const groupTxs = (feedTxs || []).filter((tx: any) => tx.group === group);
+    const totalGroupCost = groupTxs.reduce((s: number, tx: any) => s + (Number(tx.totalCost) || 0), 0);
+    const totalGroupKg = groupTxs.reduce((s: number, tx: any) => s + (Number(tx.kg) || 0), 0);
+
+    const html = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Cow Feed Report - ${tag}</title>
+  <style>
+    @page { size: A4 portrait; margin: 12mm; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #1c1917; font-size: 8.5pt; line-height: 1.35; margin: 0; }
+    .header { background: #1e3a8a; color: #ffffff; padding: 12px 14px; border-radius: 6px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .header h1 { font-size: 14pt; font-weight: 800; margin: 0; }
+    .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+    .kpi { border: 1px solid #d6d3d1; border-radius: 6px; padding: 8px; text-align: center; background: #fafaf9; }
+    .kpi .num { font-size: 13pt; font-weight: 900; color: #1e3a8a; margin-top: 2px; }
+    .kpi .label { font-size: 7pt; font-weight: 800; text-transform: uppercase; color: #78716c; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    th { background: #f5f5f4; border: 1px solid #d6d3d1; padding: 5px 7px; text-align: left; font-size: 7.5pt; font-weight: 800; text-transform: uppercase; color: #57534e; }
+    td { border: 1px solid #e7e5e4; padding: 5px 7px; font-size: 8pt; }
+    tr:nth-child(even) { background: #fafaf9; }
+    .footer { border-top: 1px solid #d6d3d1; padding-top: 6px; margin-top: 10px; font-size: 7.5pt; color: #78716c; display: flex; justify-content: space-between; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1>${farmName}</h1>
+      <div style="font-size: 8pt; color: #bfdbfe;">Cow Feed Allocation Dossier — Tag: <strong>${tag}</strong> (Group: ${group})</div>
+    </div>
+    <div style="text-align: right;">
+      <div style="font-size: 9pt; font-weight: 800;">Feed &amp; Nutrition Dossier</div>
+      <div style="font-size: 7.5pt; color: #bfdbfe;">Period: ${start} to ${end}</div>
+    </div>
+  </div>
+
+  <div class="kpi-row">
+    <div class="kpi"><div class="label">Group Consumed</div><div class="num">${fmt(totalGroupKg, 0)} KG</div></div>
+    <div class="kpi"><div class="label">Group Cost</div><div class="num">${fmtRs(totalGroupCost)}</div></div>
+    <div class="kpi"><div class="label">Feeding Batches</div><div class="num">${groupTxs.length}</div></div>
+    <div class="kpi"><div class="label">Assigned Group</div><div class="num" style="font-size: 11pt;">${group}</div></div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 25px;">#</th>
+        <th>Date</th>
+        <th>Feed / Ration Type</th>
+        <th>Group</th>
+        <th>Maund</th>
+        <th>KG</th>
+        <th>Rate / KG</th>
+        <th>Batch Cost</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${groupTxs.length === 0 ? '<tr><td colspan="8" style="text-align:center; padding:16px; color:#78716c;">No feed distribution records found for this group in selected date range.</td></tr>' : ''}
+      ${groupTxs.map((r: any, i: number) => `
+        <tr>
+          <td>${i + 1}</td>
+          <td><strong>${r.date}</strong></td>
+          <td><strong>${r.feedType}</strong></td>
+          <td>${r.group}</td>
+          <td>${fmt(r.maund, 1)}</td>
+          <td>${fmt(r.kg, 0)} kg</td>
+          <td>Rs. ${fmt(r.pricePerKg, 1)}</td>
+          <td style="font-weight:800; color:#1e3a8a;">${fmtRs(r.totalCost)}</td>
+        </tr>
+      `).join('')}
+    </tbody>
+  </table>
+
+  <div class="footer">
+    <span>${farmName} — Cow Nutrition Dossier</span>
+    <span>Cow: ${tag} (${group})</span>
+    <span>Printed: ${new Date().toLocaleString('en-PK')}</span>
+  </div>
+</body>
+</html>`;
+    printHtmlViaIframe(html);
+  },
+
+  // ── 7. CUSTOM STOCK & INVENTORY DOSSIER (PRINTABLE) ───────────────────────
+  async printInventoryReport(fromDate?: string, toDate?: string) {
+    const today = new Date().toISOString().slice(0, 10);
+    const start = fromDate || addDays(today, -30);
+    const end = toDate || today;
+
+    const [items, settings] = await Promise.all([
+      api.getInventoryItems().catch(() => []),
+      api.getSettings().catch(() => null),
+    ]);
+
+    const farmName = settings?.farmName || 'BA Dairy Farm';
+    const totalVal = (items || []).reduce((s: number, it: any) => s + (Number(it.totalValue) || (Number(it.currentStock) * Number(it.unitCost || 0))), 0);
+    const lowStockCount = (items || []).filter((it: any) => Number(it.currentStock) <= Number(it.reorderLevel || 0)).length;
+
+    const html = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Stock &amp; Inventory Report</title>
+  <style>
+    @page { size: A4 portrait; margin: 12mm; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #1c1917; font-size: 8.5pt; line-height: 1.35; margin: 0; }
+    .header { background: #0f172a; color: #ffffff; padding: 12px 14px; border-radius: 6px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .header h1 { font-size: 14pt; font-weight: 800; margin: 0; }
+    .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+    .kpi { border: 1px solid #d6d3d1; border-radius: 6px; padding: 8px; text-align: center; background: #fafaf9; }
+    .kpi .num { font-size: 13pt; font-weight: 900; color: #0f172a; margin-top: 2px; }
+    .kpi .label { font-size: 7pt; font-weight: 800; text-transform: uppercase; color: #78716c; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    th { background: #f5f5f4; border: 1px solid #d6d3d1; padding: 5px 7px; text-align: left; font-size: 7.5pt; font-weight: 800; text-transform: uppercase; color: #57534e; }
+    td { border: 1px solid #e7e5e4; padding: 5px 7px; font-size: 8pt; }
+    tr:nth-child(even) { background: #fafaf9; }
+    .low { background: #fef2f2 !important; color: #dc2626; font-weight: bold; }
+    .footer { border-top: 1px solid #d6d3d1; padding-top: 6px; margin-top: 10px; font-size: 7.5pt; color: #78716c; display: flex; justify-content: space-between; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1>${farmName}</h1>
+      <div style="font-size: 8pt; color: #94a3b8;">Inventory, Feed &amp; Supplies Valuation Report</div>
+    </div>
+    <div style="text-align: right;">
+      <div style="font-size: 9pt; font-weight: 800;">Total Items: ${items.length}</div>
+      <div style="font-size: 7.5pt; color: #94a3b8;">Scope: ${start} to ${end} | Printed: ${new Date().toLocaleDateString('en-PK')}</div>
+    </div>
+  </div>
+
+  <div class="kpi-row">
+    <div class="kpi"><div class="label">Total Stock Value</div><div class="num">${fmtRs(totalVal)}</div></div>
+    <div class="kpi"><div class="label">Tracked SKUs</div><div class="num">${items.length}</div></div>
+    <div class="kpi"><div class="label">Low Stock Alerts</div><div class="num" style="color: ${lowStockCount > 0 ? '#dc2626' : '#16a34a'};">${lowStockCount}</div></div>
+    <div class="kpi"><div class="label">Valuation Method</div><div class="num" style="font-size: 11pt;">Weighted Avg</div></div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 25px;">#</th>
+        <th>Item Name</th>
+        <th>Category</th>
+        <th>Current Stock</th>
+        <th>Unit</th>
+        <th>WAC Unit Cost</th>
+        <th>Total Value</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${items.map((it: any, i: number) => {
+        const val = Number(it.totalValue) || (Number(it.currentStock) * Number(it.unitCost || 0));
+        const isLow = Number(it.currentStock) <= Number(it.reorderLevel || 0);
+        return `
+          <tr class="${isLow ? 'low' : ''}">
+            <td>${i + 1}</td>
+            <td><strong>${it.name}</strong></td>
+            <td>${it.category || 'General'}</td>
+            <td style="font-weight: 800;">${fmt(it.currentStock, 1)}</td>
+            <td>${it.unit || 'KG'}</td>
+            <td>${fmtRs(it.unitCost || 0)}</td>
+            <td style="font-weight: 800;">${fmtRs(val)}</td>
+            <td>${isLow ? '⚠️ LOW STOCK' : '✓ OK'}</td>
+          </tr>
+        `;
+      }).join('')}
+    </tbody>
+  </table>
+
+  <div class="footer">
+    <span>${farmName} — Enterprise Inventory Ledger</span>
+    <span>Total Val: ${fmtRs(totalVal)}</span>
+    <span>Printed: ${new Date().toLocaleString('en-PK')}</span>
+  </div>
+</body>
+</html>`;
+    printHtmlViaIframe(html);
+  },
+
+  // ── 8. CUSTOM BREEDING & PREGNANCY DOSSIER (PRINTABLE) ────────────────────
+  async printBreedingReport(fromDate?: string, toDate?: string) {
+    const today = new Date().toISOString().slice(0, 10);
+    const start = fromDate || addDays(today, -30);
+    const end = toDate || today;
+
+    const [animals, breedingRecords, settings] = await Promise.all([
+      api.getAnimals({ sex: 'Female' }),
+      api.getBreedingRecords(),
+      api.getSettings().catch(() => null),
+    ]);
+
+    const farmName = settings?.farmName || 'BA Dairy Farm';
+    const females = animals || [];
+
+    const bMap: Record<string, any> = {};
+    for (const b of (breedingRecords || [])) {
+      if (!bMap[b.animalId] || (b.date && b.date > (bMap[b.animalId].date || ''))) {
+        bMap[b.animalId] = b;
+      }
+    }
+
+    const pregnant = females.filter((a: any) => {
+      const b = bMap[a.id];
+      return a.reproStatus === 'Pregnant' || b?.status === 'Confirmed Pregnant' || b?.status === 'Pregnant';
+    });
+
+    const pending = females.filter((a: any) => {
+      const b = bMap[a.id];
+      return a.reproStatus === 'Inseminated' || b?.status === 'Pending Confirmation' || (b?.event === 'Insemination' && !b?.status);
+    });
+
+    const openCows = females.filter((a: any) => !pregnant.some((p: any) => p.id === a.id) && !pending.some((pe: any) => pe.id === a.id));
+
+    const html = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Breeding &amp; Pregnancy Report</title>
+  <style>
+    @page { size: A4 landscape; margin: 10mm; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #1c1917; font-size: 8pt; line-height: 1.35; margin: 0; }
+    .header { background: #581c87; color: #ffffff; padding: 10px 14px; border-radius: 6px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+    .header h1 { font-size: 13pt; font-weight: 800; margin: 0; }
+    .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+    .kpi { border: 1px solid #d6d3d1; border-radius: 6px; padding: 7px; text-align: center; background: #fafaf9; }
+    .kpi .num { font-size: 13pt; font-weight: 900; color: #581c87; margin-top: 2px; }
+    .kpi .label { font-size: 7pt; font-weight: 800; text-transform: uppercase; color: #78716c; }
+    table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+    th { background: #f5f5f4; border: 1px solid #d6d3d1; padding: 4px 6px; text-align: left; font-size: 7.5pt; font-weight: 800; text-transform: uppercase; color: #57534e; }
+    td { border: 1px solid #e7e5e4; padding: 4px 6px; font-size: 8pt; }
+    tr:nth-child(even) { background: #fafaf9; }
+    .preg { background: #fdf4ff !important; font-weight: 600; }
+    .pend { background: #fffbeb !important; }
+    .footer { border-top: 1px solid #d6d3d1; padding-top: 4px; margin-top: 8px; font-size: 7.5pt; color: #78716c; display: flex; justify-content: space-between; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1>${farmName}</h1>
+      <div style="font-size: 8pt; color: #e9d5ff;">Breeding, Gestation &amp; Pregnancy Audit Dossier</div>
+    </div>
+    <div style="text-align: right;">
+      <div style="font-size: 9pt; font-weight: 800;">Total Female Herd: ${females.length}</div>
+      <div style="font-size: 7.5pt; color: #e9d5ff;">Printed: ${new Date().toLocaleDateString('en-PK')}</div>
+    </div>
+  </div>
+
+  <div class="kpi-row">
+    <div class="kpi"><div class="label">Confirmed Pregnant</div><div class="num" style="color: #16a34a;">${pregnant.length}</div></div>
+    <div class="kpi"><div class="label">Pending Confirmation</div><div class="num" style="color: #d97706;">${pending.length}</div></div>
+    <div class="kpi"><div class="label">Open / Cycling</div><div class="num">${openCows.length}</div></div>
+    <div class="kpi"><div class="label">Pregnancy Rate</div><div class="num">${females.length > 0 ? Math.round((pregnant.length / females.length) * 100) : 0}%</div></div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 25px;">#</th>
+        <th>Tag / ID</th>
+        <th>Breed</th>
+        <th>Repro Status</th>
+        <th>Milk Status</th>
+        <th>Last Event</th>
+        <th>Event Date</th>
+        <th>Expected Calving (283d)</th>
+        <th>Dry-off Target (-60d)</th>
+        <th>Next Heat Check (~21d)</th>
+        <th>Sire / Tech</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${females.map((a: any, i: number) => {
+        const lastB = bMap[a.id];
+        const isPreg = a.reproStatus === 'Pregnant' || lastB?.status === 'Confirmed Pregnant' || lastB?.status === 'Pregnant';
+        const isPend = a.reproStatus === 'Inseminated' || lastB?.status === 'Pending Confirmation';
+        const evDate = lastB?.date || lastB?.breedingDate || '—';
+        const expCalv = isPreg && evDate !== '—' ? addDays(evDate, 283) : (a.expectedCalvingDate || '—');
+        const dryOff = expCalv !== '—' ? addDays(expCalv, -60) : '—';
+        const nextHeat = (lastB?.event === 'Heat' || lastB?.event === 'Insemination') && evDate !== '—' ? addDays(evDate, 21) : '—';
+
+        return `
+          <tr class="${isPreg ? 'preg' : isPend ? 'pend' : ''}">
+            <td>${i + 1}</td>
+            <td><strong>${a.id}</strong> ${a.tag1 ? `(${a.tag1})` : ''}</td>
+            <td>${a.breed || '—'}</td>
+            <td><strong>${a.reproStatus || (isPreg ? 'Pregnant' : isPend ? 'Inseminated' : 'Open')}</strong></td>
+            <td>${a.milkStatus || '—'}</td>
+            <td>${lastB?.event || '—'}</td>
+            <td>${evDate}</td>
+            <td style="font-weight: 800; color: #581c87;">${expCalv}</td>
+            <td>${dryOff}</td>
+            <td>${nextHeat}</td>
+            <td>${lastB?.sire || lastB?.technician || '—'}</td>
+          </tr>
+        `;
+      }).join('')}
+    </tbody>
+  </table>
+
+  <div class="footer">
+    <span>${farmName} — Reproduction Management Dossier</span>
+    <span>Pregnant: ${pregnant.length} | Pending: ${pending.length} | Total: ${females.length}</span>
+    <span>Printed: ${new Date().toLocaleString('en-PK')}</span>
+  </div>
+</body>
+</html>`;
+    printHtmlViaIframe(html);
+  },
 };

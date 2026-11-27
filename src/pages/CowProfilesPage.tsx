@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { api } from '../api/api.ts';
 import { calculateAge, addDays } from '../domain/calculations.ts';
+import { DirectReportPrinter } from '../domain/services/DirectReportPrinter.ts';
 import { Modal } from '../components/Modal.tsx';
 import {
   Search,
@@ -26,6 +27,8 @@ import {
   Plus,
   Upload,
   Wheat,
+  Printer,
+  FileSpreadsheet,
 } from 'lucide-react';
 
 // ─── Mini bar chart using canvas-free SVG ───────────────────────────────────
@@ -157,6 +160,22 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
   const [groupCowCount, setGroupCowCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [updatingRepro, setUpdatingRepro] = useState(false);
+
+  // Custom Date Filters for Cow Dossier
+  const [milkDateFrom, setMilkDateFrom] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 30);
+    return d.toISOString().slice(0, 10);
+  });
+  const [milkDateTo, setMilkDateTo] = useState(() => new Date().toISOString().slice(0, 10));
+  const [hoveredPoint, setHoveredPoint] = useState<{ date: string; shift: string; litres: number; x: number; y: number } | null>(null);
+
+  const [feedDateFrom, setFeedDateFrom] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 30);
+    return d.toISOString().slice(0, 10);
+  });
+  const [feedDateTo, setFeedDateTo] = useState(() => new Date().toISOString().slice(0, 10));
 
   const loadData = async () => {
     setLoading(true);
@@ -536,51 +555,199 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
               </div>
             )}
 
-            {/* Milk Production Chart */}
-            {curAnimal.sex === 'Female' && (
-              <div className="bg-white border border-stone-200 rounded-xl p-4">
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2">
-                    <Milk className="w-4 h-4 text-emerald-600" />
-                    <span className="font-bold text-stone-800 text-sm">Milk Production (last 14 days)</span>
-                  </div>
-                  <div className="flex items-center gap-1 text-xs font-bold">
-                    {trend === 'up' && <><TrendingUp className="w-3.5 h-3.5 text-emerald-600" /><span className="text-emerald-700">Improving</span></>}
-                    {trend === 'down' && <><TrendingDown className="w-3.5 h-3.5 text-rose-600" /><span className="text-rose-700">Declining</span></>}
-                    {trend === 'flat' && <><Minus className="w-3.5 h-3.5 text-stone-500" /><span className="text-stone-600">Stable</span></>}
-                  </div>
-                </div>
+            {/* ─── INTERACTIVE MILK PRODUCTION DOSSIER & SVG CURVE (CUSTOM DATES) ─── */}
+            {curAnimal.sex === 'Female' && (() => {
+              const filteredMilk = milkHistory
+                .filter((m: any) => (!milkDateFrom || m.date >= milkDateFrom) && (!milkDateTo || m.date <= milkDateTo))
+                .sort((a: any, b: any) => a.date.localeCompare(b.date));
 
-                {milkValues.length > 0 ? (
-                  <>
-                    <MilkSparkline data={milkValues} />
-                    <div className="mt-3 flex justify-between text-[11px] text-stone-500 border-t border-stone-100 pt-2">
-                      <span>Avg: <strong className="text-stone-800">{avgMilk.toFixed(1)}L/day</strong></span>
-                      <span>Peak: <strong className="text-emerald-700">{Math.max(...milkValues).toFixed(1)}L</strong></span>
-                      <span>Entries: <strong className="text-stone-800">{milkValues.length}</strong></span>
+              const totL = filteredMilk.reduce((s: number, m: any) => s + (Number(m.litres) || 0), 0);
+              const avgL = filteredMilk.length > 0 ? (totL / filteredMilk.length).toFixed(1) : '0.0';
+              const maxL = Math.max(1, ...filteredMilk.map((m: any) => Number(m.litres) || 0));
+
+              const W = 520;
+              const H = 90;
+              const baselineY = 74;
+              const topY = 16;
+              const hRange = baselineY - topY;
+
+              const points = filteredMilk.map((m: any, i: number) => {
+                const x = 16 + (i / Math.max(1, filteredMilk.length - 1)) * (W - 32);
+                const y = baselineY - ((Number(m.litres) || 0) / maxL) * hRange;
+                return { ...m, x, y };
+              });
+
+              const polylinePoints = points.map((p: any) => `${p.x},${p.y}`).join(' ');
+
+              return (
+                <div className="bg-white border border-stone-200 rounded-xl p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-2.5">
+                    <div className="flex items-center gap-2">
+                      <Milk className="w-4 h-4 text-emerald-600" />
+                      <div>
+                        <span className="font-bold text-stone-800 text-sm block">Milk Yield Dossier</span>
+                        <span className="text-[10px] text-stone-400">Total: <strong>{totL.toFixed(1)} L</strong> | Avg: <strong>{avgL} L/shift</strong></span>
+                      </div>
                     </div>
-                  </>
-                ) : (
-                  <div className="text-center py-6 text-stone-400 text-xs">
-                    No individual milk entries recorded for this cow.
-                    <br />Record milk in the Milk Production page.
+
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <div className="flex items-center gap-1 text-[11px] bg-stone-50 border border-stone-200 px-2 py-1 rounded-lg">
+                        <input
+                          type="date"
+                          value={milkDateFrom}
+                          onChange={e => setMilkDateFrom(e.target.value)}
+                          className="bg-transparent text-[11px] font-semibold text-stone-700 outline-none"
+                        />
+                        <span className="text-stone-400">to</span>
+                        <input
+                          type="date"
+                          value={milkDateTo}
+                          onChange={e => setMilkDateTo(e.target.value)}
+                          className="bg-transparent text-[11px] font-semibold text-stone-700 outline-none"
+                        />
+                      </div>
+                      <button
+                        onClick={() => DirectReportPrinter.printCowMilkReport(curAnimal.id, milkDateFrom, milkDateTo)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-lg shadow-xs cursor-pointer transition-colors"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>Print Milk Report</span>
+                      </button>
+                    </div>
                   </div>
-                )}
-              </div>
-            )}
+
+                  {filteredMilk.length > 0 ? (
+                    <div className="relative pt-1 pb-1 flex items-center justify-center bg-stone-50 rounded-xl border border-stone-100 p-2">
+                      <div className="w-full relative">
+                        <svg
+                          viewBox={`0 0 ${W} ${H}`}
+                          className="w-full h-24 overflow-visible select-none"
+                          preserveAspectRatio="none"
+                          onMouseMove={e => {
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            const mouseX = ((e.clientX - rect.left) / rect.width) * W;
+                            let closest = points[0];
+                            let minDist = Math.abs(mouseX - points[0].x);
+                            for (let i = 1; i < points.length; i++) {
+                              const dist = Math.abs(mouseX - points[i].x);
+                              if (dist < minDist) {
+                                minDist = dist;
+                                closest = points[i];
+                              }
+                            }
+                            setHoveredPoint(closest);
+                          }}
+                          onMouseLeave={() => setHoveredPoint(null)}
+                        >
+                          {/* Baseline */}
+                          <line x1="10" y1={baselineY} x2={W - 10} y2={baselineY} stroke="#e5e7eb" strokeWidth="1" />
+
+                          {/* Histogram lines */}
+                          {points.map((p: any, idx: number) => (
+                            <line
+                              key={idx}
+                              x1={p.x}
+                              y1={baselineY}
+                              x2={p.x}
+                              y2={p.y}
+                              stroke="#dcfce7"
+                              strokeWidth="2"
+                            />
+                          ))}
+
+                          {/* Curve */}
+                          <polyline
+                            fill="none"
+                            stroke="#15803d"
+                            strokeWidth="2.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            points={polylinePoints}
+                          />
+
+                          {/* Yellow Dots on Curve */}
+                          {points.map((p: any, idx: number) => {
+                            const isH = hoveredPoint?.date === p.date && hoveredPoint?.shift === p.shift;
+                            return (
+                              <circle
+                                key={idx}
+                                cx={p.x}
+                                cy={p.y}
+                                r={isH ? 5 : 3}
+                                fill={isH ? '#f59e0b' : '#eab308'}
+                                stroke="#ffffff"
+                                strokeWidth={isH ? 2 : 1}
+                              />
+                            );
+                          })}
+                        </svg>
+
+                        {/* Interactive Tooltip showing Date + Milk */}
+                        {hoveredPoint && (
+                          <div
+                            className="absolute pointer-events-none z-30 transition-all duration-75"
+                            style={{
+                              left: `${(hoveredPoint.x / W) * 100}%`,
+                              top: `${(hoveredPoint.y / H) * 100}%`,
+                              transform: 'translate(-50%, -125%)',
+                            }}
+                          >
+                            <div className="bg-stone-900 text-white px-2.5 py-1 rounded-lg text-center shadow-lg border border-stone-700 text-xs whitespace-nowrap">
+                              <div className="text-[9px] text-amber-400 font-bold">{hoveredPoint.date} ({hoveredPoint.shift || 'Shift'})</div>
+                              <div className="font-black text-white">{Number(hoveredPoint.litres || 0).toFixed(1)} <span className="text-[9px] font-normal text-emerald-300">Litres</span></div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-center py-6 text-stone-400 text-xs">
+                      No milk entries logged in this date range.
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* ─── DAILY FEED INTAKE & FEED COST (ROZANA KHERCHA) ────────────────────── */}
             <div className="bg-white border border-stone-200 rounded-xl p-4 space-y-3.5">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-2.5">
                 <div className="flex items-center gap-2">
                   <Wheat className="w-4 h-4 text-amber-600" />
-                  <span className="font-bold text-stone-800 text-sm">
-                    Feed Intake & Daily Feed Cost ({curAnimal.group || 'High'} Group)
-                  </span>
+                  <div>
+                    <span className="font-bold text-stone-800 text-sm block">
+                      Feed Intake &amp; Daily Nutrition ({curAnimal.group || 'High'} Group)
+                    </span>
+                    <span className="text-[10px] text-stone-400">
+                      {groupCowCount > 0 ? `${groupCowCount} Cows in Group` : 'Per-Cow Share'}
+                    </span>
+                  </div>
                 </div>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
-                  {groupCowCount > 0 ? `${groupCowCount} Cows in Group` : 'Per-Cow Share'}
-                </span>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="flex items-center gap-1 text-[11px] bg-stone-50 border border-stone-200 px-2 py-1 rounded-lg">
+                    <input
+                      type="date"
+                      value={feedDateFrom}
+                      onChange={e => setFeedDateFrom(e.target.value)}
+                      className="bg-transparent text-[11px] font-semibold text-stone-700 outline-none"
+                    />
+                    <span className="text-stone-400">to</span>
+                    <input
+                      type="date"
+                      value={feedDateTo}
+                      onChange={e => setFeedDateTo(e.target.value)}
+                      className="bg-transparent text-[11px] font-semibold text-stone-700 outline-none"
+                    />
+                  </div>
+                  <button
+                    onClick={() => DirectReportPrinter.printCowFeedReport(curAnimal.id, feedDateFrom, feedDateTo)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-700 hover:bg-amber-800 text-white text-xs font-bold rounded-lg shadow-xs cursor-pointer transition-colors"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>Print Feed Report</span>
+                  </button>
+                </div>
               </div>
 
               {/* Feed Cost & Intake Summary Cards */}

@@ -227,6 +227,83 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
         </div>
       </div>
 
+      {/* Shift-Wise Trajectory Curves */}
+      {(() => {
+        const uniqueShifts = Array.from(new Set(totalEntries.map(e => e.shift || 'General')));
+        if (uniqueShifts.length === 0) return null;
+
+        const shiftColors: Record<string, { stroke: string; fill: string; dot: string }> = {
+          Morning: { stroke: '#15803d', fill: 'rgba(21, 128, 61, 0.1)', dot: '#eab308' },
+          Evening: { stroke: '#0284c7', fill: 'rgba(2, 132, 199, 0.1)', dot: '#f59e0b' },
+          Afternoon: { stroke: '#d97706', fill: 'rgba(217, 119, 6, 0.1)', dot: '#eab308' },
+        };
+
+        return (
+          <div className="bg-white rounded-[18px] p-3 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] shrink-0 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-black text-[#202923] flex items-center gap-1.5">
+                <TrendingUp className="w-3.5 h-3.5 text-[#124B38]" />
+                Shift-Wise Production Trajectories
+              </span>
+              <div className="flex items-center gap-2">
+                {uniqueShifts.map(sh => (
+                  <span key={sh} className="text-[10px] font-bold flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F5F7F6] border border-[#E7ECE8]">
+                    <span className="w-2 h-2 rounded-full" style={{ backgroundColor: shiftColors[sh]?.stroke || '#124B38' }} />
+                    {sh}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className={`grid grid-cols-1 ${uniqueShifts.length > 1 ? 'md:grid-cols-' + Math.min(uniqueShifts.length, 3) : ''} gap-2`}>
+              {uniqueShifts.map(sh => {
+                const shiftLogs = totalEntries
+                  .filter(e => (e.shift || 'General') === sh)
+                  .sort((a, b) => a.date.localeCompare(b.date));
+
+                if (shiftLogs.length === 0) return null;
+                const maxL = Math.max(1, ...shiftLogs.map(e => Number(e.totalLitres) || 0));
+                const totShiftL = shiftLogs.reduce((s, e) => s + (Number(e.totalLitres) || 0), 0);
+                const avgShiftL = (totShiftL / shiftLogs.length).toFixed(1);
+
+                const W = 320;
+                const H = 60;
+                const baselineY = 48;
+                const topY = 10;
+                const hRange = baselineY - topY;
+
+                const pts = shiftLogs.map((e, idx) => {
+                  const x = 12 + (idx / Math.max(1, shiftLogs.length - 1)) * (W - 24);
+                  const y = baselineY - ((Number(e.totalLitres) || 0) / maxL) * hRange;
+                  return { ...e, x, y };
+                });
+                const polyline = pts.map(p => `${p.x},${p.y}`).join(' ');
+
+                const col = shiftColors[sh] || { stroke: '#124B38', fill: 'rgba(18,75,56,0.1)', dot: '#eab308' };
+
+                return (
+                  <div key={sh} className="bg-[#F5F7F6] rounded-xl p-2.5 border border-[#E7ECE8] space-y-1">
+                    <div className="flex justify-between items-center text-[10px]">
+                      <span className="font-extrabold text-[#202923]">{sh} Shift</span>
+                      <span className="text-[#77827B]">Avg: <strong className="text-[#202923]">{avgShiftL} L</strong> ({shiftLogs.length}d)</span>
+                    </div>
+                    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-12 overflow-visible select-none" preserveAspectRatio="none">
+                      <line x1="8" y1={baselineY} x2={W - 8} y2={baselineY} stroke="#E7ECE8" strokeWidth="1" />
+                      <polyline fill="none" stroke={col.stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" points={polyline} />
+                      {pts.map((p, idx) => (
+                        <circle key={idx} cx={p.x} cy={p.y} r="2.5" fill={col.dot} stroke="#ffffff" strokeWidth="1">
+                          <title>{`${p.date}: ${p.totalLitres} L`}</title>
+                        </circle>
+                      ))}
+                    </svg>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Production Records Table */}
       <div className="flex-1 min-h-0 bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col overflow-hidden">
         <div className="px-4 py-2.5 bg-[#F5F7F6]/80 border-b border-[#E7ECE8] flex items-center justify-between text-xs font-bold text-[#202923] shrink-0">

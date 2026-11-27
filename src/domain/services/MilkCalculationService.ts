@@ -49,6 +49,52 @@ export class MilkCalculationService {
 
     const saved = await this.milkRepo.saveTotalEntry(record);
 
+    // Automatically distribute milk to active milking cows based on rolling average yield
+    try {
+      const activeMilkingAnimals = await this.animalRepo.listAll({ sex: 'Female', status: 'Active' });
+      const milkingCows = activeMilkingAnimals.filter(
+        a => a.milkStatus === 'Milking' || !a.milkStatus || a.milkStatus.toLowerCase() !== 'dry'
+      );
+
+      if (milkingCows.length > 0 && record.totalLitres > 0) {
+        // Collect past 7-day milk history for each milking cow to get weights
+        const cowWeights: { animalId: string; avgLitres: number }[] = [];
+        for (const cow of milkingCows) {
+          try {
+            const hist = await this.milkRepo.listAnimalMilkHistory(cow.id, 7);
+            const totalHistL = hist.reduce((sum, h) => sum + (h.litres || 0), 0);
+            const avgL = hist.length > 0 ? (totalHistL / hist.length) : 10; // Default 10L baseline if no prior history
+            cowWeights.push({ animalId: cow.id, avgLitres: Math.max(1, avgL) });
+          } catch {
+            cowWeights.push({ animalId: cow.id, avgLitres: 10 });
+          }
+        }
+
+        const sumWeights = cowWeights.reduce((s, w) => s + w.avgLitres, 0);
+        const distributedEntries: MilkIndividualEntry[] = cowWeights.map(w => {
+          const share = sumWeights > 0 ? (w.avgLitres / sumWeights) : (1 / milkingCows.length);
+          const litres = Math.round((record.totalLitres * share) * 10) / 10;
+          return {
+            id: `MILK_IND_${Date.now()}_${w.animalId}_${Math.random().toString(36).substr(2, 4)}`,
+            date: record.date,
+            shift: record.shift,
+            animalId: w.animalId,
+            litres,
+            fatPercent: record.fatPercent,
+            snfPercent: record.snfPercent,
+            reason: 'Normal',
+            notes: `Auto-distributed from ${record.shift} Shift total (${record.totalLitres} L)`,
+            createdAt: now,
+            updatedAt: now,
+          };
+        });
+
+        await this.milkRepo.saveIndividualEntries(record.date, record.shift, distributedEntries);
+      }
+    } catch (distErr) {
+      console.warn('Milk auto-distribution error:', distErr);
+    }
+
     await this.auditRepo.log({
       id: `AUDIT_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
       timestamp: now,

@@ -31,27 +31,75 @@ export class FeedInventoryService {
     cowCount?: number;
   }): Promise<FeedTransaction> {
     const kg = maundToKg(params.maund);
-    const totalCost = calculateFeedCost(kg, params.pricePerKg);
     const now = new Date().toISOString();
 
-    const tx: FeedTransaction = {
-      id: `FEED_TX_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-      date: params.date,
-      group: params.group,
-      feedType: params.feedType,
-      maund: Number(params.maund),
-      kg,
-      pricePerKg: Number(params.pricePerKg),
-      totalCost,
-      supplier: params.supplier,
-      notes: params.notes,
-      cowCount: params.cowCount,
-      createdAt: now,
-    };
+    // Check if feed entry already exists for the same date, group, and feedType
+    const existingList = await this.feedRepo.listTransactions(params.date, params.date, params.group);
+    const existing = existingList.find(
+      tx => tx.feedType.toLowerCase().trim() === params.feedType.toLowerCase().trim()
+    );
 
-    const saved = await this.feedRepo.createTransaction(tx);
+    let saved: FeedTransaction;
+    if (existing) {
+      // Consolidate / Upsert into single record for that day
+      const combinedMaund = Number(existing.maund) + Number(params.maund);
+      const combinedKg = maundToKg(combinedMaund);
+      const effectivePrice = Number(params.pricePerKg) || existing.pricePerKg || 0;
+      const combinedCost = calculateFeedCost(combinedKg, effectivePrice);
 
-    // Automatically deduct from Inventory if item exists with matching name
+      const updatedTx: FeedTransaction = {
+        ...existing,
+        maund: combinedMaund,
+        kg: combinedKg,
+        pricePerKg: effectivePrice,
+        totalCost: combinedCost,
+        cowCount: params.cowCount || existing.cowCount,
+        notes: params.notes ? (existing.notes ? `${existing.notes}; ${params.notes}` : params.notes) : existing.notes,
+      };
+
+      saved = await this.feedRepo.createTransaction(updatedTx);
+
+      await this.auditRepo.log({
+        id: `AUDIT_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+        timestamp: now,
+        action: 'UPDATE',
+        module: 'FEED',
+        recordId: saved.id,
+        oldValues: existing,
+        newValues: saved,
+        user: params.user || 'Operator',
+      });
+    } else {
+      const totalCost = calculateFeedCost(kg, params.pricePerKg);
+      const tx: FeedTransaction = {
+        id: `FEED_TX_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+        date: params.date,
+        group: params.group,
+        feedType: params.feedType,
+        maund: Number(params.maund),
+        kg,
+        pricePerKg: Number(params.pricePerKg),
+        totalCost,
+        supplier: params.supplier,
+        notes: params.notes,
+        cowCount: params.cowCount,
+        createdAt: now,
+      };
+
+      saved = await this.feedRepo.createTransaction(tx);
+
+      await this.auditRepo.log({
+        id: `AUDIT_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+        timestamp: now,
+        action: 'CREATE',
+        module: 'FEED',
+        recordId: saved.id,
+        newValues: saved,
+        user: params.user || 'Operator',
+      });
+    }
+
+    // Automatically deduct the newly consumed quantity from Inventory
     const invItem = await this.inventoryRepo.findItemByName(params.feedType);
     if (invItem) {
       let qtyToDeduct = kg;
@@ -67,21 +115,11 @@ export class FeedInventoryService {
         type: 'STOCK_OUT',
         quantity: qtyToDeduct,
         unitCost: params.pricePerKg,
-        reference: tx.id,
+        reference: saved.id,
         notes: `Feed consumption for group ${params.group} (${params.maund} Maund = ${kg} KG)`,
         user: params.user,
       });
     }
-
-    await this.auditRepo.log({
-      id: `AUDIT_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-      timestamp: now,
-      action: 'CREATE',
-      module: 'FEED',
-      recordId: saved.id,
-      newValues: saved,
-      user: params.user || 'Operator',
-    });
 
     return saved;
   }

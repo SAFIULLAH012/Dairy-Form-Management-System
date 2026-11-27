@@ -19,6 +19,7 @@ import {
   ArrowUpRight,
   ChevronRight,
   ShieldAlert,
+  Sparkles,
 } from 'lucide-react';
 
 interface DashboardPageProps {
@@ -180,13 +181,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
     }
   };
 
-  const handleDirectPrint = async (type: 'financial' | 'herd' | 'audit' | 'allcows') => {
+  const handleDirectPrint = async (type: 'financial' | 'herd' | 'audit' | 'allcows' | 'inventory' | 'breeding') => {
     setPrintingReport(type);
     try {
       if (type === 'financial') await DirectReportPrinter.printFinancialReport(reportFromDate, reportToDate);
       else if (type === 'herd') await DirectReportPrinter.printHerdReport(reportFromDate, reportToDate);
       else if (type === 'audit') await DirectReportPrinter.printFarmAuditReport(reportFromDate, reportToDate);
       else if (type === 'allcows') await DirectReportPrinter.printAllCowsReport(reportFromDate, reportToDate);
+      else if (type === 'inventory') await DirectReportPrinter.printInventoryReport(reportFromDate, reportToDate);
+      else if (type === 'breeding') await DirectReportPrinter.printBreedingReport(reportFromDate, reportToDate);
       setShowReportsModal(false);
     } catch (err: any) {
       alert('Direct print failed: ' + (err.message || err));
@@ -480,7 +483,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                           points={polylinePoints}
                         />
 
-                        {/* Dots on Curve */}
+                        {/* Dots on Curve (Yellow / Amber Dots) */}
                         {points.map((p: any) => {
                           const isH = hoveredPoint?.index === p.index;
                           return (
@@ -488,8 +491,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                               key={p.date}
                               cx={p.x}
                               cy={p.y}
-                              r={isH ? 4 : 2}
-                              fill={isH ? '#124B38' : '#1A7254'}
+                              r={isH ? 4.5 : 2.5}
+                              fill={isH ? '#F59E0B' : '#EAB308'}
                               stroke="#FFFFFF"
                               strokeWidth={isH ? 2 : 1}
                               className="transition-all duration-100"
@@ -503,7 +506,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                             {/* Downward pointing triangle/arrow above the dot */}
                             <polygon
                               points={`${hoveredPoint.x},${hoveredPoint.y - 5} ${hoveredPoint.x - 4},${hoveredPoint.y - 11} ${hoveredPoint.x + 4},${hoveredPoint.y - 11}`}
-                              fill="#124B38"
+                              fill="#EAB308"
                             />
                             {/* Target highlight ring */}
                             <circle
@@ -511,9 +514,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                               cy={hoveredPoint.y}
                               r="6"
                               fill="none"
-                              stroke="#124B38"
+                              stroke="#EAB308"
                               strokeWidth="1.5"
-                              opacity="0.5"
+                              opacity="0.8"
                             />
                           </g>
                         )}
@@ -946,6 +949,42 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                 </div>
                 <div className="text-[11px] text-[#77827B] mt-0.5 leading-snug">
                   Landscape A4 high-density master table of all cows &amp; expected calvings
+                </div>
+              </div>
+            </button>
+
+            <button
+              onClick={() => handleDirectPrint('inventory')}
+              disabled={Boolean(printingReport)}
+              className="p-3.5 bg-white hover:bg-[#F1FAF5] hover:border-[#124B38]/40 border border-[#E7ECE8] rounded-[16px] text-left transition-all duration-150 flex items-start gap-3 cursor-pointer group disabled:opacity-50 shadow-2xs"
+            >
+              <div className="p-2.5 bg-[#F0F5FF] text-[#4686D9] rounded-xl group-hover:bg-[#D6E7FC] transition-colors shrink-0">
+                <Package className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="font-extrabold text-xs text-[#202923] group-hover:text-[#124B38] transition-colors">
+                  Stock &amp; Feed Inventory Report
+                </div>
+                <div className="text-[11px] text-[#77827B] mt-0.5 leading-snug">
+                  Detailed on-hand stock, valuation, WAC rates &amp; reorder levels
+                </div>
+              </div>
+            </button>
+
+            <button
+              onClick={() => handleDirectPrint('breeding')}
+              disabled={Boolean(printingReport)}
+              className="p-3.5 bg-white hover:bg-[#F1FAF5] hover:border-[#124B38]/40 border border-[#E7ECE8] rounded-[16px] text-left transition-all duration-150 flex items-start gap-3 cursor-pointer group disabled:opacity-50 shadow-2xs"
+            >
+              <div className="p-2.5 bg-[#FAF5FF] text-[#9333EA] rounded-xl group-hover:bg-[#F3E8FF] transition-colors shrink-0">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="font-extrabold text-xs text-[#202923] group-hover:text-[#124B38] transition-colors">
+                  Breeding &amp; Pregnancy Audit
+                </div>
+                <div className="text-[11px] text-[#77827B] mt-0.5 leading-snug">
+                  Confirmed pregnant, pending A.I., expected calving dates &amp; next heat
                 </div>
               </div>
             </button>
