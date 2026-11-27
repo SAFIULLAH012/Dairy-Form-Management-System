@@ -199,9 +199,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
   };
 
   return (
-    <div className="h-full flex flex-col overflow-hidden gap-2.5 animate-in fade-in duration-150">
+    <div className="h-full flex flex-col overflow-y-auto lg:overflow-hidden gap-2.5 animate-in fade-in duration-150">
       {/* ── Top Bar: Date Filter + Quick Action Buttons ── */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-3.5 py-2 rounded-[14px] border border-[#E7ECE8] shadow-2xs shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-3.5 py-1.5 rounded-[14px] border border-[#E7ECE8] shadow-2xs shrink-0">
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5 text-xs text-[#77827B] font-bold">
             <Calendar className="w-3.5 h-3.5 text-[#124B38]" />
@@ -274,75 +274,75 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
       </div>
 
       {/* ── KPI Cards (Reference A Style - Compact Zero Scrolling) ── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 shrink-0">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 shrink-0">
         {/* Milk Production */}
-        <div className="bg-white p-2.5 lg:p-3 rounded-[16px] border border-[#E7ECE8] shadow-xs hover:border-[#124B38]/30 transition-all">
-          <div className="flex items-center justify-between text-[10.5px] text-[#77827B] mb-0.5">
-            <span className="font-bold uppercase tracking-wider text-[9.5px]">Milk Production</span>
-            <div className="w-6 h-6 rounded-lg bg-[#F1FAF5] text-[#124B38] flex items-center justify-center">
-              <Milk className="w-3.5 h-3.5" />
+        <div className="bg-white p-2 lg:p-2.5 rounded-[14px] border border-[#E7ECE8] shadow-xs hover:border-[#124B38]/30 transition-all">
+          <div className="flex items-center justify-between text-[10px] text-[#77827B] mb-0.5">
+            <span className="font-bold uppercase tracking-wider text-[9px]">Milk Production</span>
+            <div className="w-5 h-5 rounded-lg bg-[#F1FAF5] text-[#124B38] flex items-center justify-center">
+              <Milk className="w-3 h-3" />
             </div>
           </div>
-          <div className="text-xl lg:text-2xl font-black text-[#202923] tracking-tight">
+          <div className="text-lg lg:text-xl font-black text-[#202923] tracking-tight">
             {financialStats?.kpis?.totalMilkLitres ?? 0}{' '}
-            <span className="text-[11px] font-bold text-[#77827B]">Litres</span>
+            <span className="text-[10.5px] font-bold text-[#77827B]">Litres</span>
           </div>
-          <div className="text-[10px] text-[#77827B] mt-0.5 flex items-center justify-between">
+          <div className="text-[9.5px] text-[#77827B] mt-0.5 flex items-center justify-between">
             <span>Delivered:</span>
             <span className="font-bold text-[#202923]">{financialStats?.kpis?.totalMilkDeliveredLitres ?? 0} L</span>
           </div>
         </div>
 
         {/* Milk Sales Cash */}
-        <div className="bg-white p-2.5 lg:p-3 rounded-[16px] border border-[#E7ECE8] shadow-xs hover:border-[#124B38]/30 transition-all">
-          <div className="flex items-center justify-between text-[10.5px] text-[#77827B] mb-0.5">
-            <span className="font-bold uppercase tracking-wider text-[9.5px]">Milk Sales (Cash)</span>
-            <div className="w-6 h-6 rounded-lg bg-[#F1FAF5] text-[#16A36A] flex items-center justify-center">
-              <TrendingUp className="w-3.5 h-3.5" />
+        <div className="bg-white p-2 lg:p-2.5 rounded-[14px] border border-[#E7ECE8] shadow-xs hover:border-[#124B38]/30 transition-all">
+          <div className="flex items-center justify-between text-[10px] text-[#77827B] mb-0.5">
+            <span className="font-bold uppercase tracking-wider text-[9px]">Milk Sales (Cash)</span>
+            <div className="w-5 h-5 rounded-lg bg-[#F1FAF5] text-[#16A36A] flex items-center justify-center">
+              <TrendingUp className="w-3 h-3" />
             </div>
           </div>
-          <div className="text-xl lg:text-2xl font-black text-[#202923] tracking-tight">
+          <div className="text-lg lg:text-xl font-black text-[#202923] tracking-tight">
             ₨ {Number(financialStats?.kpis?.totalMilkSales || 0).toLocaleString()}
           </div>
-          <div className="text-[10px] text-[#77827B] mt-0.5 flex items-center justify-between">
+          <div className="text-[9.5px] text-[#77827B] mt-0.5 flex items-center justify-between">
             <span>Instant Cash In:</span>
             <span className="font-bold text-[#16A36A]">100% Cleared</span>
           </div>
         </div>
 
         {/* Feed & Expenses */}
-        <div className="bg-white p-2.5 lg:p-3 rounded-[16px] border border-[#E7ECE8] shadow-xs hover:border-[#124B38]/30 transition-all">
-          <div className="flex items-center justify-between text-[10.5px] text-[#77827B] mb-0.5">
-            <span className="font-bold uppercase tracking-wider text-[9.5px]">Feed &amp; Outlays</span>
-            <div className="w-6 h-6 rounded-lg bg-[#FFF8ED] text-[#E9A23B] flex items-center justify-center">
-              <Wheat className="w-3.5 h-3.5" />
+        <div className="bg-white p-2 lg:p-2.5 rounded-[14px] border border-[#E7ECE8] shadow-xs hover:border-[#124B38]/30 transition-all">
+          <div className="flex items-center justify-between text-[10px] text-[#77827B] mb-0.5">
+            <span className="font-bold uppercase tracking-wider text-[9px]">Feed &amp; Outlays</span>
+            <div className="w-5 h-5 rounded-lg bg-[#FFF8ED] text-[#E9A23B] flex items-center justify-center">
+              <Wheat className="w-3 h-3" />
             </div>
           </div>
-          <div className="text-xl lg:text-2xl font-black text-[#202923] tracking-tight">
+          <div className="text-lg lg:text-xl font-black text-[#202923] tracking-tight">
             ₨ {Number(financialStats?.kpis?.totalCosts || 0).toLocaleString()}
           </div>
-          <div className="text-[10px] text-[#77827B] mt-0.5 flex items-center justify-between">
+          <div className="text-[9.5px] text-[#77827B] mt-0.5 flex items-center justify-between">
             <span>Ration Cost:</span>
             <span className="font-bold text-[#202923]">₨ {Number(financialStats?.kpis?.totalFeedCost || 0).toLocaleString()}</span>
           </div>
         </div>
 
         {/* Net Cash Margin */}
-        <div className="bg-white p-2.5 lg:p-3 rounded-[16px] border border-[#E7ECE8] shadow-xs hover:border-[#124B38]/30 transition-all">
-          <div className="flex items-center justify-between text-[10.5px] text-[#77827B] mb-0.5">
-            <span className="font-bold uppercase tracking-wider text-[9.5px]">Net Cash Margin</span>
-            <div className="w-6 h-6 rounded-lg bg-[#EBF3FC] text-[#4686D9] flex items-center justify-center">
-              <Activity className="w-3.5 h-3.5" />
+        <div className="bg-white p-2 lg:p-2.5 rounded-[14px] border border-[#E7ECE8] shadow-xs hover:border-[#124B38]/30 transition-all">
+          <div className="flex items-center justify-between text-[10px] text-[#77827B] mb-0.5">
+            <span className="font-bold uppercase tracking-wider text-[9px]">Net Cash Margin</span>
+            <div className="w-5 h-5 rounded-lg bg-[#EBF3FC] text-[#4686D9] flex items-center justify-center">
+              <Activity className="w-3 h-3" />
             </div>
           </div>
           <div
-            className={`text-xl lg:text-2xl font-black tracking-tight ${
+            className={`text-lg lg:text-xl font-black tracking-tight ${
               (financialStats?.kpis?.netProfitOrLoss ?? 0) >= 0 ? 'text-[#16A36A]' : 'text-[#DC5362]'
             }`}
           >
             ₨ {Number(financialStats?.kpis?.netProfitOrLoss || 0).toLocaleString()}
           </div>
-          <div className="text-[10px] text-[#77827B] mt-0.5 flex items-center justify-between">
+          <div className="text-[9.5px] text-[#77827B] mt-0.5 flex items-center justify-between">
             <span>Margin:</span>
             <span className="font-bold text-[#202923]">
               {financialStats?.kpis?.totalMilkSales > 0
@@ -354,28 +354,28 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
       </div>
 
       {/* ── Middle Section: Herd Lifecycle + Live Stock Inventory Widget ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5 flex-1 min-h-0 overflow-hidden">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 flex-1 min-h-0 overflow-hidden">
         {/* Herd Census & Analytics (2 cols) */}
-        <div className="bg-white p-3 lg:p-3.5 rounded-[16px] border border-[#E7ECE8] shadow-xs lg:col-span-2 flex flex-col min-h-0 overflow-hidden">
+        <div className="bg-white p-2.5 lg:p-3 rounded-[16px] border border-[#E7ECE8] shadow-xs lg:col-span-2 flex flex-col min-h-0 overflow-hidden">
           {/* ── 1. Daily Milk Collection Curve (Elevated to Upper Position) ── */}
           <div className="flex flex-col flex-1 min-h-0">
-            <div className="flex items-center justify-between border-b border-[#E7ECE8] pb-1.5 shrink-0">
+            <div className="flex items-center justify-between border-b border-[#E7ECE8] pb-1 shrink-0">
               <div className="flex items-center gap-1.5">
-                <div className="w-6 h-6 rounded-lg bg-[#F1FAF5] text-[#124B38] flex items-center justify-center">
-                  <Activity className="w-3.5 h-3.5" />
+                <div className="w-5 h-5 rounded-lg bg-[#F1FAF5] text-[#124B38] flex items-center justify-center">
+                  <Activity className="w-3 h-3" />
                 </div>
                 <div>
                   <h3 className="font-extrabold text-[11px] text-[#202923] flex items-center gap-1">
                     <span>Daily Milk Collection Curve</span>
                   </h3>
-                  <p className="text-[9px] text-[#77827B]">
+                  <p className="text-[8.5px] text-[#77827B]">
                     Dynamic milk yield trajectory with interactive day inspection
                   </p>
                 </div>
               </div>
 
               {/* Chart Meta Badges */}
-              <div className="flex items-center gap-1.5 text-[10px]">
+              <div className="flex items-center gap-1.5 text-[9.5px]">
                 {financialStats?.dailyTrend?.length > 0 && (
                   <>
                     <span className="px-2 py-0.5 rounded-md bg-[#F5F7F6] text-[#202923] font-bold border border-[#E7ECE8]">
@@ -390,7 +390,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
             </div>
 
             {/* Interactive SVG Curve Container (flex-1 min-h-0 fits dynamically without scrolling) */}
-            <div className="relative pt-1 pb-1 flex-1 min-h-0 flex items-center justify-center overflow-hidden">
+            <div className="relative pt-0.5 pb-0.5 flex-1 min-h-0 flex items-center justify-center overflow-hidden">
               {financialStats?.dailyTrend?.length > 0 ? (
                 (() => {
                   const trend = financialStats.dailyTrend;
@@ -508,19 +508,19 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
           </div>
 
           {/* ── 2. Herd Census & Livestock Dynamics (Tight, Balanced, Zero Overflow) ── */}
-          <div className="border-t border-[#E7ECE8] pt-2 shrink-0">
-            <div className="flex items-center justify-between pb-1">
+          <div className="border-t border-[#E7ECE8] pt-1.5 shrink-0">
+            <div className="flex items-center justify-between pb-0.5">
               <div>
-                <h4 className="font-extrabold text-[10.5px] text-[#202923] flex items-center gap-1">
+                <h4 className="font-extrabold text-[10px] text-[#202923] flex items-center gap-1">
                   <span>Herd Census &amp; Livestock Dynamics</span>
                 </h4>
-                <p className="text-[9px] text-[#77827B]">
+                <p className="text-[8.5px] text-[#77827B]">
                   Active Herd: <strong>{herdStats?.femalesCount ?? 0} Adult Females</strong> • Stage Breakdown
                 </p>
               </div>
               <button
                 onClick={() => onNavigate('cowprofiles')}
-                className="text-[10.5px] font-bold text-[#124B38] hover:underline flex items-center gap-0.5 cursor-pointer"
+                className="text-[10px] font-bold text-[#124B38] hover:underline flex items-center gap-0.5 cursor-pointer"
               >
                 <span>View Roster</span>
                 <ChevronRight className="w-3 h-3" />
@@ -528,47 +528,47 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
             </div>
 
             {/* Herd Census Pills Grid (Compact) */}
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-center text-xs">
-              <div className="p-1.5 bg-[#F5F7F6] rounded-xl border border-[#E7ECE8]">
-                <div className="text-[8px] text-[#77827B] font-bold uppercase tracking-wider">Females</div>
-                <div className="text-sm lg:text-base font-black text-[#202923] mt-0.5">
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 text-center text-xs">
+              <div className="p-1 bg-[#F5F7F6] rounded-xl border border-[#E7ECE8]">
+                <div className="text-[7.5px] text-[#77827B] font-bold uppercase tracking-wider">Females</div>
+                <div className="text-xs lg:text-sm font-black text-[#202923] mt-0.5">
                   {herdStats?.femalesCount ?? 0}
                 </div>
               </div>
-              <div className="p-1.5 bg-[#F1FAF5] rounded-xl border border-[#DDF5E9]">
-                <div className="text-[8px] text-[#124B38] font-bold uppercase tracking-wider">Milking</div>
-                <div className="text-sm lg:text-base font-black text-[#124B38] mt-0.5">
+              <div className="p-1 bg-[#F1FAF5] rounded-xl border border-[#DDF5E9]">
+                <div className="text-[7.5px] text-[#124B38] font-bold uppercase tracking-wider">Milking</div>
+                <div className="text-xs lg:text-sm font-black text-[#124B38] mt-0.5">
                   {herdStats?.milkingCount ?? 0}
                 </div>
               </div>
-              <div className="p-1.5 bg-[#FFF8ED] rounded-xl border border-[#FBE3B5]">
-                <div className="text-[8px] text-[#E9A23B] font-bold uppercase tracking-wider">Pregnant</div>
-                <div className="text-sm lg:text-base font-black text-[#E9A23B] mt-0.5">
+              <div className="p-1 bg-[#FFF8ED] rounded-xl border border-[#FBE3B5]">
+                <div className="text-[7.5px] text-[#E9A23B] font-bold uppercase tracking-wider">Pregnant</div>
+                <div className="text-xs lg:text-sm font-black text-[#E9A23B] mt-0.5">
                   {herdStats?.pregnantCount ?? 0}
                 </div>
               </div>
-              <div className="p-1.5 bg-[#F5F7F6] rounded-xl border border-[#E7ECE8]">
-                <div className="text-[8px] text-[#77827B] font-bold uppercase tracking-wider">Dry Cows</div>
-                <div className="text-sm lg:text-base font-black text-[#202923] mt-0.5">
+              <div className="p-1 bg-[#F5F7F6] rounded-xl border border-[#E7ECE8]">
+                <div className="text-[7.5px] text-[#77827B] font-bold uppercase tracking-wider">Dry Cows</div>
+                <div className="text-xs lg:text-sm font-black text-[#202923] mt-0.5">
                   {herdStats?.dryCount ?? 0}
                 </div>
               </div>
-              <div className="p-1.5 bg-[#F5F0FA] rounded-xl border border-[#E7D6F5]">
-                <div className="text-[8px] text-[#7C3AED] font-bold uppercase tracking-wider">Young Stock</div>
-                <div className="text-sm lg:text-base font-black text-[#7C3AED] mt-0.5">
+              <div className="p-1 bg-[#F5F0FA] rounded-xl border border-[#E7D6F5]">
+                <div className="text-[7.5px] text-[#7C3AED] font-bold uppercase tracking-wider">Young Stock</div>
+                <div className="text-xs lg:text-sm font-black text-[#7C3AED] mt-0.5">
                   {(herdStats?.heifersCount ?? 0) + (herdStats?.calvesCount ?? 0)}
                 </div>
               </div>
-              <div className="p-1.5 bg-[#FDF2F2] rounded-xl border border-[#F9D2D2]">
-                <div className="text-[8px] text-[#DC5362] font-bold uppercase tracking-wider">Sick Cases</div>
-                <div className="text-sm lg:text-base font-black text-[#DC5362] mt-0.5">{openHealthCases}</div>
+              <div className="p-1 bg-[#FDF2F2] rounded-xl border border-[#F9D2D2]">
+                <div className="text-[7.5px] text-[#DC5362] font-bold uppercase tracking-wider">Sick Cases</div>
+                <div className="text-xs lg:text-sm font-black text-[#DC5362] mt-0.5">{openHealthCases}</div>
               </div>
             </div>
 
             {/* Biological Herd Stage Distribution Bar */}
             {herdStats?.femalesCount > 0 && (
-              <div className="mt-1.5 pt-1 border-t border-[#E7ECE8]/60 flex items-center gap-2">
-                <span className="text-[8.5px] font-bold text-[#77827B] uppercase shrink-0">Split:</span>
+              <div className="mt-1 pt-0.5 border-t border-[#E7ECE8]/60 flex items-center gap-1.5">
+                <span className="text-[8px] font-bold text-[#77827B] uppercase shrink-0">Split:</span>
                 <div className="flex-1 h-1.5 rounded-full bg-[#E7ECE8] overflow-hidden flex">
                   <div
                     style={{ width: `${Math.round(((herdStats?.milkingCount || 0) / herdStats.femalesCount) * 100)}%` }}
@@ -586,7 +586,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                     title={`Dry: ${herdStats?.dryCount || 0}`}
                   />
                 </div>
-                <div className="flex items-center gap-2 text-[8.5px] font-bold shrink-0">
+                <div className="flex items-center gap-1.5 text-[8px] font-bold shrink-0">
                   <span className="text-[#124B38]">● {Math.round(((herdStats?.milkingCount || 0) / herdStats.femalesCount) * 100)}% Milking</span>
                   <span className="text-[#E9A23B]">● {Math.round(((herdStats?.pregnantCount || 0) / herdStats.femalesCount) * 100)}% Pregnant</span>
                   <span className="text-[#77827B]">● {Math.round(((herdStats?.dryCount || 0) / herdStats.femalesCount) * 100)}% Dry</span>
