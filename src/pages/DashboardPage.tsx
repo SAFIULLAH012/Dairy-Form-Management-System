@@ -408,7 +408,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                   });
 
                   const polylinePoints = points.map((p: any) => `${p.x},${p.y}`).join(' ');
-                  const areaPoints = `${points[0].x},${baselineY} ` + polylinePoints + ` ${points[points.length - 1].x},${baselineY}`;
 
                   return (
                     <div className="w-full h-full relative flex items-center">
@@ -432,58 +431,33 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                         }}
                         onMouseLeave={() => setHoveredPoint(null)}
                       >
-                        <defs>
-                          <linearGradient id="milkCurveGrad" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#124B38" stopOpacity="0.22" />
-                            <stop offset="100%" stopColor="#124B38" stopOpacity="0.0" />
-                          </linearGradient>
-                        </defs>
-
                         {/* Baseline Grid Line */}
-                        <line x1="12" y1={baselineY} x2={W - 12} y2={baselineY} stroke="#E7ECE8" strokeWidth="1" />
+                        <line x1="12" y1={baselineY} x2={W - 12} y2={baselineY} stroke="#e5e7eb" strokeWidth="1" />
 
-                        {/* Area Fill */}
-                        <polygon points={areaPoints} fill="url(#milkCurveGrad)" />
+                        {/* Subtle Histogram Stem Lines connecting each record to baseline */}
+                        {points.map((p: any) => (
+                          <line
+                            key={`stem-${p.date}`}
+                            x1={p.x}
+                            y1={baselineY}
+                            x2={p.x}
+                            y2={p.y}
+                            stroke="#dcfce7"
+                            strokeWidth="2"
+                          />
+                        ))}
 
-                        {/* Histogram Guides & Column Bars under dots */}
-                        {points.map((p: any) => {
-                          const isH = hoveredPoint?.index === p.index;
-                          return (
-                            <g key={p.date}>
-                              {/* Histogram vertical stem line */}
-                              <line
-                                x1={p.x}
-                                y1={baselineY}
-                                x2={p.x}
-                                y2={p.y}
-                                stroke={isH ? '#124B38' : '#E2E8F0'}
-                                strokeWidth={isH ? '2' : '1'}
-                                strokeDasharray={isH ? 'none' : '2 2'}
-                              />
-                              {/* Histogram bar */}
-                              <rect
-                                x={p.x - 2}
-                                y={p.y}
-                                width={4}
-                                height={baselineY - p.y}
-                                rx={1.5}
-                                fill={isH ? 'rgba(18, 75, 56, 0.35)' : 'rgba(18, 75, 56, 0.06)'}
-                              />
-                            </g>
-                          );
-                        })}
-
-                        {/* Main Continuous Curve */}
+                        {/* Main Dark Green Continuous SVG Trajectory Curve */}
                         <polyline
                           fill="none"
-                          stroke="#124B38"
+                          stroke="#15803d"
                           strokeWidth="2.5"
                           strokeLinecap="round"
                           strokeLinejoin="round"
                           points={polylinePoints}
                         />
 
-                        {/* Dots on Curve (Yellow / Amber Dots) */}
+                        {/* Yellow / Amber Dots on Curve (#eab308) */}
                         {points.map((p: any) => {
                           const isH = hoveredPoint?.index === p.index;
                           return (
@@ -491,54 +465,33 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                               key={p.date}
                               cx={p.x}
                               cy={p.y}
-                              r={isH ? 4.5 : 2.5}
-                              fill={isH ? '#F59E0B' : '#EAB308'}
-                              stroke="#FFFFFF"
+                              r={isH ? 5 : 3}
+                              fill={isH ? '#f59e0b' : '#eab308'}
+                              stroke="#ffffff"
                               strokeWidth={isH ? 2 : 1}
-                              className="transition-all duration-100"
+                              className="transition-all duration-75"
                             />
                           );
                         })}
-
-                        {/* Moving Arrow Marker over Active Dot */}
-                        {hoveredPoint && (
-                          <g className="transition-all duration-100 ease-out pointer-events-none">
-                            {/* Downward pointing triangle/arrow above the dot */}
-                            <polygon
-                              points={`${hoveredPoint.x},${hoveredPoint.y - 5} ${hoveredPoint.x - 4},${hoveredPoint.y - 11} ${hoveredPoint.x + 4},${hoveredPoint.y - 11}`}
-                              fill="#EAB308"
-                            />
-                            {/* Target highlight ring */}
-                            <circle
-                              cx={hoveredPoint.x}
-                              cy={hoveredPoint.y}
-                              r="6"
-                              fill="none"
-                              stroke="#EAB308"
-                              strokeWidth="1.5"
-                              opacity="0.8"
-                            />
-                          </g>
-                        )}
                       </svg>
 
-                      {/* Floating Tooltip Pill Above The Moving Arrow */}
+                      {/* Interactive Floating Tooltip Pill */}
                       {hoveredPoint && (
                         <div
-                          className="absolute pointer-events-none transition-all duration-100 ease-out z-30"
+                          className="absolute pointer-events-none transition-all duration-75 ease-out z-30"
                           style={{
                             left: `${(hoveredPoint.x / W) * 100}%`,
                             top: `${(hoveredPoint.y / H) * 100}%`,
-                            transform: 'translate(-50%, -130%)',
+                            transform: 'translate(-50%, -125%)',
                           }}
                         >
-                          <div className="bg-[#0C382B] text-white px-2.5 py-1 rounded-xl shadow-xl border border-[#1A7254] text-center whitespace-nowrap">
-                            <div className="text-[9px] font-bold text-[#A7F3D0] tracking-wide flex items-center justify-center gap-1">
+                          <div className="bg-stone-900 text-white px-2.5 py-1 rounded-lg text-center shadow-lg border border-stone-700 text-xs whitespace-nowrap">
+                            <div className="text-[9px] text-amber-400 font-bold flex items-center justify-center gap-1">
                               <Calendar className="w-2.5 h-2.5" />
                               <span>{hoveredPoint.date}</span>
                             </div>
                             <div className="text-[11px] font-black tracking-tight text-white mt-0.5">
-                              {Number(hoveredPoint.litres || 0).toLocaleString()} <span className="text-[9px] font-bold text-[#DDF5E9]">Litres</span>
+                              {Number(hoveredPoint.litres || 0).toLocaleString()} <span className="text-[9px] font-normal text-emerald-300">Litres</span>
                             </div>
                           </div>
                         </div>
