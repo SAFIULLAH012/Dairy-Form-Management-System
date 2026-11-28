@@ -251,6 +251,40 @@ export class SQLiteAnimalRepository implements IAnimalRepository {
     if (row.tag2) list.push({ id: `${row.id}_TAG2`, animalId: row.id, type: 'TAG_2', value: row.tag2 });
     return list;
   }
+
+  async purgeAnimalCompletely(id: string): Promise<void> {
+    this.db.transaction(() => {
+      // Remove all per-animal child records (farm-wide daily totals are untouched)
+      const childDeletes: [string, any[]][] = [
+        ['DELETE FROM milk_individual_daily WHERE animal_id = ?', [id]],
+        ['DELETE FROM daily_entry_audit WHERE animal_id = ?', [id]],
+        ['DELETE FROM health_cases WHERE animal_id = ?', [id]],
+        ['DELETE FROM vaccination_records WHERE animal_id = ?', [id]],
+        ['DELETE FROM breeding_records WHERE animal_id = ?', [id]],
+        ['DELETE FROM growth_measurements WHERE animal_id = ?', [id]],
+        ['DELETE FROM farm_tasks WHERE linked_record_id = ?', [id]],
+        ['DELETE FROM attachment_metadata WHERE entity_id = ?', [id]],
+      ];
+      for (const [sql, params] of childDeletes) {
+        try {
+          this.db.run(sql, params);
+        } catch {
+          // Safe if optional table does not exist
+        }
+      }
+      // Legacy shift table (if still present)
+      try {
+        this.db.run('DELETE FROM milk_individual_entries WHERE animal_id = ?', [id]);
+      } catch {
+        // Ignore if table removed
+      }
+      // Clear dam/sire references on any offspring
+      this.db.run('UPDATE animals SET dam_id = NULL WHERE dam_id = ?', [id]);
+      this.db.run('UPDATE animals SET sire_id = NULL WHERE sire_id = ?', [id]);
+      // Finally delete the animal record itself
+      this.db.run('DELETE FROM animals WHERE id = ?', [id]);
+    });
+  }
 }
 
 export class SQLiteMilkRepository implements IMilkRepository {

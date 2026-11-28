@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/api.ts';
 import { Modal } from '../components/Modal.tsx';
+import { DirectReportPrinter } from '../domain/services/DirectReportPrinter.ts';
 import {
   Search,
   Plus,
@@ -257,7 +258,17 @@ export const AnimalsPage: React.FC<AnimalsPageProps> = ({ autoOpenNonce }) => {
       return;
     }
     try {
-      await api.markSold(showSoldModal.id, {
+      const targetAnimal = showSoldModal;
+      // 1. Print Final Exit Report BEFORE purging from database
+      await DirectReportPrinter.printCowFinalExitReport(targetAnimal, {
+        type: 'Sold',
+        date: soldForm.saleDate,
+        buyer: soldForm.buyer,
+        salePrice: parseFloat(soldForm.salePrice),
+        notes: soldForm.notes,
+      });
+      // 2. Mark sold & permanently purge animal and all her records from DB
+      await api.markSold(targetAnimal.id, {
         saleDate: soldForm.saleDate,
         buyer: soldForm.buyer,
         salePrice: parseFloat(soldForm.salePrice),
@@ -277,7 +288,16 @@ export const AnimalsPage: React.FC<AnimalsPageProps> = ({ autoOpenNonce }) => {
       return;
     }
     try {
-      await api.markDeceased(showDeceasedModal.id, {
+      const targetAnimal = showDeceasedModal;
+      // 1. Print Final Exit Report BEFORE purging from database
+      await DirectReportPrinter.printCowFinalExitReport(targetAnimal, {
+        type: 'Deceased',
+        date: deceasedForm.deathDate,
+        deathReason: deceasedForm.deathReason,
+        notes: deceasedForm.notes,
+      });
+      // 2. Mark deceased & permanently purge animal and all her records from DB
+      await api.markDeceased(targetAnimal.id, {
         deathDate: deceasedForm.deathDate,
         deathReason: deceasedForm.deathReason,
         notes: deceasedForm.notes,

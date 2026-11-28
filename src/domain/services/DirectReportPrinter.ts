@@ -1296,4 +1296,139 @@ export const DirectReportPrinter = {
 </html>`;
     printHtmlViaIframe(html);
   },
+
+  // ── 9. FINAL EXIT REPORT (SOLD / DECEASED) BEFORE DB PURGE ────────────────
+  async printCowFinalExitReport(
+    animal: any,
+    exitInfo: {
+      type: 'Sold' | 'Deceased';
+      date: string;
+      buyer?: string;
+      salePrice?: number;
+      deathReason?: string;
+      notes?: string;
+    }
+  ) {
+    const id = animal?.id || '';
+    const [milkHistory, breedingRecords, healthCases, vaccinations, settings] = await Promise.all([
+      api.getAnimalDailyMilkHistory(id, 3650).catch(() => []),
+      api.getBreedingRecords(id).catch(() => []),
+      api.getHealthCases(id).catch(() => []),
+      api.getVaccinations(id).catch(() => []),
+      api.getSettings().catch(() => null),
+    ]);
+
+    const farmName = settings?.farmName || 'BA Dairy Farm';
+    const tag = animal?.tag1 || id;
+    const age = animal?.dob ? calculateAge(animal.dob).display : '—';
+
+    const milkList = milkHistory || [];
+    const totalMilk = milkList.reduce((s: number, r: any) => s + (Number(r.totalLitres ?? r.litres) || 0), 0);
+    const morningMilk = milkList.reduce((s: number, r: any) => s + (Number(r.morningLitres) || 0), 0);
+    const eveningMilk = milkList.reduce((s: number, r: any) => s + (Number(r.eveningLitres) || 0), 0);
+    const avgDailyMilk = milkList.length > 0 ? (totalMilk / milkList.length).toFixed(1) : '0.0';
+
+    const totalTreatmentCost = (healthCases || []).reduce((s: number, h: any) => s + (Number(h.cost) || 0), 0);
+    const latestBreeding = [...(breedingRecords || [])].sort((a: any, b: any) =>
+      String(b.date || '').localeCompare(String(a.date || ''))
+    )[0];
+
+    const isSold = exitInfo.type === 'Sold';
+    const purchasePrice = Number(animal?.purchasePrice || 0);
+    const salePrice = Number(exitInfo.salePrice || 0);
+    const netSaleDiff = isSold && purchasePrice > 0 ? salePrice - purchasePrice : null;
+
+    const html = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Final Exit Report - ${tag}</title>
+  <style>
+    @page { size: A4 portrait; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #1c1917; font-size: 8.5pt; line-height: 1.4; margin: 0; }
+    .header { background: ${isSold ? '#064e3b' : '#7f1d1d'}; color: #fff; padding: 14px 16px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .header h1 { margin: 0; font-size: 14pt; font-weight: 800; }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 8pt; font-weight: 800; background: rgba(255,255,255,0.2); color: #fff; }
+    .section { border: 1px solid #d6d3d1; border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; }
+    .section-title { font-size: 8.5pt; font-weight: 800; text-transform: uppercase; color: #44403c; border-bottom: 1px solid #e7e5e4; padding-bottom: 4px; margin-bottom: 8px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .kv .k { font-size: 7pt; text-transform: uppercase; color: #78716c; font-weight: 700; }
+    .kv .v { font-size: 9.5pt; font-weight: 800; color: #1c1917; margin-top: 1px; }
+    .kpi { border: 1px solid #e7e5e4; border-radius: 6px; padding: 8px; text-align: center; background: #fafaf9; }
+    .kpi .num { font-size: 12pt; font-weight: 900; color: #064e3b; }
+    .kpi .lbl { font-size: 7pt; font-weight: 700; text-transform: uppercase; color: #78716c; }
+    .purge-note { background: #fffbeb; border: 1px solid #fde68a; border-radius: 6px; padding: 8px 10px; font-size: 7.5pt; color: #92400e; margin-top: 8px; }
+    .footer { border-top: 1px solid #d6d3d1; padding-top: 6px; margin-top: 12px; font-size: 7.5pt; color: #78716c; display: flex; justify-content: space-between; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1>${farmName}</h1>
+      <div style="font-size: 8.5pt; opacity: 0.9;">Final Animal Exit &amp; Lifetime Summary Report</div>
+    </div>
+    <div style="text-align: right;">
+      <span class="badge">${isSold ? 'SOLD / DISPATCHED' : 'DECEASED / MORTALITY'}</span>
+      <div style="font-size: 8pt; margin-top: 4px;">Tag: <strong>${tag}</strong> &nbsp;|&nbsp; Exit Date: <strong>${exitInfo.date}</strong></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">1. Animal Profile &amp; Exit Details</div>
+    <div class="grid-4">
+      <div class="kv"><div class="k">Tag / ID</div><div class="v">${tag}</div></div>
+      <div class="kv"><div class="k">Breed / Sex</div><div class="v">${animal?.breed || '—'} (${animal?.sex || 'Female'})</div></div>
+      <div class="kv"><div class="k">Age / Stage</div><div class="v">${age} (${animal?.stage || 'Adult'})</div></div>
+      <div class="kv"><div class="k">Lactation #</div><div class="v">${animal?.sex === 'Female' ? (animal?.lactationNumber ?? 1) : 'N/A'}</div></div>
+      ${isSold ? `
+        <div class="kv"><div class="k">Buyer Name</div><div class="v">${exitInfo.buyer || '—'}</div></div>
+        <div class="kv"><div class="k">Sale Price</div><div class="v" style="color:#064e3b;">${fmtRs(salePrice)}</div></div>
+        <div class="kv"><div class="k">Purchase Price</div><div class="v">${purchasePrice > 0 ? fmtRs(purchasePrice) : '—'}</div></div>
+        <div class="kv"><div class="k">Net Margin</div><div class="v">${netSaleDiff !== null ? fmtRs(netSaleDiff) : '—'}</div></div>
+      ` : `
+        <div class="kv"><div class="k">Death Date</div><div class="v">${exitInfo.date}</div></div>
+        <div class="kv"><div class="k">Cause of Death</div><div class="v" style="color:#991b1b;">${exitInfo.deathReason || '—'}</div></div>
+        <div class="kv"><div class="k">Purchase Price</div><div class="v">${purchasePrice > 0 ? fmtRs(purchasePrice) : '—'}</div></div>
+        <div class="kv"><div class="k">Group</div><div class="v">${animal?.group || '—'}</div></div>
+      `}
+    </div>
+    ${exitInfo.notes ? `<div style="margin-top:8px; font-size:8pt; color:#57534e;"><strong>Notes:</strong> ${exitInfo.notes}</div>` : ''}
+  </div>
+
+  <div class="section">
+    <div class="section-title">2. Lifetime Milk Production Summary</div>
+    <div class="grid-4">
+      <div class="kpi"><div class="lbl">Total Milk Produced</div><div class="num">${fmt(totalMilk, 1)} L</div></div>
+      <div class="kpi"><div class="lbl">Days Recorded</div><div class="num">${milkList.length}</div></div>
+      <div class="kpi"><div class="lbl">Daily Average</div><div class="num">${avgDailyMilk} L/day</div></div>
+      <div class="kpi"><div class="lbl">Morning / Evening</div><div class="num" style="font-size:9.5pt;">${fmt(morningMilk, 0)} / ${fmt(eveningMilk, 0)} L</div></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">3. Breeding &amp; Health Summary</div>
+    <div class="grid-4">
+      <div class="kv"><div class="k">Breeding Events</div><div class="v">${(breedingRecords || []).length}</div></div>
+      <div class="kv"><div class="k">Last Breeding Date</div><div class="v">${latestBreeding?.date || '—'}</div></div>
+      <div class="kv"><div class="k">Health Cases</div><div class="v">${(healthCases || []).length} (${fmtRs(totalTreatmentCost)})</div></div>
+      <div class="kv"><div class="k">Vaccinations</div><div class="v">${(vaccinations || []).length}</div></div>
+    </div>
+  </div>
+
+  <div class="purge-note">
+    <strong>Database Cleanup Notice:</strong> Upon completion of this exit, animal <strong>${tag}</strong> and all her per-animal records (milk, breeding, health, vaccinations, reminders) have been permanently deleted from the active database to keep the system fast and lightweight.
+  </div>
+
+  <div class="footer">
+    <span>${farmName} — Final Exit Dossier</span>
+    <span>Animal: ${tag}</span>
+    <span>Generated: ${new Date().toLocaleString('en-PK')}</span>
+  </div>
+</body>
+</html>`;
+    printHtmlViaIframe(html);
+  },
 };

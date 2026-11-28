@@ -43,6 +43,7 @@ export interface IAnimalRepository {
   getStatusHistory(animalId?: string): Promise<StatusHistory[]>;
   addIdentifier(identifier: AnimalIdentifier): Promise<void>;
   getIdentifiers(animalId: string): Promise<AnimalIdentifier[]>;
+  purgeAnimalCompletely(id: string): Promise<void>;
 }
 
 export interface IMilkRepository {

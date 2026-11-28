@@ -194,7 +194,10 @@ export class AnimalService {
       }
     }
 
-    return updated;
+    // Permanently remove sold animal and its per-animal records so DB stays lightweight
+    await this.animalRepo.purgeAnimalCompletely(id);
+
+    return { ...updated, purged: true };
   }
 
   async markDeceased(id: string, deathDate: string, deathReason: string, notes?: string, user: string = 'Operator') {
@@ -244,7 +247,10 @@ export class AnimalService {
       }
     }
 
-    return updated;
+    // Permanently remove sold animal and its per-animal records so DB stays lightweight
+    await this.animalRepo.purgeAnimalCompletely(id);
+
+    return { ...updated, purged: true };
   }
 
   async bulkUpdateGroup(animalIds: string[], newGroup: string, reason?: string, user: string = 'Operator') {
