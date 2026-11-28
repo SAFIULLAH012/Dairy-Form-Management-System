@@ -59,7 +59,7 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
       ]);
 
       setShiftsList(shifts);
-      const milkingCows = femaleCows.filter(c => c.stage === 'Adult' || c.milkStatus === 'Milking');
+      const milkingCows = femaleCows.filter(c => c.stage === 'Adult' && c.milkStatus === 'Milking');
       setCows(milkingCows);
 
       // Populate drafts with existing records

@@ -39,7 +39,18 @@ export function createMilkRoutes(container: AppContainer): Router {
     try {
       const fromDate = req.query.fromDate as string | undefined;
       const toDate = req.query.toDate as string | undefined;
-      const totals = await milkRepo.listTotalEntries(fromDate, toDate);
+      const totals = await milkRepo.listDailyTotals(fromDate, toDate);
+      res.json(totals);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  router.get('/daily', async (req: Request, res: Response) => {
+    try {
+      const fromDate = req.query.fromDate as string | undefined;
+      const toDate = req.query.toDate as string | undefined;
+      const totals = await milkRepo.listDailyTotals(fromDate, toDate);
       res.json(totals);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -67,10 +78,19 @@ export function createMilkRoutes(container: AppContainer): Router {
 
   router.get('/individual', async (req: Request, res: Response) => {
     try {
-      const date = req.query.date as string;
-      const shift = req.query.shift as string;
-      if (!date || !shift) return res.status(400).json({ error: 'date and shift are required' });
-      const entries = await milkRepo.listIndividualEntries(date, shift);
+      const date = req.query.date as string | undefined;
+      const entries = await milkRepo.listIndividualDaily(date);
+      res.json(entries);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  router.get('/individual-daily', async (req: Request, res: Response) => {
+    try {
+      const date = req.query.date as string | undefined;
+      const animalId = req.query.animalId as string | undefined;
+      const entries = await milkRepo.listIndividualDaily(date, animalId);
       res.json(entries);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -89,10 +109,29 @@ export function createMilkRoutes(container: AppContainer): Router {
 
   router.get('/history/:animalId', async (req: Request, res: Response) => {
     try {
-      const history = await milkRepo.listAnimalMilkHistory(req.params.animalId);
+      const history = await milkRepo.listAnimalDailyHistory(req.params.animalId);
       res.json(history);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
+    }
+  });
+
+  router.get('/animal-daily/:animalId', async (req: Request, res: Response) => {
+    try {
+      const limit = req.query.limit ? Number(req.query.limit) : 30;
+      const history = await milkRepo.listAnimalDailyHistory(req.params.animalId, limit);
+      res.json(history);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  router.post('/revert', async (req: Request, res: Response) => {
+    try {
+      const result = await milkService.revertDailyEntry(req.body.auditId);
+      res.json(result);
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
     }
   });
 

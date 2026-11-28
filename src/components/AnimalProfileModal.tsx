@@ -46,7 +46,7 @@ export const AnimalProfileModal: React.FC<AnimalProfileModalProps> = ({ animalId
     return d.toISOString().slice(0, 10);
   });
   const [milkDateTo, setMilkDateTo] = useState(() => new Date().toISOString().slice(0, 10));
-  const [hoveredPoint, setHoveredPoint] = useState<{ date: string; shift: string; litres: number; x: number; y: number } | null>(null);
+  const [hoveredPoint, setHoveredPoint] = useState<{ date: string; totalLitres?: number; litres?: number; x: number; y: number } | null>(null);
 
   const [feedDateFrom, setFeedDateFrom] = useState(() => {
     const d = new Date();
@@ -66,7 +66,7 @@ export const AnimalProfileModal: React.FC<AnimalProfileModalProps> = ({ animalId
     try {
       const [animRes, milkRes, healthRes, breedRes, vacsRes] = await Promise.all([
         api.getAnimal(id),
-        api.getAnimalMilkHistory(id),
+        api.getAnimalDailyMilkHistory(id, 365),
         api.getHealthCases(id),
         api.getBreedingRecords(id),
         api.getVaccinations(id),
@@ -174,7 +174,7 @@ export const AnimalProfileModal: React.FC<AnimalProfileModalProps> = ({ animalId
 
   // Process milk data for simple bar chart
   const last14Days = milkHistory.slice(-14);
-  const getYield = (m: any) => Number(m.litres ?? m.yield ?? 0);
+  const getYield = (m: any) => Number(m.totalLitres ?? m.litres ?? m.yield ?? 0);
   const maxMilk = Math.max(...last14Days.map(getYield), 10);
 
   return (
@@ -419,9 +419,9 @@ export const AnimalProfileModal: React.FC<AnimalProfileModalProps> = ({ animalId
               .filter((m: any) => (!milkDateFrom || m.date >= milkDateFrom) && (!milkDateTo || m.date <= milkDateTo))
               .sort((a: any, b: any) => a.date.localeCompare(b.date));
 
-            const totL = filteredMilk.reduce((s: number, m: any) => s + (Number(m.litres) || 0), 0);
+            const totL = filteredMilk.reduce((s: number, m: any) => s + (Number(m.totalLitres ?? m.litres) || 0), 0);
             const avgL = filteredMilk.length > 0 ? (totL / filteredMilk.length).toFixed(1) : '0.0';
-            const maxL = Math.max(1, ...filteredMilk.map((m: any) => Number(m.litres) || 0));
+            const maxL = Math.max(1, ...filteredMilk.map((m: any) => Number(m.totalLitres ?? m.litres) || 0));
 
             const W = 520;
             const H = 90;
@@ -431,7 +431,7 @@ export const AnimalProfileModal: React.FC<AnimalProfileModalProps> = ({ animalId
 
             const points = filteredMilk.map((m: any, i: number) => {
               const x = 16 + (i / Math.max(1, filteredMilk.length - 1)) * (W - 32);
-              const y = baselineY - ((Number(m.litres) || 0) / maxL) * hRange;
+              const y = baselineY - ((Number(m.totalLitres ?? m.litres) || 0) / maxL) * hRange;
               return { ...m, x, y };
             });
 
@@ -444,7 +444,7 @@ export const AnimalProfileModal: React.FC<AnimalProfileModalProps> = ({ animalId
                     <Beaker className="w-4 h-4 text-emerald-600" />
                     <div>
                       <span className="font-bold text-stone-800 text-sm block">Milk Yield Dossier</span>
-                      <span className="text-[10px] text-stone-400">Total: <strong>{totL.toFixed(1)} L</strong> | Avg: <strong>{avgL} L/shift</strong></span>
+                      <span className="text-[10px] text-stone-400">Total: <strong>{totL.toFixed(1)} L</strong> | Avg: <strong>{avgL} L/day</strong></span>
                     </div>
                   </div>
 
@@ -532,7 +532,7 @@ export const AnimalProfileModal: React.FC<AnimalProfileModalProps> = ({ animalId
 
                         {/* Yellow Dots on Curve */}
                         {points.map((p: any, idx: number) => {
-                          const isH = hoveredPoint?.date === p.date && hoveredPoint?.shift === p.shift;
+                          const isH = hoveredPoint?.date === p.date;
                           return (
                             <circle
                               key={idx}
@@ -558,8 +558,8 @@ export const AnimalProfileModal: React.FC<AnimalProfileModalProps> = ({ animalId
                           }}
                         >
                           <div className="bg-stone-900 text-white px-2.5 py-1 rounded-lg text-center shadow-lg border border-stone-700 text-xs whitespace-nowrap">
-                            <div className="text-[9px] text-amber-400 font-bold">{hoveredPoint.date} ({hoveredPoint.shift || 'Shift'})</div>
-                            <div className="font-black text-white">{Number(hoveredPoint.litres || 0).toFixed(1)} <span className="text-[9px] font-normal text-emerald-300">Litres</span></div>
+                            <div className="text-[9px] text-amber-400 font-bold">{hoveredPoint.date}</div>
+                            <div className="font-black text-white">{Number(hoveredPoint.totalLitres ?? hoveredPoint.litres ?? 0).toFixed(1)} <span className="text-[9px] font-normal text-emerald-300">Litres/day</span></div>
                           </div>
                         </div>
                       )}

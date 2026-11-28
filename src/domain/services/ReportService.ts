@@ -21,7 +21,7 @@ export class ReportService {
   ) {}
 
   async generateFinancialReport(fromDate: string, toDate: string) {
-    const milkTotals = await this.milkRepo.listTotalEntries(fromDate, toDate);
+    const milkTotals = await this.milkRepo.listDailyTotals(fromDate, toDate);
     const feedTxs = await this.feedRepo.listTransactions(fromDate, toDate);
     const invoices = await this.deliveryRepo.listInvoices({ fromDate, toDate });
     const payments = await this.paymentRepo.listAll(fromDate, toDate);
