@@ -111,18 +111,20 @@ export class CsvDataService {
         invalidRows.push({ row: rowNum, data: r, issues });
       } else {
         existingIds.add(id.toLowerCase());
+        const stage = (r.Stage || r.stage || (sex === 'Female' ? 'Adult' : 'Breeding Bull')).trim();
+        const isYoungFemale = sex === 'Female' && (stage === 'Calf' || stage === 'Heifer');
         validRows.push({
           id,
           cowNumber: (r['Cow Number'] || r.cowNumber || id).trim(),
-          tag1: (r['Tag 1'] || r.tag1 || '').trim(),
+          tag1: (r['Tag 1'] || r.tag1 || id).trim(),
           tag2: (r['Tag 2'] || r.tag2 || '').trim(),
           sex,
           dob,
           breed,
           group,
-          stage: sex === 'Female' ? 'Adult' : 'Breeding Bull',
-          reproStatus: sex === 'Female' ? 'Milking' : 'Active',
-          milkStatus: sex === 'Female' ? 'Milking' : 'Dry',
+          stage,
+          reproStatus: (r['Repro Status'] || r.reproStatus || (sex === 'Female' ? (isYoungFemale ? 'Pending' : 'Milking') : 'Active')).trim(),
+          milkStatus: (r['Milk Status'] || r.milkStatus || (sex === 'Female' ? (isYoungFemale ? 'Not Milking' : 'Milking') : 'Dry')).trim(),
           status: 'Active',
           notes: r.Notes || r.notes || 'Imported via CSV',
           createdAt: new Date().toISOString(),

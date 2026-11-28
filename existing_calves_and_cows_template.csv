@@ -1,0 +1,5 @@
+ID,Cow Number,Tag 1,Tag 2,Sex,DOB,Breed,Group,Stage,Repro Status,Milk Status,Notes
+CALF-201,CALF-201,TAG-C201,,Female,2026-06-15,Friesian Cross,Calves,Calf,Pending,Not Milking,Existing female calf on farm
+CALF-202,CALF-202,TAG-C202,,Male,2026-08-10,Australian,Calves,Male,N/A,Not Milking,Existing male calf on farm
+HEIF-301,HEIF-301,TAG-H301,,Female,2025-05-20,Friesian,Dry,Heifer,Pending,Not Milking,Existing heifer ready for AI
+COW-401,COW-401,TAG-401,,Female,2022-03-10,Friesian Cross,High,Adult,Milking,Milking,Existing milking cow
