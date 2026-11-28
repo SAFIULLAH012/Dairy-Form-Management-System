@@ -1569,4 +1569,140 @@ export const DirectReportPrinter = {
 </html>`;
     printHtmlViaIframe(html);
   },
+
+  // ── 11. FARM DAILY MILK PRODUCTION REPORT (30 DAYS / CUSTOM RANGE) ────────
+  async printFarmMilkReport(fromDate: string, toDate: string) {
+    const [totals, settings, shiftList] = await Promise.all([
+      api.getMilkTotals(fromDate, toDate).catch(() => []),
+      api.getSettings().catch(() => null),
+      api.getMilkShifts().catch(() => []),
+    ]);
+
+    const farmName = settings?.farmName || 'BA Dairy Farm';
+    const activeShifts: { id: string; name: string }[] =
+      (shiftList || []).filter((s: any) => s.active !== false).length > 0
+        ? (shiftList || []).filter((s: any) => s.active !== false)
+        : [{ id: 'M', name: 'Morning' }, { id: 'E', name: 'Evening' }];
+
+    const getShiftVal = (r: any, shiftName: string): number => {
+      const bd = r?.shiftBreakdown;
+      if (bd && typeof bd === 'object') {
+        if (bd[shiftName] != null) return Number(bd[shiftName]) || 0;
+        const lower = shiftName.trim().toLowerCase();
+        const k = Object.keys(bd).find(key => key.trim().toLowerCase() === lower);
+        if (k) return Number(bd[k]) || 0;
+      }
+      const lower = shiftName.trim().toLowerCase();
+      if (lower === 'morning') return Number(r?.morningLitres) || 0;
+      if (lower === 'evening') return Number(r?.eveningLitres) || 0;
+      const extraShifts = activeShifts.filter(
+        s => !['morning', 'evening'].includes(s.name.trim().toLowerCase())
+      );
+      if (extraShifts.length === 1 && extraShifts[0].name === shiftName) {
+        return Number(r?.otherLitres) || 0;
+      }
+      return 0;
+    };
+
+    const sorted = [...(totals || [])].sort((a: any, b: any) =>
+      String(b.date || '').localeCompare(String(a.date || ''))
+    );
+    const totalLitres = sorted.reduce((s: number, r: any) => s + (Number(r.totalLitres) || 0), 0);
+    const avgDaily = sorted.length > 0 ? (totalLitres / sorted.length).toFixed(1) : '0.0';
+    const shiftTotals = activeShifts.map(sh => ({
+      name: sh.name,
+      total: sorted.reduce((s: number, r: any) => s + getShiftVal(r, sh.name), 0),
+    }));
+
+    const tableFont = activeShifts.length >= 4 ? '7pt' : activeShifts.length === 3 ? '7.5pt' : '8pt';
+    const cellPad = activeShifts.length >= 4 ? '3.5px 4px' : activeShifts.length === 3 ? '4px 5px' : '5px 7px';
+
+    const html = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Farm Milk Report (${fromDate} to ${toDate})</title>
+  <style>
+    @page { size: A4 portrait; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #1c1917; font-size: 8.5pt; line-height: 1.35; margin: 0; }
+    .header { background: #064e3b; color: #fff; padding: 12px 14px; border-radius: 6px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .header h1 { font-size: 14pt; font-weight: 800; margin: 0; }
+    .kpi-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+    .kpi { border: 1px solid #d6d3d1; border-radius: 6px; padding: 8px; text-align: center; background: #fafaf9; }
+    .kpi .num { font-size: 12.5pt; font-weight: 900; color: #064e3b; margin-top: 2px; }
+    .kpi .lbl { font-size: 7pt; font-weight: 800; text-transform: uppercase; color: #78716c; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    th { background: #f5f5f4; border: 1px solid #d6d3d1; padding: ${cellPad}; text-align: left; font-size: ${tableFont}; font-weight: 800; text-transform: uppercase; color: #57534e; }
+    td { border: 1px solid #e7e5e4; padding: ${cellPad}; font-size: ${tableFont}; }
+    tr:nth-child(even) { background: #fafaf9; }
+    tfoot td { background: #f0fdf4; font-weight: 900; border-top: 2px solid #064e3b; }
+    .footer { border-top: 1px solid #d6d3d1; padding-top: 6px; margin-top: 10px; font-size: 7.5pt; color: #78716c; display: flex; justify-content: space-between; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1>${farmName}</h1>
+      <div style="font-size: 8pt; color: #a7f3d0;">Daily Milk Production Report (All Herd)</div>
+    </div>
+    <div style="text-align: right;">
+      <div style="font-size: 9pt; font-weight: 800;">Period Milk Statement</div>
+      <div style="font-size: 7.5pt; color: #a7f3d0;">${fromDate} to ${toDate}</div>
+    </div>
+  </div>
+
+  <div class="kpi-row">
+    <div class="kpi"><div class="lbl">Total Milk Produced</div><div class="num">${fmt(totalLitres, 1)} L</div></div>
+    <div class="kpi"><div class="lbl">Daily Average</div><div class="num">${avgDaily} L / day</div></div>
+    <div class="kpi"><div class="lbl">Days Recorded</div><div class="num">${sorted.length} Days</div></div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 24px;">#</th>
+        <th>Date</th>
+        <th>Total (L)</th>
+        ${activeShifts.map(sh => `<th>${sh.name}</th>`).join('')}
+        <th>Cows</th>
+        <th>Mode</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${sorted.length === 0 ? `<tr><td colspan="${5 + activeShifts.length}" style="text-align:center; padding:16px; color:#78716c;">No milk records found in selected date range.</td></tr>` : ''}
+      ${sorted.map((r: any, i: number) => `
+        <tr>
+          <td>${i + 1}</td>
+          <td><strong>${r.date}</strong></td>
+          <td style="font-weight:800; color:#064e3b;">${fmt(Number(r.totalLitres || 0), 1)} L</td>
+          ${activeShifts.map(sh => {
+            const val = getShiftVal(r, sh.name);
+            return `<td>${val > 0 ? fmt(val, 1) + ' L' : '—'}</td>`;
+          }).join('')}
+          <td>${r.milkingCows > 0 ? r.milkingCows : '—'}</td>
+          <td>${r.mode === 'individual' ? 'Cow Grid' : 'Quick Batch'}</td>
+        </tr>
+      `).join('')}
+    </tbody>
+    <tfoot>
+      <tr>
+        <td colspan="2" style="text-align:right;">TOTALS:</td>
+        <td style="color:#064e3b;">${fmt(totalLitres, 1)} L</td>
+        ${shiftTotals.map(st => `<td>${fmt(st.total, 1)} L</td>`).join('')}
+        <td colspan="2">&nbsp;</td>
+      </tr>
+    </tfoot>
+  </table>
+
+  <div class="footer">
+    <span>${farmName} — Daily-Grain Milk Ledger</span>
+    <span>Range: ${fromDate} to ${toDate}</span>
+    <span>Printed: ${new Date().toLocaleString('en-PK')}</span>
+  </div>
+</body>
+</html>`;
+    printHtmlViaIframe(html);
+  },
 };

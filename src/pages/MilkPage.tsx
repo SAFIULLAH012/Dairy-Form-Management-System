@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../api/api.ts';
 import { Modal } from '../components/Modal.tsx';
 import { IndividualMilkModal } from '../components/IndividualMilkModal.tsx';
+import { DirectReportPrinter } from '../domain/services/DirectReportPrinter.ts';
 import {
   Milk,
   Plus,
@@ -15,6 +16,7 @@ import {
   Users,
   Sun,
   Moon,
+  Printer,
 } from 'lucide-react';
 
 interface MilkPageProps {
@@ -192,6 +194,14 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => DirectReportPrinter.printFarmMilkReport(fromDate, toDate)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#124B38] bg-[#DDF5E9] hover:bg-[#c5ebd8] border border-[#16A36A]/30 rounded-xl transition-colors cursor-pointer"
+          >
+            <Printer className="w-4 h-4 text-[#124B38]" />
+            <span>Print Report</span>
+          </button>
+
           <button
             onClick={() => setShowTotalModal(true)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#202923] bg-[#F5F7F6] hover:bg-[#E7ECE8] border border-[#E7ECE8] rounded-xl transition-colors cursor-pointer"
