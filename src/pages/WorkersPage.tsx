@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/api.ts';
 import { Modal } from '../components/Modal.tsx';
-import { UserCheck, Plus, DollarSign, History, Calendar, Users, Wallet, TrendingDown, Award, Printer, Receipt, CheckCircle2 } from 'lucide-react';
+import { UserCheck, Plus, DollarSign, History, Calendar, Users, Wallet, TrendingDown, Award, Printer, Receipt, CheckCircle2, Trash2 } from 'lucide-react';
 import { DirectReportPrinter } from '../domain/services/DirectReportPrinter.ts';
 
 interface WorkersPageProps {
@@ -227,6 +227,25 @@ export const WorkersPage: React.FC<WorkersPageProps> = ({ autoOpenNonce }) => {
     }
   };
 
+  const handleDeleteWorker = async (w: any) => {
+    const adv = Number(w.outstandingAdvance) || 0;
+    const msg =
+      adv > 0
+        ? `Worker "${w.name}" has ₨ ${adv.toLocaleString()} outstanding advance.\n\nDeleting will CLEAR ALL ADVANCE and payroll records for this worker permanently. Continue?`
+        : `Delete worker "${w.name}" and clear all advance & payroll records permanently?`;
+    if (!window.confirm(msg)) return;
+    try {
+      await api.deleteWorker(w.id);
+      if (selectedLedgerWorker?.id === w.id) {
+        setSelectedLedgerWorker(null);
+        setLedgerData(null);
+      }
+      await loadData();
+    } catch (err: any) {
+      alert(err.message || 'Error deleting worker');
+    }
+  };
+
   // Aggregate KPIs
   const totalMonthlyPayroll = workers.reduce((s, w) => s + (w.monthlySalary || 0), 0);
   const totalOutstandingAdvance = workers.reduce((s, w) => s + (w.outstandingAdvance || 0), 0);
@@ -396,6 +415,14 @@ export const WorkersPage: React.FC<WorkersPageProps> = ({ autoOpenNonce }) => {
                         >
                           <History className="w-3.5 h-3.5" />
                           <span>Ledger</span>
+                        </button>
+                        <button
+                          onClick={() => handleDeleteWorker(w)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#DC5362] bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg cursor-pointer transition-colors"
+                          title="Delete Worker &amp; Clear All Advance"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Delete</span>
                         </button>
                       </div>
                     </td>

@@ -1503,6 +1503,13 @@ export class SQLiteWorkerRepository implements IWorkerRepository {
     );
     return tx;
   }
+
+  async deleteWorker(id: string): Promise<void> {
+    this.db.transaction(() => {
+      this.db.run('DELETE FROM worker_transactions WHERE worker_id = ?', [id]);
+      this.db.run('DELETE FROM workers WHERE id = ?', [id]);
+    });
+  }
 }
 
 export class SQLiteExpenseRepository implements IExpenseRepository {

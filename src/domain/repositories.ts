@@ -137,6 +137,7 @@ export interface IWorkerRepository {
   listWorkers(): Promise<Worker[]>;
   findWorkerById(id: string): Promise<Worker | null>;
   saveWorker(worker: Worker): Promise<Worker>;
+  deleteWorker(id: string): Promise<void>;
   listTransactions(workerId?: string): Promise<WorkerTransaction[]>;
   createTransaction(tx: WorkerTransaction): Promise<WorkerTransaction>;
 }

@@ -495,6 +495,11 @@ export class LocalAppService {
     return this.salesService.recordWorkerTransaction({ workerId, ...data });
   }
 
+  async deleteWorker(workerId: string) {
+    await this.ensureInit();
+    return this.workerRepo.deleteWorker(workerId);
+  }
+
   async getExpenses(fromDate?: string, toDate?: string, category?: string) {
     await this.ensureInit();
     return this.expenseRepo.listExpenses({ fromDate, toDate, category });

@@ -624,6 +624,16 @@ export const api = {
     }
   },
 
+  async deleteWorker(workerId: string) {
+    try {
+      return await fetchJson<any>(`/api/workers/${encodeURIComponent(workerId)}`, {
+        method: 'DELETE',
+      });
+    } catch {
+      return getLocalApp().deleteWorker(workerId);
+    }
+  },
+
   async getExpenses(fromDate?: string, toDate?: string, category?: string) {
     try {
       const query = new URLSearchParams();

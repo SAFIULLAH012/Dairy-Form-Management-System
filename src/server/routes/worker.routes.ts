@@ -50,6 +50,15 @@ export function createWorkerRoutes(container: AppContainer): Router {
     }
   });
 
+  router.delete('/:id', async (req: Request, res: Response) => {
+    try {
+      await workerRepo.deleteWorker(req.params.id);
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
   return router;
 }
 
