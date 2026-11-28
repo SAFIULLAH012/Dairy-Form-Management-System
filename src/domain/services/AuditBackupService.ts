@@ -170,7 +170,13 @@ export class AuditBackupService {
     counts.breedingRecords = Array.isArray(content.data.breedingRecords) ? content.data.breedingRecords.length : 0;
     counts.workers = Array.isArray(content.data.workers) ? content.data.workers.length : 0;
     counts.statusHistory = Array.isArray(content.data.statusHistory) ? content.data.statusHistory.length : 0;
-    counts.milkIndividuals = Array.isArray(content.data.milkIndividuals) ? content.data.milkIndividuals.length : 0;
+    counts.milkDailyTotals = Array.isArray(content.data.milkDailyTotals) ? content.data.milkDailyTotals.length : 0;
+    counts.milkIndividualDaily = Array.isArray(content.data.milkIndividualDaily) ? content.data.milkIndividualDaily.length : 0;
+    counts.milkIndividuals = Math.max(
+      counts.milkIndividualDaily,
+      Array.isArray(content.data.milkIndividuals) ? content.data.milkIndividuals.length : 0
+    );
+    counts.milkTotals = Math.max(counts.milkDailyTotals, counts.milkTotals || 0);
     counts.growthMeasurements = Array.isArray(content.data.growthMeasurements) ? content.data.growthMeasurements.length : 0;
 
     return {

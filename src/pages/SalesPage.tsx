@@ -15,6 +15,7 @@ import {
   Droplet,
   Banknote,
   FileCheck2,
+  Calendar,
 } from 'lucide-react';
 
 interface SalesPageProps {
@@ -27,6 +28,12 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Pending' | 'Completed'>('All');
+  const [fromDate, setFromDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 6);
+    return d.toISOString().slice(0, 10);
+  });
+  const [toDate, setToDate] = useState(() => new Date().toISOString().slice(0, 10));
 
   // Modals
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
@@ -307,8 +314,15 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
        clearSnfRows.reduce((s, i) => s + i.litres, 0)).toFixed(2)
     : '—';
 
-  // Table filtering
-  const filteredInvoices = invoices.filter(inv => {
+  // Period & Table filtering
+  const periodInvoices = invoices.filter(inv => {
+    const d = String(inv.date || '');
+    if (fromDate && d < fromDate) return false;
+    if (toDate && d > toDate) return false;
+    return true;
+  });
+
+  const filteredInvoices = periodInvoices.filter(inv => {
     const isPaid = isInvoiceCompleted(inv);
     if (statusFilter === 'Pending' && isPaid) return false;
     if (statusFilter === 'Completed' && !isPaid) return false;
@@ -322,15 +336,15 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
   });
 
   // KPIs
-  const completedRevenue = invoices
+  const completedRevenue = periodInvoices
     .filter(inv => isInvoiceCompleted(inv))
     .reduce((sum, inv) => sum + (Number(inv.totalAmount) || 0), 0);
   const pendingAmount = pendingInvoices.reduce(
     (sum, inv) => sum + (Number(inv.remainingBalance ?? inv.totalAmount) || 0),
     0
   );
-  const totalLitresSold = invoices.reduce((sum, inv) => sum + (Number(inv.litres) || 0), 0);
-  const pricedInvoices = invoices.filter(inv => Number(inv.ratePerL) > 0);
+  const totalLitresSold = periodInvoices.reduce((sum, inv) => sum + (Number(inv.litres) || 0), 0);
+  const pricedInvoices = periodInvoices.filter(inv => Number(inv.ratePerL) > 0);
   const avgRatePerL = pricedInvoices.length > 0
     ? pricedInvoices.reduce((sum, inv) => sum + Number(inv.ratePerL), 0) / pricedInvoices.length
     : 0;
@@ -354,6 +368,23 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <Calendar className="w-3.5 h-3.5 text-[#124B38] shrink-0" />
+            <input
+              type="date"
+              value={fromDate}
+              onChange={e => setFromDate(e.target.value)}
+              className="text-xs px-2.5 py-1.5 bg-[#F5F7F6] border border-[#E7ECE8] rounded-xl text-[#202923] font-semibold focus:border-[#124B38] focus:bg-white outline-none transition-all"
+            />
+            <span className="text-[#77827B] text-xs font-semibold">to</span>
+            <input
+              type="date"
+              value={toDate}
+              onChange={e => setToDate(e.target.value)}
+              className="text-xs px-2.5 py-1.5 bg-[#F5F7F6] border border-[#E7ECE8] rounded-xl text-[#202923] font-semibold focus:border-[#124B38] focus:bg-white outline-none transition-all"
+            />
+          </div>
+
           <div className="relative">
             <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#77827B]" />
             <input
