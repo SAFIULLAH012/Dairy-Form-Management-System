@@ -574,20 +574,31 @@ export const DirectReportPrinter = {
 
     const [animal, history, settings] = await Promise.all([
       api.getAnimal(animalId).catch(() => null),
-      api.getAnimalMilkHistory(animalId).catch(() => []),
+      api.getAnimalDailyMilkHistory(animalId, 365).catch(() => []),
       api.getSettings().catch(() => null),
     ]);
 
     const farmName = settings?.farmName || 'BA Dairy Farm';
     const tag = animal?.id || animalId;
 
+    // Per-day rows (daily-grain: one row per date)
     const filtered = (history || []).filter((h: any) => {
       if (!h.date) return false;
       return h.date >= start && h.date <= end;
     }).sort((a: any, b: any) => b.date.localeCompare(a.date));
 
-    const totalLitres = filtered.reduce((s: number, r: any) => s + (Number(r.litres) || 0), 0);
+    const totalLitres = filtered.reduce((s: number, r: any) => s + (Number(r.totalLitres) || 0), 0);
     const avgLitres = filtered.length > 0 ? (totalLitres / filtered.length).toFixed(1) : '0.0';
+    const morningTotal = filtered.reduce((s: number, r: any) => s + (Number(r.morningLitres) || 0), 0);
+    const eveningTotal = filtered.reduce((s: number, r: any) => s + (Number(r.eveningLitres) || 0), 0);
+    const days = filtered.length;
+
+    // Weighted avg fat
+    const fatEntries = filtered.filter((r: any) => r.avgFatPercent && r.totalLitres);
+    const weightedFat = fatEntries.length > 0
+      ? (fatEntries.reduce((s: number, r: any) => s + r.avgFatPercent * r.totalLitres, 0) /
+         fatEntries.reduce((s: number, r: any) => s + r.totalLitres, 0)).toFixed(2)
+      : null;
 
     const html = `
 <!DOCTYPE html>
@@ -604,10 +615,14 @@ export const DirectReportPrinter = {
     .kpi { border: 1px solid #d6d3d1; border-radius: 6px; padding: 8px; text-align: center; background: #fafaf9; }
     .kpi .num { font-size: 13pt; font-weight: 900; color: #064e3b; margin-top: 2px; }
     .kpi .label { font-size: 7pt; font-weight: 800; text-transform: uppercase; color: #78716c; }
+    .note-box { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; padding: 7px 10px; margin-bottom: 10px; font-size: 7.5pt; color: #15803d; }
     table { width: 100%; border-collapse: collapse; margin-top: 8px; }
     th { background: #f5f5f4; border: 1px solid #d6d3d1; padding: 5px 7px; text-align: left; font-size: 7.5pt; font-weight: 800; text-transform: uppercase; color: #57534e; }
     td { border: 1px solid #e7e5e4; padding: 5px 7px; font-size: 8pt; }
     tr:nth-child(even) { background: #fafaf9; }
+    .morning { color: #b45309; font-weight: 700; }
+    .evening { color: #1d4ed8; font-weight: 700; }
+    .auto { font-size: 7pt; color: #78716c; font-style: italic; }
     .footer { border-top: 1px solid #d6d3d1; padding-top: 6px; margin-top: 10px; font-size: 7.5pt; color: #78716c; display: flex; justify-content: space-between; }
   </style>
 </head>
@@ -615,49 +630,73 @@ export const DirectReportPrinter = {
   <div class="header">
     <div>
       <h1>${farmName}</h1>
-      <div style="font-size: 8pt; color: #a7f3d0;">Cow Yield Dossier — Tag: <strong>${tag}</strong> (${animal?.breed || 'Dairy Cattle'})</div>
+      <div style="font-size: 8pt; color: #a7f3d0;">Individual Cow Milk Report — Tag: <strong>${tag}</strong> (${animal?.breed || 'Dairy Cattle'})</div>
     </div>
     <div style="text-align: right;">
-      <div style="font-size: 9pt; font-weight: 800;">Milk History Report</div>
+      <div style="font-size: 9pt; font-weight: 800;">Per-Day Production Dossier</div>
       <div style="font-size: 7.5pt; color: #a7f3d0;">Period: ${start} to ${end}</div>
     </div>
   </div>
 
   <div class="kpi-row">
     <div class="kpi"><div class="label">Total Yield</div><div class="num">${fmt(totalLitres, 1)} L</div></div>
-    <div class="kpi"><div class="label">Shift Average</div><div class="num">${avgLitres} L</div></div>
-    <div class="kpi"><div class="label">Recorded Shifts</div><div class="num">${filtered.length}</div></div>
-    <div class="kpi"><div class="label">Status</div><div class="num" style="font-size: 11pt;">${animal?.milkStatus || 'Milking'}</div></div>
+    <div class="kpi"><div class="label">Daily Average</div><div class="num">${avgLitres} L/day</div></div>
+    <div class="kpi"><div class="label">Days Recorded</div><div class="num">${days}</div></div>
+    <div class="kpi"><div class="label">Avg Fat %</div><div class="num">${weightedFat ? weightedFat + '%' : '—'}</div></div>
+  </div>
+
+  <div class="kpi-row">
+    <div class="kpi"><div class="label">🌅 Total Morning</div><div class="num" style="font-size:11pt; color:#b45309;">${fmt(morningTotal, 1)} L</div></div>
+    <div class="kpi"><div class="label">🌙 Total Evening</div><div class="num" style="font-size:11pt; color:#1d4ed8;">${fmt(eveningTotal, 1)} L</div></div>
+    <div class="kpi"><div class="label">Lactation #</div><div class="num" style="font-size:11pt;">${animal?.lactationNumber ?? '1'}</div></div>
+    <div class="kpi"><div class="label">Milk Status</div><div class="num" style="font-size:11pt;">${animal?.milkStatus || 'Milking'}</div></div>
+  </div>
+
+  <div class="note-box">
+    ℹ️ <strong>Daily-Grain Architecture:</strong> Each row = one full day's total for this cow (Morning + Evening combined). 
+    If milk was entered via "Quick Total" (batch mode), the system auto-distributes based on this cow's historical average share. 
+    Rows marked <em>(Auto-dist)</em> indicate estimated values from batch entry.
   </div>
 
   <table>
     <thead>
       <tr>
-        <th style="width: 25px;">#</th>
+        <th style="width: 22px;">#</th>
         <th>Date</th>
-        <th>Shift</th>
-        <th>Yield (Litres)</th>
-        <th>Fat %</th>
-        <th>SNF %</th>
-        <th>Entry Type</th>
-        <th>Notes / Remarks</th>
+        <th>Total Yield</th>
+        <th>🌅 Morning</th>
+        <th>🌙 Evening</th>
+        <th>Avg Fat %</th>
+        <th>Avg SNF %</th>
+        <th>Entry Mode</th>
+        <th>Remarks</th>
       </tr>
     </thead>
     <tbody>
-      ${filtered.length === 0 ? '<tr><td colspan="8" style="text-align:center; padding:16px; color:#78716c;">No milk logs recorded for this cow in selected date range.</td></tr>' : ''}
+      ${filtered.length === 0 ? '<tr><td colspan="9" style="text-align:center; padding:16px; color:#78716c;">No milk logs recorded for this cow in selected date range.</td></tr>' : ''}
       ${filtered.map((r: any, i: number) => `
         <tr>
           <td>${i + 1}</td>
           <td><strong>${r.date}</strong></td>
-          <td><span style="font-weight:700;">${r.shift}</span></td>
-          <td style="font-weight:800; color:#064e3b;">${fmt(r.litres, 1)} L</td>
-          <td>${r.fatPercent != null ? r.fatPercent + '%' : '—'}</td>
-          <td>${r.snfPercent != null ? r.snfPercent + '%' : '—'}</td>
-          <td>${r.reason || 'NORMAL'}</td>
-          <td>${r.notes || '—'}</td>
+          <td style="font-weight:800; color:#064e3b;">${fmt(r.totalLitres, 1)} L</td>
+          <td class="morning">${(r.morningLitres > 0) ? fmt(r.morningLitres, 1) + ' L' : '—'}</td>
+          <td class="evening">${(r.eveningLitres > 0) ? fmt(r.eveningLitres, 1) + ' L' : '—'}</td>
+          <td>${r.avgFatPercent != null ? Number(r.avgFatPercent).toFixed(2) + '%' : '—'}</td>
+          <td>${r.avgSnfPercent != null ? Number(r.avgSnfPercent).toFixed(2) + '%' : '—'}</td>
+          <td>${r.reason === 'Sick' ? '<span style="color:#dc2626; font-weight:700;">Sick</span>' : (r.notes?.includes('Accumulated') ? '<span class="auto">Auto-dist</span>' : 'Manual')}</td>
+          <td>${r.reason === 'Sick' ? (r.notes || 'Under observation') : (r.notes?.includes('Accumulated') ? '' : (r.notes || '—'))}</td>
         </tr>
       `).join('')}
     </tbody>
+    <tfoot>
+      <tr style="background:#f0fdf4; font-weight:800;">
+        <td colspan="2" style="text-align:right; padding:5px 7px;">TOTALS:</td>
+        <td style="color:#064e3b;">${fmt(totalLitres, 1)} L</td>
+        <td class="morning">${fmt(morningTotal, 1)} L</td>
+        <td class="evening">${fmt(eveningTotal, 1)} L</td>
+        <td colspan="4">&nbsp;</td>
+      </tr>
+    </tfoot>
   </table>
 
   <div class="footer">
