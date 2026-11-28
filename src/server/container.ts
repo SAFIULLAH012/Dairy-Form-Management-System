@@ -150,7 +150,8 @@ export class AppContainer {
       vaccineRepo,
       breedingRepo,
       healthRepo,
-      settingsRepo
+      settingsRepo,
+      animalRepo
     );
     const reportService = new ReportService(
       milkRepo,

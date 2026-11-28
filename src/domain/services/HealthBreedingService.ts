@@ -244,14 +244,46 @@ export class HealthBreedingService {
     } else if (data.event === 'Calving') {
       const anim = await this.animalRepo.findById(data.animalId);
       if (anim) {
+        const oldStage = anim.stage || 'Heifer';
+        const newLactation = (Number(anim.lactationNumber) || 0) + 1;
         await this.animalRepo.update({
           ...anim,
           stage: 'Adult',
           reproStatus: 'Milking',
           milkStatus: 'Milking',
-          lactationNumber: (Number(anim.lactationNumber) || 0) + 1,
+          lactationNumber: newLactation,
           updatedAt: now,
         });
+        if (oldStage !== 'Adult') {
+          await this.animalRepo.addStatusHistory({
+            id: `HIST_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+            animalId: anim.id,
+            changeType: 'STAGE',
+            oldValue: oldStage,
+            newValue: 'Adult',
+            date: data.date,
+            reason: `Calving recorded (Lactation #${newLactation})`,
+            user,
+            createdAt: now,
+          }).catch(() => {});
+        }
+        const label = anim.cowNumber || anim.tag1 || anim.id;
+        const autoKey = `CALVING_STAGE_${anim.id}_${data.date}`;
+        const existingNotif = await this.reminderRepo.findTaskByAutoKey(autoKey);
+        if (!existingNotif) {
+          await this.reminderRepo.saveTask({
+            id: `TASK_CALV_${anim.id}_${Date.now()}`,
+            title: `Calving Update: ${label} (${oldStage} → Adult · Lactation #${newLactation})`,
+            sourceModule: 'breeding',
+            dueDate: data.date,
+            dueTime: '08:00',
+            status: 'Due',
+            linkedRecordId: anim.id,
+            autoKey,
+            notes: `Delivery recorded on ${data.date}. Stage: ${oldStage} → Adult, Milk Status: Milking, Lactation #: ${newLactation}.`,
+            createdAt: now,
+          });
+        }
       }
     }
 

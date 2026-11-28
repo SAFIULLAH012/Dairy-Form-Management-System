@@ -8,6 +8,7 @@ import {
   IBreedingRepository,
   IHealthRepository,
   ISettingsRepository,
+  IAnimalRepository,
 } from '../repositories.ts';
 
 export class ReminderService {
@@ -19,7 +20,8 @@ export class ReminderService {
     private vaccineRepo: IVaccinationRepository,
     private breedingRepo: IBreedingRepository,
     private healthRepo: IHealthRepository,
-    private settingsRepo: ISettingsRepository
+    private settingsRepo: ISettingsRepository,
+    private animalRepo?: IAnimalRepository
   ) {}
 
   /**
@@ -32,7 +34,60 @@ export class ReminderService {
     const tasks = await this.reminderRepo.listTasks();
     const currentTime = new Date().toTimeString().slice(0, 5);
 
-    // 1. Update task statuses
+    // 1. Auto-promote Female Calves >= 12 months old to Heifer & notify
+    if (this.animalRepo) {
+      const activeAnimals = await this.animalRepo.listAll({ status: 'Active' });
+      const curDateObj = new Date(currentDate + 'T00:00:00Z');
+      const nowIso = new Date().toISOString();
+      for (const a of activeAnimals) {
+        if (a.sex === 'Female' && a.stage === 'Calf' && a.dob) {
+          const dobDate = new Date(a.dob + 'T00:00:00Z');
+          if (isNaN(dobDate.getTime())) continue;
+          const ageMonths =
+            (curDateObj.getUTCFullYear() - dobDate.getUTCFullYear()) * 12 +
+            (curDateObj.getUTCMonth() - dobDate.getUTCMonth()) -
+            (curDateObj.getUTCDate() < dobDate.getUTCDate() ? 1 : 0);
+          if (ageMonths >= 12) {
+            await this.animalRepo.update({
+              ...a,
+              stage: 'Heifer',
+              updatedAt: nowIso,
+            });
+            await this.animalRepo.addStatusHistory({
+              id: `HIST_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+              animalId: a.id,
+              changeType: 'STAGE',
+              oldValue: 'Calf',
+              newValue: 'Heifer',
+              date: currentDate,
+              reason: `Auto-promoted at ${ageMonths} months of age`,
+              user: 'System',
+              createdAt: nowIso,
+            }).catch(() => {});
+
+            const autoKey = `STAGE_HEIFER_${a.id}`;
+            const existing = await this.reminderRepo.findTaskByAutoKey(autoKey);
+            if (!existing) {
+              const label = a.cowNumber || a.tag1 || a.id;
+              await this.reminderRepo.saveTask({
+                id: `TASK_STAGE_${a.id}_${Date.now()}`,
+                title: `Stage Updated: ${label} (Calf → Heifer)`,
+                sourceModule: 'breeding',
+                dueDate: currentDate,
+                dueTime: '08:00',
+                status: 'Due',
+                linkedRecordId: a.id,
+                autoKey,
+                notes: `${label} reached ${ageMonths} months (DOB: ${a.dob}) and automatically moved from Calf to Heifer.`,
+                createdAt: nowIso,
+              });
+            }
+          }
+        }
+      }
+    }
+
+    // 2. Update task statuses
     for (const t of tasks) {
       if (t.status === 'Completed' || t.status === 'Cancelled') continue;
 

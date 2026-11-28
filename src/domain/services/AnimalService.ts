@@ -141,6 +141,34 @@ export class AnimalService {
       });
     }
 
+    if (updates.stage && updates.stage !== current.stage) {
+      await this.animalRepo.addStatusHistory({
+        id: `HIST_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+        animalId: id,
+        changeType: 'STAGE',
+        oldValue: current.stage,
+        newValue: updates.stage,
+        date: now.slice(0, 10),
+        reason,
+        user,
+        createdAt: now,
+      });
+      if (this.reminderRepo) {
+        const label = current.cowNumber || current.tag1 || id;
+        await this.reminderRepo.saveTask({
+          id: `TASK_STAGE_MAN_${id}_${Date.now()}`,
+          title: `Stage Changed: ${label} (${current.stage} → ${updates.stage})`,
+          sourceModule: 'tasks',
+          dueDate: now.slice(0, 10),
+          dueTime: new Date().toTimeString().slice(0, 5),
+          status: 'Due',
+          linkedRecordId: id,
+          notes: `Manual stage change by ${user}: ${current.stage} → ${updates.stage}. ${reason || ''}`.trim(),
+          createdAt: now,
+        }).catch(() => {});
+      }
+    }
+
     const saved = await this.animalRepo.update(updated);
 
     await this.auditRepo.log({

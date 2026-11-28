@@ -144,7 +144,8 @@ export class LocalAppService {
       this.vaccineRepo,
       this.breedingRepo,
       this.healthRepo,
-      this.settingsRepo
+      this.settingsRepo,
+      this.animalRepo
     );
     this.reportService = new ReportService(
       this.milkRepo,
