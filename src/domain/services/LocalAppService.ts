@@ -448,6 +448,16 @@ export class LocalAppService {
     return this.salesService.recordPayment({ invoiceId: deliveryId, ...data });
   }
 
+  async settlePendingDeliveries(data: {
+    date: string;
+    method?: 'Cash' | 'Bank Transfer' | 'Cheque' | 'Other';
+    items: Array<{ invoiceId: string; ratePerL: number }>;
+    notes?: string;
+  }) {
+    await this.ensureInit();
+    return this.salesService.settlePendingInvoices(data);
+  }
+
   async getPayments() {
     await this.ensureInit();
     return this.paymentRepo.listAll();

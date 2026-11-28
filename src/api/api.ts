@@ -561,6 +561,22 @@ export const api = {
     }
   },
 
+  async settlePendingDeliveries(data: {
+    date: string;
+    method?: 'Cash' | 'Bank Transfer' | 'Cheque' | 'Other';
+    items: Array<{ invoiceId: string; ratePerL: number }>;
+    notes?: string;
+  }) {
+    try {
+      return await fetchJson<any[]>('/api/deliveries/settle-batch', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      });
+    } catch {
+      return getLocalApp().settlePendingDeliveries(data);
+    }
+  },
+
   async getPayments() {
     try {
       return await fetchJson<any[]>('/api/payments');

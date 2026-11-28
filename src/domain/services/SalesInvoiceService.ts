@@ -91,17 +91,19 @@ export class SalesInvoiceService {
     }
 
     // Schedule payment collection reminder if unpaid
-    if (balanceCalc.remainingBalance > 0) {
-      await this.reminderRepo.saveTask({
-        id: `TASK_PAY_${saved.id}`,
-        title: `Collect Payment: ${saved.customerName} (${saved.remainingBalance})`,
-        sourceModule: 'deliveries',
-        dueDate,
-        dueTime: '10:00',
-        status: 'Scheduled',
-        linkedRecordId: saved.id,
-        createdAt: now,
-      });
+    if (balanceCalc.remainingBalance > 0 || saved.totalAmount === 0) {
+      if (paidAmount <= 0 && params.paymentTermsDays > 0) {
+        await this.reminderRepo.saveTask({
+          id: `TASK_PAY_${saved.id}`,
+          title: `Collect Payment: ${saved.customerName}`,
+          sourceModule: 'deliveries',
+          dueDate,
+          dueTime: '10:00',
+          status: 'Scheduled',
+          linkedRecordId: saved.id,
+          createdAt: now,
+        });
+      }
     }
 
     await this.auditRepo.log({
@@ -186,6 +188,66 @@ export class SalesInvoiceService {
     });
 
     return savedPayment;
+  }
+
+  async settlePendingInvoices(params: {
+    date: string;
+    method?: 'Cash' | 'Bank Transfer' | 'Cheque' | 'Other';
+    items: Array<{ invoiceId: string; ratePerL: number }>;
+    notes?: string;
+    user?: string;
+  }): Promise<DeliveryInvoice[]> {
+    const now = new Date().toISOString();
+    const settled: DeliveryInvoice[] = [];
+
+    for (const item of params.items) {
+      const invoice = await this.deliveryRepo.findById(item.invoiceId);
+      if (!invoice) continue;
+
+      const rate = Number(item.ratePerL) || invoice.ratePerL || 0;
+      if (rate <= 0) {
+        throw new Error(`Please enter a valid Rate/L for ${invoice.date} (${invoice.customerName}).`);
+      }
+
+      const newTotal = Number((Number(invoice.litres) * rate).toFixed(2));
+      const deltaToPay = Math.max(0, Number((newTotal - Number(invoice.paidAmount || 0)).toFixed(2)));
+
+      if (deltaToPay > 0) {
+        await this.paymentRepo.createPayment({
+          id: `PAY_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+          invoiceId: invoice.id,
+          customerId: invoice.customerId,
+          date: params.date,
+          amount: deltaToPay,
+          method: params.method || 'Cash',
+          notes: params.notes || `Batch settlement (${params.date})`,
+          createdAt: now,
+        });
+      }
+
+      const updatedInv: DeliveryInvoice = {
+        ...invoice,
+        ratePerL: rate,
+        totalAmount: newTotal,
+        paidAmount: newTotal,
+        remainingBalance: 0,
+        status: 'Paid',
+        updatedAt: now,
+      };
+      const saved = await this.deliveryRepo.saveInvoice(updatedInv);
+      settled.push(saved);
+
+      try {
+        const task = await this.reminderRepo.findTaskByAutoKey(`TASK_PAY_${invoice.id}`);
+        if (task) {
+          await this.reminderRepo.completeTask(task.id);
+        }
+      } catch {
+        // ignore reminder errors
+      }
+    }
+
+    return settled;
   }
 
   // ================= WORKERS & ADVANCES =================

@@ -1444,4 +1444,129 @@ export const DirectReportPrinter = {
 </html>`;
     printHtmlViaIframe(html);
   },
+
+  // ── 10. MILK SALES & 7-DAY SETTLEMENT / CLEARANCE REPORT ──────────────────
+  printMilkSettlementReport(params: {
+    farmName: string;
+    customerName: string;
+    settlementDate: string;
+    invoices: any[];
+  }) {
+    const sorted = [...(params.invoices || [])].sort((a, b) =>
+      String(a.date || '').localeCompare(String(b.date || ''))
+    );
+    const totalLitres = sorted.reduce((s, i) => s + (Number(i.litres) || 0), 0);
+    const totalAmount = sorted.reduce((s, i) => s + (Number(i.totalAmount) || 0), 0);
+
+    const fatRows = sorted.filter(i => i.fatPercent != null && Number(i.fatPercent) > 0 && Number(i.litres) > 0);
+    const avgFat = fatRows.length > 0
+      ? (fatRows.reduce((s, i) => s + Number(i.fatPercent) * Number(i.litres), 0) /
+         fatRows.reduce((s, i) => s + Number(i.litres), 0)).toFixed(2)
+      : '—';
+
+    const snfRows = sorted.filter(i => i.snfPercent != null && Number(i.snfPercent) > 0 && Number(i.litres) > 0);
+    const avgSnf = snfRows.length > 0
+      ? (snfRows.reduce((s, i) => s + Number(i.snfPercent) * Number(i.litres), 0) /
+         snfRows.reduce((s, i) => s + Number(i.litres), 0)).toFixed(2)
+      : '—';
+
+    const fromDate = sorted[0]?.date || params.settlementDate;
+    const toDate = sorted[sorted.length - 1]?.date || params.settlementDate;
+
+    const html = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Milk Settlement Report - ${params.customerName}</title>
+  <style>
+    @page { size: A4 portrait; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #1c1917; font-size: 8.5pt; line-height: 1.4; margin: 0; }
+    .header { background: #064e3b; color: #fff; padding: 14px 16px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .header h1 { margin: 0; font-size: 14pt; font-weight: 800; }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 7.5pt; font-weight: 800; background: #10b981; color: #fff; }
+    .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+    .kpi { border: 1px solid #d6d3d1; border-radius: 6px; padding: 8px; text-align: center; background: #fafaf9; }
+    .kpi .num { font-size: 12.5pt; font-weight: 900; color: #064e3b; margin-top: 2px; }
+    .kpi .lbl { font-size: 7pt; font-weight: 800; text-transform: uppercase; color: #78716c; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    th { background: #f5f5f4; border: 1px solid #d6d3d1; padding: 6px 8px; text-align: left; font-size: 7.5pt; font-weight: 800; text-transform: uppercase; color: #44403c; }
+    td { border: 1px solid #e7e5e4; padding: 6px 8px; font-size: 8.5pt; }
+    tr:nth-child(even) { background: #fafaf9; }
+    tfoot td { background: #f0fdf4; font-weight: 900; border-top: 2px solid #064e3b; }
+    .footer { border-top: 1px solid #d6d3d1; padding-top: 8px; margin-top: 14px; font-size: 7.5pt; color: #78716c; display: flex; justify-content: space-between; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1>${params.farmName}</h1>
+      <div style="font-size: 8.5pt; color: #a7f3d0;">Milk Sales &amp; Payment Settlement Statement</div>
+    </div>
+    <div style="text-align: right;">
+      <span class="badge">COMPLETED / CASH SETTLED</span>
+      <div style="font-size: 8pt; margin-top: 4px;">Buyer: <strong>${params.customerName}</strong></div>
+      <div style="font-size: 7.5pt; color: #a7f3d0;">Period: ${fromDate} to ${toDate} (${sorted.length} Days)</div>
+    </div>
+  </div>
+
+  <div class="kpi-row">
+    <div class="kpi"><div class="lbl">Total Milk</div><div class="num">${fmt(totalLitres, 1)} L</div></div>
+    <div class="kpi"><div class="lbl">Avg Fat %</div><div class="num">${avgFat === '—' ? '—' : avgFat + '%'}</div></div>
+    <div class="kpi"><div class="lbl">Avg SNF %</div><div class="num">${avgSnf === '—' ? '—' : avgSnf + '%'}</div></div>
+    <div class="kpi"><div class="lbl">Total Cash Settled</div><div class="num">${fmtRs(totalAmount)}</div></div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 26px;">#</th>
+        <th>Date</th>
+        <th>Buyer</th>
+        <th>Total Milk (L)</th>
+        <th>Fat %</th>
+        <th>SNF %</th>
+        <th>Rate / L</th>
+        <th>Daily Payment</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${sorted.map((inv, idx) => `
+        <tr>
+          <td>${idx + 1}</td>
+          <td><strong>${inv.date}</strong></td>
+          <td>${inv.customerName}</td>
+          <td style="font-weight:800; color:#064e3b;">${fmt(Number(inv.litres || 0), 1)} L</td>
+          <td>${inv.fatPercent != null ? Number(inv.fatPercent).toFixed(2) + '%' : '—'}</td>
+          <td>${inv.snfPercent != null ? Number(inv.snfPercent).toFixed(2) + '%' : '—'}</td>
+          <td>Rs. ${Number(inv.ratePerL || 0).toFixed(2)}</td>
+          <td style="font-weight:800;">${fmtRs(Number(inv.totalAmount || 0))}</td>
+          <td style="color:#15803d; font-weight:800;">Completed</td>
+        </tr>
+      `).join('')}
+    </tbody>
+    <tfoot>
+      <tr>
+        <td colspan="3" style="text-align:right;">GRAND TOTAL (${sorted.length} Days):</td>
+        <td style="color:#064e3b;">${fmt(totalLitres, 1)} L</td>
+        <td>${avgFat === '—' ? '—' : avgFat + '%'}</td>
+        <td>${avgSnf === '—' ? '—' : avgSnf + '%'}</td>
+        <td>—</td>
+        <td style="color:#064e3b; font-size:10pt;">${fmtRs(totalAmount)}</td>
+        <td style="color:#15803d;">PAID</td>
+      </tr>
+    </tfoot>
+  </table>
+
+  <div class="footer">
+    <span>${params.farmName} — Official Milk Settlement Ledger</span>
+    <span>Settlement Date: ${params.settlementDate}</span>
+    <span>Printed: ${new Date().toLocaleString('en-PK')}</span>
+  </div>
+</body>
+</html>`;
+    printHtmlViaIframe(html);
+  },
 };

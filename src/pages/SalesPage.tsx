@@ -1,7 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/api.ts';
 import { Modal } from '../components/Modal.tsx';
-import { Truck, Plus, Printer, Calendar, Search, X, RotateCcw, CheckCircle2, TrendingUp, Droplet, Banknote, FileText } from 'lucide-react';
+import { DirectReportPrinter } from '../domain/services/DirectReportPrinter.ts';
+import {
+  Truck,
+  Plus,
+  Printer,
+  Search,
+  X,
+  RotateCcw,
+  CheckCircle2,
+  Clock,
+  TrendingUp,
+  Droplet,
+  Banknote,
+  FileCheck2,
+} from 'lucide-react';
 
 interface SalesPageProps {
   autoOpenNonce?: number;
@@ -9,26 +23,37 @@ interface SalesPageProps {
 
 export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
   const [invoices, setInvoices] = useState<any[]>([]);
-  const [farmName, setFarmName] = useState('BA Farm');
+  const [farmName, setFarmName] = useState('BA Dairy Farm');
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'All' | 'Pending' | 'Completed'>('All');
 
   // Modals
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
-  const [selectedInvoiceToPrint, setSelectedInvoiceToPrint] = useState<any | null>(null);
+  const [showClearanceModal, setShowClearanceModal] = useState(false);
 
-  // Instant Cash Sale Form
+  // New Milk Sale Form
   const [invoiceForm, setInvoiceForm] = useState({
     customerName: '',
-    receiverName: 'Ahmed',
+    receiverName: '',
     date: new Date().toISOString().slice(0, 10),
     time: new Date().toTimeString().slice(0, 5),
     litres: '',
-    fatPercent: '4.10',
-    snfPercent: '8.55',
-    ratePerL: '210',
+    fatPercent: '',
+    snfPercent: '',
+    ratePerL: '',
+    paymentStatus: 'Pending' as 'Pending' | 'Completed',
     notes: '',
   });
+
+  // Clearance / 7-Day Settlement Modal State
+  const [clearanceCustomer, setClearanceCustomer] = useState<string>('ALL');
+  const [clearanceRange, setClearanceRange] = useState<'all' | '6' | '7' | '8' | 'custom'>('7');
+  const [selectedPendingIds, setSelectedPendingIds] = useState<Record<string, boolean>>({});
+  const [clearanceRates, setClearanceRates] = useState<Record<string, string>>({});
+  const [bulkRate, setBulkRate] = useState<string>('');
+  const [settlementDate, setSettlementDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [settling, setSettling] = useState(false);
 
   const loadData = async () => {
     try {
@@ -39,19 +64,22 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
         api.getMilkTotals(today, today).catch(() => []),
         api.getSettings().catch(() => null),
       ]);
-      setInvoices(invList);
-      if (settings?.farmName) {
-        setFarmName(settings.farmName);
-      }
+      setInvoices(invList || []);
+      if (settings?.farmName) setFarmName(settings.farmName);
 
       const todaysMilk = (milkEntries || []).reduce(
         (sum: number, entry: any) => sum + (entry.totalLitres || entry.actualLitres || 0),
         0
       );
+      const todaysFat = milkEntries?.[0]?.avgFatPercent;
+      const todaysSnf = milkEntries?.[0]?.avgSnfPercent;
 
-      if (todaysMilk > 0 && !invoiceForm.litres) {
-        setInvoiceForm(prev => ({ ...prev, litres: String(todaysMilk) }));
-      }
+      setInvoiceForm(prev => ({
+        ...prev,
+        litres: prev.litres || (todaysMilk > 0 ? String(todaysMilk) : ''),
+        fatPercent: prev.fatPercent || (todaysFat ? Number(todaysFat).toFixed(2) : ''),
+        snfPercent: prev.snfPercent || (todaysSnf ? Number(todaysSnf).toFixed(2) : ''),
+      }));
     } catch (err) {
       console.error('Error loading sales data:', err);
     } finally {
@@ -64,9 +92,7 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
   }, []);
 
   useEffect(() => {
-    if (autoOpenNonce) {
-      setShowInvoiceModal(true);
-    }
+    if (autoOpenNonce) setShowInvoiceModal(true);
   }, [autoOpenNonce]);
 
   const handleResetForm = () => {
@@ -76,9 +102,10 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
       date: new Date().toISOString().slice(0, 10),
       time: new Date().toTimeString().slice(0, 5),
       litres: '',
-      fatPercent: '4.10',
-      snfPercent: '8.55',
-      ratePerL: '210',
+      fatPercent: '',
+      snfPercent: '',
+      ratePerL: '',
+      paymentStatus: 'Pending',
       notes: '',
     });
   };
@@ -87,19 +114,21 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
     (parseFloat(invoiceForm.litres) || 0) * (parseFloat(invoiceForm.ratePerL) || 0);
 
   const handleSaveInvoice = async () => {
-    const finalCustomerName = invoiceForm.customerName.trim() || 'Walk-in Cash Customer';
+    const finalCustomerName = invoiceForm.customerName.trim() || 'Dairy Buyer';
     const litresNum = parseFloat(invoiceForm.litres);
     if (isNaN(litresNum) || litresNum <= 0) {
       alert('Please enter a valid milk quantity in litres.');
       return;
     }
-    const rateNum = parseFloat(invoiceForm.ratePerL);
-    if (isNaN(rateNum) || rateNum <= 0) {
-      alert('Please enter a valid rate per litre.');
+
+    const rateNum = invoiceForm.ratePerL ? parseFloat(invoiceForm.ratePerL) : 0;
+    if (invoiceForm.paymentStatus === 'Completed' && (isNaN(rateNum) || rateNum <= 0)) {
+      alert('Please enter Rate Per Litre to mark Completed (Cash Paid). Or select Pending to set price later at clearance.');
       return;
     }
 
     const calculatedTotal = Number((litresNum * rateNum).toFixed(2));
+    const isCompleted = invoiceForm.paymentStatus === 'Completed';
 
     try {
       let targetCustomerId = '';
@@ -115,7 +144,7 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
             name: finalCustomerName,
             company: finalCustomerName,
             defaultRatePerL: rateNum,
-            paymentTermsDays: 0,
+            paymentTermsDays: isCompleted ? 0 : 7,
             status: 'Active',
           });
           targetCustomerId = created.id;
@@ -134,8 +163,8 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
         fatPercent: invoiceForm.fatPercent ? parseFloat(invoiceForm.fatPercent) : undefined,
         snfPercent: invoiceForm.snfPercent ? parseFloat(invoiceForm.snfPercent) : undefined,
         ratePerL: rateNum,
-        paymentTermsDays: 0,
-        initialPaidAmount: calculatedTotal,
+        paymentTermsDays: isCompleted ? 0 : 7,
+        initialPaidAmount: isCompleted ? calculatedTotal : 0,
         notes: invoiceForm.notes,
       });
 
@@ -143,25 +172,158 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
       handleResetForm();
       loadData();
     } catch (err: any) {
-      alert(err.message || 'Error creating delivery invoice');
+      alert(err.message || 'Error creating milk sale record');
     }
   };
 
+  // ── Pending Invoices & Clearance Helpers ────────────────────────────────────
+  const pendingInvoices = invoices
+    .filter(inv => inv.status !== 'Paid')
+    .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+
+  const pendingCustomers = Array.from(new Set(pendingInvoices.map(i => i.customerName)));
+
+  const openClearanceModal = (customerName: string = 'ALL', range: 'all' | '6' | '7' | '8' = '7') => {
+    setClearanceCustomer(customerName);
+    setClearanceRange(range);
+    setBulkRate('');
+    setSettlementDate(new Date().toISOString().slice(0, 10));
+
+    const scoped = pendingInvoices.filter(
+      inv => customerName === 'ALL' || inv.customerName === customerName
+    );
+    const sliceCount = range === 'all' ? scoped.length : Number(range);
+    const picked = scoped.slice(-sliceCount);
+    const selMap: Record<string, boolean> = {};
+    const rateMap: Record<string, string> = {};
+    scoped.forEach(inv => {
+      selMap[inv.id] = picked.some(p => p.id === inv.id);
+      rateMap[inv.id] = inv.ratePerL > 0 ? String(inv.ratePerL) : '';
+    });
+    setSelectedPendingIds(selMap);
+    setClearanceRates(rateMap);
+    setShowClearanceModal(true);
+  };
+
+  const applyRangeToClearance = (range: 'all' | '6' | '7' | '8' | 'custom', cust: string) => {
+    setClearanceRange(range);
+    if (range === 'custom') return;
+    const scoped = pendingInvoices.filter(inv => cust === 'ALL' || inv.customerName === cust);
+    const sliceCount = range === 'all' ? scoped.length : Number(range);
+    const picked = scoped.slice(-sliceCount);
+    const selMap: Record<string, boolean> = {};
+    scoped.forEach(inv => {
+      selMap[inv.id] = picked.some(p => p.id === inv.id);
+    });
+    setSelectedPendingIds(selMap);
+  };
+
+  const scopedPending = pendingInvoices.filter(
+    inv => clearanceCustomer === 'ALL' || inv.customerName === clearanceCustomer
+  );
+  const checkedPending = scopedPending.filter(inv => selectedPendingIds[inv.id]);
+
+  const handleApplyBulkRate = () => {
+    const r = parseFloat(bulkRate);
+    if (isNaN(r) || r <= 0) {
+      alert('Enter a valid positive rate per litre.');
+      return;
+    }
+    const nextRates = { ...clearanceRates };
+    checkedPending.forEach(inv => {
+      nextRates[inv.id] = String(r);
+    });
+    setClearanceRates(nextRates);
+  };
+
+  const handleCompleteSettlement = async () => {
+    if (checkedPending.length === 0) {
+      alert('Please select at least one pending day to complete.');
+      return;
+    }
+    const items: Array<{ invoiceId: string; ratePerL: number }> = [];
+    for (const inv of checkedPending) {
+      const r = parseFloat(clearanceRates[inv.id] || '0');
+      if (isNaN(r) || r <= 0) {
+        alert(`Please enter Rate / L for ${inv.date} (${inv.customerName}), or use "Apply Rate" above.`);
+        return;
+      }
+      items.push({ invoiceId: inv.id, ratePerL: r });
+    }
+
+    try {
+      setSettling(true);
+      const settledList = await api.settlePendingDeliveries({
+        date: settlementDate,
+        method: 'Cash',
+        items,
+        notes: `Cleared ${items.length} pending day(s) on ${settlementDate}`,
+      });
+
+      const buyerLabel =
+        clearanceCustomer !== 'ALL'
+          ? clearanceCustomer
+          : Array.from(new Set(checkedPending.map(i => i.customerName))).join(', ');
+
+      DirectReportPrinter.printMilkSettlementReport({
+        farmName,
+        customerName: buyerLabel,
+        settlementDate,
+        invoices: settledList,
+      });
+
+      setShowClearanceModal(false);
+      await loadData();
+    } catch (err: any) {
+      alert(err.message || 'Failed to settle pending payments');
+    } finally {
+      setSettling(false);
+    }
+  };
+
+  // Clearance live totals
+  const clearTotalLitres = checkedPending.reduce((s, inv) => s + (Number(inv.litres) || 0), 0);
+  const clearTotalCash = checkedPending.reduce((s, inv) => {
+    const r = parseFloat(clearanceRates[inv.id] || '0') || 0;
+    return s + Number(inv.litres || 0) * r;
+  }, 0);
+  const clearFatRows = checkedPending.filter(i => i.fatPercent > 0 && i.litres > 0);
+  const clearAvgFat = clearFatRows.length > 0
+    ? (clearFatRows.reduce((s, i) => s + i.fatPercent * i.litres, 0) /
+       clearFatRows.reduce((s, i) => s + i.litres, 0)).toFixed(2)
+    : '—';
+  const clearSnfRows = checkedPending.filter(i => i.snfPercent > 0 && i.litres > 0);
+  const clearAvgSnf = clearSnfRows.length > 0
+    ? (clearSnfRows.reduce((s, i) => s + i.snfPercent * i.litres, 0) /
+       clearSnfRows.reduce((s, i) => s + i.litres, 0)).toFixed(2)
+    : '—';
+
+  // Table filtering
   const filteredInvoices = invoices.filter(inv => {
+    const isPaid = inv.status === 'Paid';
+    if (statusFilter === 'Pending' && isPaid) return false;
+    if (statusFilter === 'Completed' && !isPaid) return false;
     const q = searchTerm.toLowerCase();
     return (
       !q ||
       String(inv.invoiceNumber || '').toLowerCase().includes(q) ||
       String(inv.customerName || '').toLowerCase().includes(q) ||
-      String(inv.receiverName || '').toLowerCase().includes(q)
+      String(inv.date || '').includes(q)
     );
   });
 
-  // Analytics KPIs
-  const totalRevenue = invoices.reduce((sum, inv) => sum + (Number(inv.totalAmount) || 0), 0);
+  // KPIs
+  const completedRevenue = invoices
+    .filter(inv => inv.status === 'Paid')
+    .reduce((sum, inv) => sum + (Number(inv.totalAmount) || 0), 0);
+  const pendingAmount = pendingInvoices.reduce(
+    (sum, inv) => sum + (Number(inv.remainingBalance ?? inv.totalAmount) || 0),
+    0
+  );
   const totalLitresSold = invoices.reduce((sum, inv) => sum + (Number(inv.litres) || 0), 0);
-  const avgRatePerL = invoices.length > 0
-    ? invoices.reduce((sum, inv) => sum + (Number(inv.ratePerL) || 0), 0) / invoices.length
+  const pricedInvoices = invoices.filter(inv => Number(inv.ratePerL) > 0);
+  const avgRatePerL = pricedInvoices.length > 0
+    ? pricedInvoices.reduce((sum, inv) => sum + Number(inv.ratePerL), 0) / pricedInvoices.length
     : 0;
 
   return (
@@ -173,34 +335,58 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
             <Truck className="w-4 h-4" />
           </div>
           <div>
-            <span className="font-extrabold text-[#202923] text-sm block leading-tight tracking-tight">Milk Sales & Cash Invoices</span>
-            <span className="text-[10px] font-semibold text-[#77827B]">100% Instant Cash Settlement · Direct Revenue Ledger</span>
+            <span className="font-extrabold text-[#202923] text-sm block leading-tight tracking-tight">
+              Milk Sales &amp; Settlement Ledger
+            </span>
+            <span className="text-[10px] font-semibold text-[#77827B]">
+              Daily Milk Dispatch · 7-Day Pending Clearance &amp; Settlement Reports
+            </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
             <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#77827B]" />
             <input
               type="text"
-              placeholder="Search invoice or customer..."
+              placeholder="Search buyer or date..."
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
-              className="pl-9 pr-8 py-2 text-xs bg-[#F5F7F6] border border-[#E7ECE8] rounded-xl text-[#202923] placeholder-[#77827B] focus:border-[#124B38] focus:bg-white outline-none transition-all w-52"
+              className="pl-9 pr-7 py-2 text-xs bg-[#F5F7F6] border border-[#E7ECE8] rounded-xl text-[#202923] placeholder-[#77827B] focus:border-[#124B38] focus:bg-white outline-none transition-all w-44"
             />
             {searchTerm && (
-              <button onClick={() => setSearchTerm('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer">
+              <button onClick={() => setSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer">
                 <X className="w-3 h-3 text-[#77827B]" />
               </button>
             )}
           </div>
+
+          <select
+            value={statusFilter}
+            onChange={e => setStatusFilter(e.target.value as any)}
+            className="text-xs px-3 py-2 bg-[#F5F7F6] border border-[#E7ECE8] rounded-xl font-bold text-[#202923] outline-none cursor-pointer"
+          >
+            <option value="All">All ({invoices.length})</option>
+            <option value="Pending">Pending ({pendingInvoices.length})</option>
+            <option value="Completed">Completed ({invoices.length - pendingInvoices.length})</option>
+          </select>
+
+          {pendingInvoices.length > 0 && (
+            <button
+              onClick={() => openClearanceModal('ALL', '7')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#92400E] bg-[#FEF3C7] hover:bg-[#FDE68A] border border-[#F59E0B]/40 rounded-xl transition-colors cursor-pointer"
+            >
+              <FileCheck2 className="w-4 h-4 text-[#B45309]" />
+              <span>Clear Pending ({pendingInvoices.length}) &amp; Report</span>
+            </button>
+          )}
 
           <button
             onClick={() => setShowInvoiceModal(true)}
             className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-xs transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4 text-[#DDF5E9]" />
-            <span>New Cash Sale</span>
+            <span>New Milk Sale</span>
           </button>
         </div>
       </div>
@@ -209,11 +395,23 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 shrink-0">
         <div className="bg-white rounded-[18px] p-3 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between">
           <div>
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] block">Total Cash Revenue</span>
-            <span className="text-xl font-black text-[#124B38] tracking-tight">₨ {totalRevenue.toLocaleString('en-PK', { maximumFractionDigits: 0 })}</span>
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] block">Cash Collected</span>
+            <span className="text-xl font-black text-[#124B38] tracking-tight">₨ {completedRevenue.toLocaleString('en-PK', { maximumFractionDigits: 0 })}</span>
           </div>
           <div className="w-9 h-9 rounded-xl bg-[#DDF5E9] flex items-center justify-center text-[#124B38] shrink-0">
             <Banknote className="w-4 h-4" />
+          </div>
+        </div>
+
+        <div className="bg-white rounded-[18px] p-3 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between">
+          <div>
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] block">
+              Pending ({pendingInvoices.length} days)
+            </span>
+            <span className="text-xl font-black text-[#B45309] tracking-tight">₨ {pendingAmount.toLocaleString('en-PK', { maximumFractionDigits: 0 })}</span>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-[#FEF3C7] flex items-center justify-center text-[#B45309] shrink-0">
+            <Clock className="w-4 h-4" />
           </div>
         </div>
 
@@ -230,101 +428,120 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
         <div className="bg-white rounded-[18px] p-3 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between">
           <div>
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] block">Average Rate / L</span>
-            <span className="text-xl font-black text-[#202923] tracking-tight">₨ {avgRatePerL.toFixed(0)}</span>
+            <span className="text-xl font-black text-[#202923] tracking-tight">{avgRatePerL > 0 ? `₨ ${avgRatePerL.toFixed(0)}` : '—'}</span>
           </div>
           <div className="w-9 h-9 rounded-xl bg-[#FFF8EC] flex items-center justify-center text-[#E9A23B] shrink-0">
             <TrendingUp className="w-4 h-4" />
           </div>
         </div>
-
-        <div className="bg-white rounded-[18px] p-3 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between">
-          <div>
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] block">Total Invoices</span>
-            <span className="text-xl font-black text-[#202923] tracking-tight">{invoices.length} <span className="text-xs font-bold text-[#77827B]">receipts</span></span>
-          </div>
-          <div className="w-9 h-9 rounded-xl bg-[#F0F5FF] flex items-center justify-center text-[#4686D9] shrink-0">
-            <FileText className="w-4 h-4" />
-          </div>
-        </div>
       </div>
 
-      {/* Invoices Table */}
+      {/* Sales Table */}
       <div className="flex-1 min-h-0 bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col overflow-hidden">
         <div className="flex-1 min-h-0 overflow-y-auto">
           <table className="w-full text-left text-xs text-[#202923]">
             <thead className="sticky top-0 z-10 bg-[#F5F7F6] text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] border-b border-[#E7ECE8] shadow-2xs">
               <tr>
-                <th className="px-4 py-2.5">Invoice #</th>
-                <th className="px-4 py-2.5">Date & Time</th>
+                <th className="px-4 py-2.5">Date</th>
                 <th className="px-4 py-2.5">Customer / Buyer</th>
-                <th className="px-4 py-2.5">Volume (L)</th>
-                <th className="px-4 py-2.5">Quality</th>
+                <th className="px-4 py-2.5">Total Milk (L)</th>
+                <th className="px-4 py-2.5">Fat %</th>
+                <th className="px-4 py-2.5">SNF %</th>
                 <th className="px-4 py-2.5">Rate / L</th>
-                <th className="px-4 py-2.5">Total Cash</th>
-                <th className="px-4 py-2.5">Settlement</th>
-                <th className="px-4 py-2.5 text-right">Receipt</th>
+                <th className="px-4 py-2.5">Amount</th>
+                <th className="px-4 py-2.5">Status</th>
+                <th className="px-4 py-2.5 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E7ECE8]">
-              {filteredInvoices.length === 0 ? (
+              {loading ? (
+                <tr><td colSpan={9} className="p-10 text-center text-[#77827B]">Loading…</td></tr>
+              ) : filteredInvoices.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="p-10 text-center text-[#77827B]">
-                    No milk sale invoices recorded yet. Click "New Cash Sale" to record your first transaction.
+                    No milk sales recorded yet. Click "New Milk Sale" to record daily dispatch.
                   </td>
                 </tr>
               ) : (
-                filteredInvoices.map(inv => (
-                  <tr key={inv.id} className="hover:bg-[#F1FAF5]/40 transition-colors">
-                    <td className="px-4 py-2.5 font-mono font-black text-[#202923] text-xs">{inv.invoiceNumber}</td>
-                    <td className="px-4 py-2.5">
-                      <span className="font-bold text-[#202923] block">{inv.date}</span>
-                      <span className="text-[10px] text-[#77827B]">{inv.time}</span>
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <span className="font-bold text-[#202923] block">{inv.customerName}</span>
-                      {inv.receiverName && (
-                        <span className="text-[10px] text-[#77827B]">Recv: {inv.receiverName}</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-2.5 font-black text-[#124B38] text-sm">
-                      {inv.litres ? Number(inv.litres).toFixed(1) : '0'} <span className="text-[10px] text-[#77827B] font-semibold">L</span>
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <span className="font-semibold text-[#202923] text-xs">
-                        {inv.fatPercent ? `${inv.fatPercent}%` : '—'} / {inv.snfPercent ? `${inv.snfPercent}%` : '—'}
-                      </span>
-                    </td>
-                    <td className="px-4 py-2.5 font-semibold text-[#77827B]">₨ {inv.ratePerL}</td>
-                    <td className="px-4 py-2.5 font-black text-[#124B38] text-sm">
-                      ₨ {Number(inv.totalAmount || 0).toLocaleString()}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-[#DDF5E9] border border-[#16A36A]/20 text-[#124B38]">
-                        <CheckCircle2 className="w-3 h-3 text-[#16A36A]" />
-                        <span>Paid Cash</span>
-                      </span>
-                    </td>
-                    <td className="px-4 py-2.5 text-right">
-                      <button
-                        onClick={() => setSelectedInvoiceToPrint(inv)}
-                        className="p-1.5 text-[#77827B] hover:text-[#124B38] hover:bg-[#DDF5E9]/50 rounded-lg cursor-pointer transition-colors"
-                        title="Print Official Cash Receipt"
-                      >
-                        <Printer className="w-4 h-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))
+                filteredInvoices.map(inv => {
+                  const isCompleted = inv.status === 'Paid';
+                  return (
+                    <tr key={inv.id} className="hover:bg-[#F1FAF5]/40 transition-colors">
+                      <td className="px-4 py-2.5 font-bold text-[#202923] whitespace-nowrap">{inv.date}</td>
+                      <td className="px-4 py-2.5">
+                        <span className="font-bold text-[#202923] block">{inv.customerName}</span>
+                        {inv.receiverName && (
+                          <span className="text-[10px] text-[#77827B]">Recv: {inv.receiverName}</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-2.5 font-black text-[#124B38] text-sm">
+                        {Number(inv.litres || 0).toFixed(1)} <span className="text-[10px] text-[#77827B] font-semibold">L</span>
+                      </td>
+                      <td className="px-4 py-2.5 font-semibold text-[#202923]">
+                        {inv.fatPercent ? `${Number(inv.fatPercent).toFixed(2)}%` : '—'}
+                      </td>
+                      <td className="px-4 py-2.5 font-semibold text-[#202923]">
+                        {inv.snfPercent ? `${Number(inv.snfPercent).toFixed(2)}%` : '—'}
+                      </td>
+                      <td className="px-4 py-2.5 font-semibold text-[#77827B]">
+                        {Number(inv.ratePerL) > 0 ? `₨ ${inv.ratePerL}` : <span className="text-[10px] italic text-[#B45309]">At clearance</span>}
+                      </td>
+                      <td className="px-4 py-2.5 font-black text-[#124B38] text-sm">
+                        {Number(inv.totalAmount) > 0 ? `₨ ${Number(inv.totalAmount).toLocaleString()}` : '—'}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        {isCompleted ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-[#DDF5E9] border border-[#16A36A]/20 text-[#124B38]">
+                            <CheckCircle2 className="w-3 h-3 text-[#16A36A]" />
+                            Completed
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-[#FEF3C7] border border-[#F59E0B]/30 text-[#92400E]">
+                            <Clock className="w-3 h-3 text-[#D97706]" />
+                            Pending
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-2.5 text-right">
+                        {isCompleted ? (
+                          <button
+                            onClick={() =>
+                              DirectReportPrinter.printMilkSettlementReport({
+                                farmName,
+                                customerName: inv.customerName,
+                                settlementDate: inv.date,
+                                invoices: [inv],
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-[#124B38] bg-[#DDF5E9]/70 hover:bg-[#DDF5E9] rounded-lg cursor-pointer transition-colors"
+                            title="Print Report"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                            <span>Report</span>
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => openClearanceModal(inv.customerName, '7')}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-[#92400E] bg-[#FEF3C7] hover:bg-[#FDE68A] rounded-lg cursor-pointer transition-colors"
+                            title="Clear Pending & Print Report"
+                          >
+                            <span>Clear</span>
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* Create Instant Cash Sale Modal */}
+      {/* New Milk Sale Modal */}
       <Modal
-        title="Record Instant Cash Milk Sale"
-        subtitle="All milk sales are 100% cash settled — amount auto-credited to revenue ledger"
+        title="Record Daily Milk Sale"
+        subtitle="Select Pending for 7-day cycle (price can be set now or at clearance) or Completed for instant cash"
         isOpen={showInvoiceModal}
         onClose={() => setShowInvoiceModal(false)}
         maxWidth="lg"
@@ -336,7 +553,7 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#DC5362] bg-[#FDF2F2] hover:bg-[#DC5362]/10 border border-[#DC5362]/30 rounded-xl cursor-pointer transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset Form</span>
+              <span>Reset</span>
             </button>
             <div className="flex items-center gap-2.5">
               <button
@@ -349,7 +566,9 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
                 onClick={handleSaveInvoice}
                 className="px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-xs cursor-pointer transition-colors"
               >
-                Save & Cash Settle (₨ {totalCalc.toLocaleString()})
+                {invoiceForm.paymentStatus === 'Completed'
+                  ? `Save Completed (₨ ${totalCalc.toLocaleString()})`
+                  : 'Save as Pending'}
               </button>
             </div>
           </div>
@@ -361,21 +580,21 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
               <label className="block text-xs font-bold text-[#202923] mb-1.5">Customer / Buyer Name *</label>
               <input
                 type="text"
-                placeholder="Type buyer name..."
+                placeholder="e.g. Nestle, Dairy Buyer, etc."
                 value={invoiceForm.customerName}
                 onChange={e => setInvoiceForm({ ...invoiceForm, customerName: e.target.value })}
-                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-semibold text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-semibold text-[#202923] focus:border-[#124B38] outline-none"
                 autoFocus
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#202923] mb-1.5">Received By (Person)</label>
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">Received By (Optional)</label>
               <input
                 type="text"
-                placeholder="e.g. Self, Driver, Shopkeeper"
+                placeholder="e.g. Driver / Person"
                 value={invoiceForm.receiverName}
                 onChange={e => setInvoiceForm({ ...invoiceForm, receiverName: e.target.value })}
-                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] outline-none"
               />
             </div>
           </div>
@@ -387,23 +606,25 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
                 type="date"
                 value={invoiceForm.date}
                 onChange={e => setInvoiceForm({ ...invoiceForm, date: e.target.value })}
-                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] outline-none"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#202923] mb-1.5">Time of Sale</label>
-              <input
-                type="time"
-                value={invoiceForm.time}
-                onChange={e => setInvoiceForm({ ...invoiceForm, time: e.target.value })}
-                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
-              />
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">Payment Status *</label>
+              <select
+                value={invoiceForm.paymentStatus}
+                onChange={e => setInvoiceForm({ ...invoiceForm, paymentStatus: e.target.value as any })}
+                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-bold text-[#202923] focus:border-[#124B38] outline-none"
+              >
+                <option value="Pending">Pending (7-Day / Credit Settlement)</option>
+                <option value="Completed">Completed (Cash Paid Today)</option>
+              </select>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-xs font-bold text-[#202923] mb-1.5">Milk Quantity (Litres) *</label>
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">Total Milk (Litres) *</label>
               <input
                 type="number"
                 step="0.1"
@@ -411,221 +632,230 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
                 placeholder="e.g. 150.0"
                 value={invoiceForm.litres}
                 onChange={e => setInvoiceForm({ ...invoiceForm, litres: e.target.value })}
-                className="w-full px-3.5 py-3 text-base font-black text-[#124B38] bg-white border border-[#E7ECE8] rounded-[14px] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
+                className="w-full px-3.5 py-3 text-base font-black text-[#124B38] bg-white border border-[#E7ECE8] rounded-[14px] focus:border-[#124B38] outline-none"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#202923] mb-1.5">Rate Per Litre (₨) *</label>
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">
+                Rate Per Litre (₨) {invoiceForm.paymentStatus === 'Pending' ? '(Optional — can set at clearance)' : '*'}
+              </label>
               <input
                 type="number"
-                step="0.01"
+                step="0.5"
                 min="0"
+                placeholder="e.g. 210"
                 value={invoiceForm.ratePerL}
                 onChange={e => setInvoiceForm({ ...invoiceForm, ratePerL: e.target.value })}
-                className="w-full px-3.5 py-3 text-base font-black text-[#202923] bg-white border border-[#E7ECE8] rounded-[14px] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
+                className="w-full px-3.5 py-3 text-base font-black text-[#202923] bg-white border border-[#E7ECE8] rounded-[14px] focus:border-[#124B38] outline-none"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-xs font-bold text-[#202923] mb-1.5">Lab Fat %</label>
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">Fat %</label>
               <input
                 type="number"
                 step="0.01"
+                min="0"
                 placeholder="e.g. 4.10"
                 value={invoiceForm.fatPercent}
                 onChange={e => setInvoiceForm({ ...invoiceForm, fatPercent: e.target.value })}
-                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] outline-none"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#202923] mb-1.5">Lab SNF %</label>
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">SNF %</label>
               <input
                 type="number"
                 step="0.01"
+                min="0"
                 placeholder="e.g. 8.55"
                 value={invoiceForm.snfPercent}
                 onChange={e => setInvoiceForm({ ...invoiceForm, snfPercent: e.target.value })}
-                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] outline-none"
               />
             </div>
-          </div>
-
-          {/* Automatic Cash Settlement Banner */}
-          <div className="p-4 bg-[#F1FAF5] rounded-[18px] border border-[#DDF5E9] flex items-center justify-between">
-            <div>
-              <span className="text-[#124B38] font-bold text-[11px] uppercase tracking-wider block">Total Cash Received</span>
-              <span className="text-2xl font-black text-[#124B38]">
-                ₨ {totalCalc.toLocaleString()}
-              </span>
-            </div>
-            <div className="text-right">
-              <span className="px-3 py-1 bg-[#124B38] text-white rounded-xl text-[10px] font-black uppercase tracking-wider block">
-                100% Instant Cash
-              </span>
-              <span className="text-[10px] text-[#1A7254] font-bold mt-1 block">Auto-credited to Revenue Ledger</span>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-[#202923] mb-1.5">Notes (Optional)</label>
-            <textarea
-              rows={2}
-              placeholder="e.g. Paid in full via cash at gate delivery..."
-              value={invoiceForm.notes}
-              onChange={e => setInvoiceForm({ ...invoiceForm, notes: e.target.value })}
-              className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none resize-none"
-            />
           </div>
         </div>
       </Modal>
 
-      {/* Printable Cash Receipt Modal */}
+      {/* Clear Pending & Multi-Day Settlement Report Modal */}
       <Modal
-        title={`Cash Receipt — ${selectedInvoiceToPrint?.invoiceNumber || ''}`}
-        subtitle="Official tax-exempt agricultural milk sale receipt"
-        isOpen={Boolean(selectedInvoiceToPrint)}
-        onClose={() => setSelectedInvoiceToPrint(null)}
-        maxWidth="lg"
+        title="Clear Pending Payments & Generate Settlement Report"
+        subtitle="Select 6, 7, or 8 pending days, set/verify Rate per Litre, and mark Completed with full printed report"
+        isOpen={showClearanceModal}
+        onClose={() => setShowClearanceModal(false)}
+        maxWidth="2xl"
         footer={
           <div className="flex items-center justify-between w-full">
-            <span className="text-[11px] text-[#77827B] font-semibold">
-              Agricultural / Raw Milk Exempt · Generated by {farmName} ERP
-            </span>
+            <div className="text-xs font-bold text-[#202923]">
+              {checkedPending.length} day(s) selected · Total:{' '}
+              <span className="text-[#124B38] font-black">₨ {clearTotalCash.toLocaleString('en-PK', { maximumFractionDigits: 0 })}</span>
+            </div>
             <div className="flex items-center gap-2.5">
               <button
-                onClick={() => setSelectedInvoiceToPrint(null)}
-                className="px-4 py-2.5 text-xs font-bold text-[#77827B] hover:text-[#202923] hover:bg-[#E7ECE8] rounded-xl cursor-pointer transition-colors"
+                onClick={() => setShowClearanceModal(false)}
+                className="px-4 py-2.5 text-xs font-bold text-[#77827B] hover:text-[#202923] hover:bg-[#E7ECE8] rounded-xl cursor-pointer"
               >
-                Close
+                Cancel
               </button>
               <button
-                onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-xs transition-colors cursor-pointer"
+                onClick={handleCompleteSettlement}
+                disabled={settling || checkedPending.length === 0}
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-xs cursor-pointer disabled:opacity-50"
               >
                 <Printer className="w-4 h-4 text-[#DDF5E9]" />
-                <span>Print Receipt</span>
+                <span>{settling ? 'Settling…' : 'Complete Payment & Print Report'}</span>
               </button>
             </div>
           </div>
         }
       >
-        {selectedInvoiceToPrint && (
-          <div className="printable-sheet p-6 bg-white border border-[#E7ECE8] rounded-[22px] space-y-5 text-[#202923] text-xs" id="delivery-receipt">
-            {/* Header Brand */}
-            <div className="border-b-2 border-[#124B38] pb-5 flex items-start justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-[14px] bg-gradient-to-br from-[#0C382B] to-[#1A7254] text-white font-black text-xl flex items-center justify-center shadow-md">
-                  BA
-                </div>
-                <div>
-                  <h2 className="text-xl font-black tracking-tight text-[#202923] uppercase">{farmName}</h2>
-                  <p className="text-[11px] text-[#77827B]">Premium Organic Dairy · Fresh Milk Supply Division</p>
-                  <p className="text-[10px] text-[#77827B]/70">Agricultural Raw Milk · Cash Sales Register</p>
-                </div>
-              </div>
-              <div className="text-right">
-                <span className="inline-block px-3 py-1 bg-[#DDF5E9] text-[#124B38] border border-[#16A36A]/30 font-extrabold rounded-xl text-[11px] tracking-wider uppercase">
-                  Official Cash Receipt
-                </span>
-                <div className="text-sm font-mono font-black text-[#202923] mt-1">
-                  #{selectedInvoiceToPrint.invoiceNumber}
-                </div>
-                <div className="text-[11px] text-[#77827B]">
-                  {selectedInvoiceToPrint.date} · {selectedInvoiceToPrint.time || 'Morning'}
-                </div>
-              </div>
+        <div className="space-y-3.5 text-xs">
+          {/* Filter + Quick Day Range + Bulk Rate */}
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5 p-3 bg-[#F5F7F6] rounded-[14px] border border-[#E7ECE8]">
+            <div>
+              <label className="block text-[10px] font-bold text-[#77827B] uppercase mb-1">Buyer</label>
+              <select
+                value={clearanceCustomer}
+                onChange={e => {
+                  setClearanceCustomer(e.target.value);
+                  applyRangeToClearance(clearanceRange === 'custom' ? 'all' : clearanceRange, e.target.value);
+                }}
+                className="w-full px-2.5 py-2 bg-white border border-[#E7ECE8] rounded-xl text-xs font-bold outline-none"
+              >
+                <option value="ALL">All Pending Buyers</option>
+                {pendingCustomers.map(c => <option key={c} value={c}>{c}</option>)}
+              </select>
             </div>
 
-            {/* Customer and Settlement */}
-            <div className="grid grid-cols-2 gap-4">
-              <div className="p-3.5 bg-[#F5F7F6] rounded-[16px] border border-[#E7ECE8]">
-                <span className="text-[10px] text-[#77827B] font-extrabold uppercase tracking-wider">Customer / Buyer</span>
-                <div className="text-sm font-black text-[#202923] mt-1">{selectedInvoiceToPrint.customerName}</div>
-                <div className="text-xs text-[#77827B] mt-1">
-                  Receiver: <b className="text-[#202923]">{selectedInvoiceToPrint.receiverName || 'Direct Cash'}</b>
-                </div>
-              </div>
-              <div className="p-3.5 bg-[#F1FAF5] rounded-[16px] border border-[#DDF5E9]">
-                <span className="text-[10px] text-[#77827B] font-extrabold uppercase tracking-wider">Settlement</span>
-                <div className="text-sm font-black text-[#124B38] mt-1">100% Instant Cash Paid</div>
-                <div className="text-[11px] text-[#1A7254] mt-1">Balance: ₨ 0 — Fully Cleared</div>
-              </div>
+            <div>
+              <label className="block text-[10px] font-bold text-[#77827B] uppercase mb-1">Select Days</label>
+              <select
+                value={clearanceRange}
+                onChange={e => applyRangeToClearance(e.target.value as any, clearanceCustomer)}
+                className="w-full px-2.5 py-2 bg-white border border-[#E7ECE8] rounded-xl text-xs font-bold outline-none"
+              >
+                <option value="7">Last 7 Pending Days</option>
+                <option value="8">Last 8 Pending Days</option>
+                <option value="6">Last 6 Pending Days</option>
+                <option value="all">All Pending Days</option>
+                <option value="custom">Custom Select</option>
+              </select>
             </div>
 
-            {/* Itemized Table */}
-            <div className="border border-[#E7ECE8] rounded-[16px] overflow-hidden">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-[#F5F7F6] text-[#77827B] font-extrabold border-b border-[#E7ECE8]">
-                  <tr>
-                    <th className="py-2.5 px-4">Description</th>
-                    <th className="py-2.5 px-4 text-right">Volume</th>
-                    <th className="py-2.5 px-4 text-center">Quality</th>
-                    <th className="py-2.5 px-4 text-right">Rate</th>
-                    <th className="py-2.5 px-4 text-right">Amount (₨)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td className="py-3.5 px-4">
-                      <div className="font-bold text-[#202923]">Fresh Raw Whole Cow Milk</div>
-                      <div className="text-[10px] text-[#77827B]">Pure herd collection, filtered & chilled at 4°C</div>
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-black text-[#202923]">
-                      {selectedInvoiceToPrint.litres} L
-                    </td>
-                    <td className="py-3.5 px-4 text-center">
-                      <span className="inline-block px-2.5 py-0.5 rounded-lg bg-[#DDF5E9] text-[#124B38] font-bold text-[11px] border border-[#16A36A]/20">
-                        {selectedInvoiceToPrint.fatPercent || '4.1'}% Fat · {selectedInvoiceToPrint.snfPercent || '8.5'}% SNF
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-semibold text-[#202923]">
-                      ₨ {selectedInvoiceToPrint.ratePerL}
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-black text-[#124B38] text-sm">
-                      ₨ {Number(selectedInvoiceToPrint.totalAmount || 0).toLocaleString()}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+            <div>
+              <label className="block text-[10px] font-bold text-[#77827B] uppercase mb-1">Clearance Date</label>
+              <input
+                type="date"
+                value={settlementDate}
+                onChange={e => setSettlementDate(e.target.value)}
+                className="w-full px-2.5 py-2 bg-white border border-[#E7ECE8] rounded-xl text-xs font-bold outline-none"
+              />
             </div>
 
-            {/* Totals */}
-            <div className="grid grid-cols-2 gap-4 items-end pt-1">
-              <div className="p-3.5 bg-[#F5F7F6] rounded-[16px] border border-[#E7ECE8] text-[11px] text-[#77827B] space-y-1">
-                <div className="font-bold text-[#202923]">Payment Declaration:</div>
-                <p>Received full payment in cash upon milk dispatch. Thank you for your business!</p>
-              </div>
-              <div className="space-y-1.5 text-xs text-right bg-[#F5F7F6] p-3.5 rounded-[16px] border border-[#E7ECE8]">
-                <div className="flex justify-between text-[#77827B]">
-                  <span>Gross Delivery Value:</span>
-                  <span className="font-bold text-[#202923]">₨ {Number(selectedInvoiceToPrint.totalAmount || 0).toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between text-[#124B38]">
-                  <span>Cash Received:</span>
-                  <span className="font-bold">₨ {Number(selectedInvoiceToPrint.totalAmount || 0).toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between border-t border-[#E7ECE8] pt-1.5 text-sm font-black text-[#124B38]">
-                  <span>Balance Due:</span>
-                  <span>₨ 0 (Cleared)</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Signatures */}
-            <div className="pt-6 grid grid-cols-2 gap-8 text-center text-xs">
-              <div className="pt-3 border-t border-[#E7ECE8]">
-                <div className="font-bold text-[#202923]">Dairy Cashier / Milker</div>
-                <div className="text-[10px] text-[#77827B]">Signature & Farm Quality Seal</div>
-              </div>
-              <div className="pt-3 border-t border-[#E7ECE8]">
-                <div className="font-bold text-[#202923]">Buyer / Customer</div>
-                <div className="text-[10px] text-[#77827B]">Cash Paid & Goods Received</div>
+            <div>
+              <label className="block text-[10px] font-bold text-[#77827B] uppercase mb-1">Bulk Rate / L (₨)</label>
+              <div className="flex gap-1">
+                <input
+                  type="number"
+                  step="0.5"
+                  placeholder="e.g. 220"
+                  value={bulkRate}
+                  onChange={e => setBulkRate(e.target.value)}
+                  className="w-full px-2.5 py-2 bg-white border border-[#E7ECE8] rounded-xl text-xs font-bold outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleApplyBulkRate}
+                  className="px-2.5 py-2 bg-[#124B38] text-white text-[11px] font-bold rounded-xl cursor-pointer shrink-0"
+                >
+                  Apply
+                </button>
               </div>
             </div>
           </div>
-        )}
+
+          {/* Live Summary Strip */}
+          <div className="grid grid-cols-4 gap-2.5 p-3 bg-[#F1FAF5] border border-[#DDF5E9] rounded-[14px] text-center">
+            <div>
+              <div className="text-[10px] text-[#77827B] font-bold uppercase">Total Milk</div>
+              <div className="text-sm font-black text-[#124B38]">{clearTotalLitres.toFixed(1)} L</div>
+            </div>
+            <div>
+              <div className="text-[10px] text-[#77827B] font-bold uppercase">Avg Fat %</div>
+              <div className="text-sm font-black text-[#202923]">{clearAvgFat === '—' ? '—' : `${clearAvgFat}%`}</div>
+            </div>
+            <div>
+              <div className="text-[10px] text-[#77827B] font-bold uppercase">Avg SNF %</div>
+              <div className="text-sm font-black text-[#202923]">{clearAvgSnf === '—' ? '—' : `${clearAvgSnf}%`}</div>
+            </div>
+            <div>
+              <div className="text-[10px] text-[#77827B] font-bold uppercase">Total Payable</div>
+              <div className="text-sm font-black text-[#124B38]">₨ {clearTotalCash.toLocaleString('en-PK', { maximumFractionDigits: 0 })}</div>
+            </div>
+          </div>
+
+          {/* Pending Days Table with editable Rate/L */}
+          <div className="max-h-64 overflow-y-auto border border-[#E7ECE8] rounded-[14px]">
+            <table className="w-full text-left text-[11px]">
+              <thead className="bg-[#F5F7F6] text-[#77827B] font-bold uppercase sticky top-0 border-b border-[#E7ECE8]">
+                <tr>
+                  <th className="px-3 py-2 w-8">✓</th>
+                  <th className="px-3 py-2">Date</th>
+                  <th className="px-3 py-2">Buyer</th>
+                  <th className="px-3 py-2">Milk (L)</th>
+                  <th className="px-3 py-2">Fat %</th>
+                  <th className="px-3 py-2">SNF %</th>
+                  <th className="px-3 py-2">Rate / L (₨)</th>
+                  <th className="px-3 py-2 text-right">Daily Payment</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E7ECE8]">
+                {scopedPending.map(inv => {
+                  const isChecked = !!selectedPendingIds[inv.id];
+                  const r = parseFloat(clearanceRates[inv.id] || '0') || 0;
+                  const amt = Number(inv.litres || 0) * r;
+                  return (
+                    <tr key={inv.id} className={isChecked ? 'bg-[#F1FAF5]/60' : ''}>
+                      <td className="px-3 py-2">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={e => {
+                            setClearanceRange('custom');
+                            setSelectedPendingIds(prev => ({ ...prev, [inv.id]: e.target.checked }));
+                          }}
+                          className="cursor-pointer"
+                        />
+                      </td>
+                      <td className="px-3 py-2 font-bold">{inv.date}</td>
+                      <td className="px-3 py-2">{inv.customerName}</td>
+                      <td className="px-3 py-2 font-black text-[#124B38]">{Number(inv.litres || 0).toFixed(1)} L</td>
+                      <td className="px-3 py-2">{inv.fatPercent ? `${Number(inv.fatPercent).toFixed(2)}%` : '—'}</td>
+                      <td className="px-3 py-2">{inv.snfPercent ? `${Number(inv.snfPercent).toFixed(2)}%` : '—'}</td>
+                      <td className="px-3 py-2">
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          placeholder="Rate"
+                          value={clearanceRates[inv.id] ?? ''}
+                          onChange={e => setClearanceRates(prev => ({ ...prev, [inv.id]: e.target.value }))}
+                          className="w-20 px-2 py-1 bg-white border border-[#E7ECE8] rounded-lg font-bold text-[#202923] outline-none focus:border-[#124B38]"
+                        />
+                      </td>
+                      <td className="px-3 py-2 text-right font-black text-[#124B38]">
+                        {amt > 0 ? `₨ ${amt.toLocaleString('en-PK', { maximumFractionDigits: 0 })}` : '—'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </Modal>
     </div>
   );

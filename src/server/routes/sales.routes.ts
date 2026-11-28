@@ -69,6 +69,15 @@ export function createSalesRoutes(container: AppContainer): Router {
     }
   });
 
+  router.post('/deliveries/settle-batch', async (req: Request, res: Response) => {
+    try {
+      const settled = await salesInvoiceService.settlePendingInvoices(req.body);
+      res.json(settled);
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
   // Payments
   router.get('/payments', async (_req: Request, res: Response) => {
     try {
