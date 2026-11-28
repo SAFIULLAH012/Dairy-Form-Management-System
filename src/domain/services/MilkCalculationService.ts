@@ -220,6 +220,8 @@ export class MilkCalculationService {
       reason: MilkIndividualEntry['reason'];
       notes?: string;
     }>;
+    fatPercent?: number;
+    snfPercent?: number;
     user?: string;
   }) {
     const user = params.user || 'Operator';
@@ -307,8 +309,18 @@ export class MilkCalculationService {
         params.shift,
         addedLitres
       ),
-      avgFatPercent: weightedAvg(existingTotal?.avgFatPercent, prevTotal, metrics.weightedFat ?? undefined, addedLitres),
-      avgSnfPercent: weightedAvg(existingTotal?.avgSnfPercent, prevTotal, metrics.weightedSnf ?? undefined, addedLitres),
+      avgFatPercent: weightedAvg(
+        existingTotal?.avgFatPercent,
+        prevTotal,
+        params.fatPercent ?? metrics.weightedFat ?? undefined,
+        addedLitres
+      ),
+      avgSnfPercent: weightedAvg(
+        existingTotal?.avgSnfPercent,
+        prevTotal,
+        params.snfPercent ?? metrics.weightedSnf ?? undefined,
+        addedLitres
+      ),
       milkingCows: requiredCows.length,
       mode: 'individual',
       notes: `Individual grid (${params.shift}): ${params.entries.length} cows (${metrics.sickCount} sick)`,

@@ -564,7 +564,9 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ autoOpenNonce }) =
             </div>
             <div>
               <label className="block text-xs font-bold text-[#202923] mb-1.5">
-                {txForm.type === 'STOCK_IN' ? 'Purchase Unit Price (₨) *' : 'Unit Cost (₨)'}
+                {txForm.type === 'STOCK_IN'
+                  ? `Purchase Unit Price (₨ / ${selectedItem?.unit === 'MAUND' ? 'Maund · 40 KG' : selectedItem?.unit || 'Unit'}) *`
+                  : `Unit Cost (₨ / ${selectedItem?.unit === 'MAUND' ? 'Maund · 40 KG' : selectedItem?.unit || 'Unit'})`}
               </label>
               <input
                 type="number"
@@ -788,7 +790,9 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ autoOpenNonce }) =
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#202923] mb-1.5">Initial Unit Price (₨)</label>
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">
+                Initial Unit Price (₨ / {itemForm.unit === 'MAUND' ? 'Maund · 40 KG' : itemForm.unit})
+              </label>
               <input
                 type="number"
                 step="0.01"

@@ -296,9 +296,9 @@ export class LocalAppService {
     return this.milkRepo.listIndividualDaily(date);
   }
 
-  async saveMilkIndividual(date: string, shift: string, entries: any[]) {
+  async saveMilkIndividual(date: string, shift: string, entries: any[], fatPercent?: number, snfPercent?: number) {
     await this.ensureInit();
-    return this.milkService.saveIndividualShift({ date, shift, entries });
+    return this.milkService.saveIndividualShift({ date, shift, entries, fatPercent, snfPercent });
   }
 
   async getAnimalMilkHistory(animalId: string) {

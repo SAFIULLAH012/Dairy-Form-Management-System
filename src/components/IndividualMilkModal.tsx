@@ -41,6 +41,8 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
   });
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [shiftFatPercent, setShiftFatPercent] = useState<string>('');
+  const [shiftSnfPercent, setShiftSnfPercent] = useState<string>('');
 
   useEffect(() => {
     if (isOpen) {
@@ -201,14 +203,14 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
         return {
           animalId: c.id,
           litres: Number(d.litres || 0),
-          fatPercent: d.fatPercent !== '' ? Number(d.fatPercent) : undefined,
-          snfPercent: d.snfPercent !== '' ? Number(d.snfPercent) : undefined,
           reason: d.reason,
           notes: d.notes,
         };
       });
 
-      await api.saveMilkIndividual(date, shift, entries);
+      const fatVal = shiftFatPercent !== '' ? Number(shiftFatPercent) : undefined;
+      const snfVal = shiftSnfPercent !== '' ? Number(shiftSnfPercent) : undefined;
+      await api.saveMilkIndividual(date, shift, entries, fatVal, snfVal);
       onSuccess();
       onClose();
     } catch (err: any) {
@@ -477,7 +479,31 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Collective Shift Fat % & SNF % */}
+          <div className="flex items-center gap-2 bg-[#F5F7F6] border border-[#E7ECE8] rounded-xl px-3 py-1.5">
+            <label className="text-[11px] font-bold text-[#77827B]">Shift Fat %:</label>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              placeholder="e.g. 4.2"
+              value={shiftFatPercent}
+              onChange={e => setShiftFatPercent(e.target.value)}
+              className="w-16 px-2 py-1 text-xs font-bold text-[#202923] bg-white border border-[#E7ECE8] rounded-lg focus:border-[#124B38] outline-none"
+            />
+            <label className="text-[11px] font-bold text-[#77827B] ml-1">SNF %:</label>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              placeholder="e.g. 8.5"
+              value={shiftSnfPercent}
+              onChange={e => setShiftSnfPercent(e.target.value)}
+              className="w-16 px-2 py-1 text-xs font-bold text-[#202923] bg-white border border-[#E7ECE8] rounded-lg focus:border-[#124B38] outline-none"
+            />
+          </div>
+
           <button
             onClick={onClose}
             className="px-5 py-2.5 text-xs font-bold text-[#77827B] hover:text-[#202923] hover:bg-[#E7ECE8] rounded-xl transition-colors cursor-pointer"
@@ -543,43 +569,6 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
               }
               className="w-full px-3.5 py-3 text-base font-black text-[#124B38] bg-white border border-[#E7ECE8] rounded-[14px] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
             />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3.5">
-            <div>
-              <label className="block text-xs font-bold text-[#202923] mb-1.5">Fat % (Optional)</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                placeholder="e.g. 4.20"
-                value={cowFormData.fatPercent}
-                onChange={e =>
-                  setCowFormData({
-                    ...cowFormData,
-                    fatPercent: e.target.value === '' ? '' : parseFloat(e.target.value),
-                  })
-                }
-                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-[#202923] mb-1.5">SNF % (Optional)</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                placeholder="e.g. 8.50"
-                value={cowFormData.snfPercent}
-                onChange={e =>
-                  setCowFormData({
-                    ...cowFormData,
-                    snfPercent: e.target.value === '' ? '' : parseFloat(e.target.value),
-                  })
-                }
-                className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
-              />
-            </div>
           </div>
 
           <div>

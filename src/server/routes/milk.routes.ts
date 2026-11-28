@@ -99,8 +99,8 @@ export function createMilkRoutes(container: AppContainer): Router {
 
   router.post('/individual', async (req: Request, res: Response) => {
     try {
-      const { date, shift, entries } = req.body;
-      const result = await milkService.saveIndividualShift({ date, shift, entries });
+      const { date, shift, entries, fatPercent, snfPercent } = req.body;
+      const result = await milkService.saveIndividualShift({ date, shift, entries, fatPercent, snfPercent });
       res.json(result);
     } catch (err: any) {
       res.status(400).json({ error: err.message });

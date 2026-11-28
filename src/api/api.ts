@@ -232,14 +232,14 @@ export const api = {
     }
   },
 
-  async saveMilkIndividual(date: string, shift: string, entries: any[]) {
+  async saveMilkIndividual(date: string, shift: string, entries: any[], fatPercent?: number, snfPercent?: number) {
     try {
       return await fetchJson<any>('/api/milk/individual', {
         method: 'POST',
-        body: JSON.stringify({ date, shift, entries }),
+        body: JSON.stringify({ date, shift, entries, fatPercent, snfPercent }),
       });
     } catch {
-      return getLocalApp().saveMilkIndividual(date, shift, entries);
+      return getLocalApp().saveMilkIndividual(date, shift, entries, fatPercent, snfPercent);
     }
   },
 

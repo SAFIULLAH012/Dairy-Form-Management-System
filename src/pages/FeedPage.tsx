@@ -79,9 +79,12 @@ export const FeedPage: React.FC<FeedPageProps> = ({ autoOpenNonce }) => {
       i => i.name.toLowerCase() === feedForm.feedType.toLowerCase()
     );
     setMatchedInventoryItem(found || null);
-    // Auto-fill price from inventory item's last unit cost
+    // Auto-fill price per KG from inventory item's unit cost (divide by 40 if inventory unit is MAUND)
     if (found && found.unitCost && !feedForm.pricePerKg) {
-      setFeedForm(prev => ({ ...prev, pricePerKg: String(found.unitCost) }));
+      const perKg = found.unit?.toUpperCase() === 'MAUND'
+        ? Number((found.unitCost / 40).toFixed(2))
+        : Number(found.unitCost);
+      setFeedForm(prev => ({ ...prev, pricePerKg: String(perKg) }));
     }
   }, [feedForm.feedType, inventoryItems]);
 
@@ -341,10 +344,15 @@ export const FeedPage: React.FC<FeedPageProps> = ({ autoOpenNonce }) => {
                 value={feedForm.feedType}
                 onChange={e => {
                   const selected = inventoryItems.find(i => i.name === e.target.value);
+                  const perKg = selected?.unitCost
+                    ? selected.unit?.toUpperCase() === 'MAUND'
+                      ? Number((selected.unitCost / 40).toFixed(2))
+                      : Number(selected.unitCost)
+                    : null;
                   setFeedForm(prev => ({
                     ...prev,
                     feedType: e.target.value,
-                    pricePerKg: selected?.unitCost ? String(selected.unitCost) : prev.pricePerKg,
+                    pricePerKg: perKg != null ? String(perKg) : prev.pricePerKg,
                   }));
                 }}
                 className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-semibold text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
@@ -398,7 +406,11 @@ export const FeedPage: React.FC<FeedPageProps> = ({ autoOpenNonce }) => {
               <label className="block text-xs font-bold text-[#202923] mb-1.5">
                 Price per KG (₨)
                 {matchedInventoryItem?.unitCost && (
-                  <span className="ml-1 text-[10px] font-normal text-[#16A36A]">← auto from WAC</span>
+                  <span className="ml-1 text-[10px] font-normal text-[#16A36A]">
+                    {matchedInventoryItem.unit?.toUpperCase() === 'MAUND'
+                      ? `← ₨${matchedInventoryItem.unitCost}/Maund (40kg) ÷ 40`
+                      : '← auto from WAC'}
+                  </span>
                 )}
               </label>
               <input type="number" step="0.01" min="0" placeholder="e.g. 18.5"
