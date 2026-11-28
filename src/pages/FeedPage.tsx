@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/api.ts';
 import { Modal } from '../components/Modal.tsx';
-import { Wheat, Plus, Calculator, Users, Package, AlertTriangle, CheckCircle, Scale, Coins, Calendar } from 'lucide-react';
+import { Wheat, Plus, Calculator, Users, Package, AlertTriangle, CheckCircle, Scale, Coins, Calendar, Printer } from 'lucide-react';
 import { maundToKg, calculateFeedCost } from '../domain/calculations.ts';
+import { DirectReportPrinter } from '../domain/services/DirectReportPrinter.ts';
 
 interface FeedPageProps {
   autoOpenNonce?: number;
@@ -14,6 +15,12 @@ export const FeedPage: React.FC<FeedPageProps> = ({ autoOpenNonce }) => {
   const [inventoryItems, setInventoryItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [groupFilter, setGroupFilter] = useState('');
+  const [fromDate, setFromDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 29);
+    return d.toISOString().slice(0, 10);
+  });
+  const [toDate, setToDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [showAddModal, setShowAddModal] = useState(false);
   const [cowCountInGroup, setCowCountInGroup] = useState<number>(0);
 
@@ -35,7 +42,7 @@ export const FeedPage: React.FC<FeedPageProps> = ({ autoOpenNonce }) => {
     try {
       setLoading(true);
       const [txs, grps, items] = await Promise.all([
-        api.getFeedTransactions(undefined, undefined, groupFilter || undefined),
+        api.getFeedTransactions(fromDate, toDate, groupFilter || undefined),
         api.getGroups(),
         api.getInventoryItems(),
       ]);
@@ -58,7 +65,7 @@ export const FeedPage: React.FC<FeedPageProps> = ({ autoOpenNonce }) => {
     }
   };
 
-  useEffect(() => { loadData(); }, [groupFilter]);
+  useEffect(() => { loadData(); }, [groupFilter, fromDate, toDate]);
 
   useEffect(() => {
     if (autoOpenNonce) {
@@ -137,9 +144,26 @@ export const FeedPage: React.FC<FeedPageProps> = ({ autoOpenNonce }) => {
     <div className="h-full flex flex-col space-y-3.5 animate-in fade-in duration-150 overflow-hidden">
       {/* Toolbar */}
       <div className="bg-white rounded-[18px] p-3.5 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-wrap items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
-            <label className="text-xs font-bold text-[#77827B] uppercase tracking-wider">Group Filter:</label>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-1.5 text-xs text-[#77827B] font-bold uppercase tracking-wider">
+            <Calendar className="w-3.5 h-3.5 text-[#124B38]" />
+            <span>Range:</span>
+          </div>
+          <input
+            type="date"
+            value={fromDate}
+            onChange={e => setFromDate(e.target.value)}
+            className="text-xs px-3 py-1.5 bg-[#F5F7F6] border border-[#E7ECE8] rounded-xl text-[#202923] font-semibold focus:border-[#124B38] focus:bg-white outline-none transition-all"
+          />
+          <span className="text-[#77827B] text-xs font-semibold">to</span>
+          <input
+            type="date"
+            value={toDate}
+            onChange={e => setToDate(e.target.value)}
+            className="text-xs px-3 py-1.5 bg-[#F5F7F6] border border-[#E7ECE8] rounded-xl text-[#202923] font-semibold focus:border-[#124B38] focus:bg-white outline-none transition-all"
+          />
+          <div className="flex items-center gap-2 ml-1">
+            <label className="text-xs font-bold text-[#77827B] uppercase tracking-wider">Group:</label>
             <select
               value={groupFilter}
               onChange={e => setGroupFilter(e.target.value)}
@@ -149,31 +173,41 @@ export const FeedPage: React.FC<FeedPageProps> = ({ autoOpenNonce }) => {
               {groups.map(g => <option key={g} value={g}>{g} Group</option>)}
             </select>
           </div>
-          <div className="hidden sm:flex items-center gap-1.5 text-xs text-[#77827B]">
+          <div className="hidden xl:flex items-center gap-1.5 text-xs text-[#77827B] ml-1">
             <span className="w-2 h-2 rounded-full bg-[#16A36A]"></span>
-            <span>Standard: 1 Maund = 40 KG</span>
+            <span>1 Maund = 40 KG</span>
           </div>
         </div>
 
-        <button
-          onClick={() => {
-            const firstItem = inventoryItems[0];
-            setFeedForm({
-              date: new Date().toISOString().slice(0, 10),
-              group: groups[0] || 'High',
-              feedType: firstItem?.name || '',
-              maund: '',
-              pricePerKg: firstItem?.unitCost ? String(firstItem.unitCost) : '',
-              supplier: '',
-              notes: '',
-            });
-            setShowAddModal(true);
-          }}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-xs transition-colors cursor-pointer"
-        >
-          <Plus className="w-4 h-4 text-[#DDF5E9]" />
-          <span>Record Daily Feed</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => DirectReportPrinter.printFarmFeedReport(fromDate, toDate, groupFilter || undefined)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#124B38] bg-[#DDF5E9] hover:bg-[#c5ebd8] border border-[#16A36A]/30 rounded-xl transition-colors cursor-pointer"
+          >
+            <Printer className="w-4 h-4 text-[#124B38]" />
+            <span>Print Report</span>
+          </button>
+
+          <button
+            onClick={() => {
+              const firstItem = inventoryItems[0];
+              setFeedForm({
+                date: new Date().toISOString().slice(0, 10),
+                group: groups[0] || 'High',
+                feedType: firstItem?.name || '',
+                maund: '',
+                pricePerKg: firstItem?.unitCost ? String(firstItem.unitCost) : '',
+                supplier: '',
+                notes: '',
+              });
+              setShowAddModal(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-xs transition-colors cursor-pointer"
+          >
+            <Plus className="w-4 h-4 text-[#DDF5E9]" />
+            <span>Record Daily Feed</span>
+          </button>
+        </div>
       </div>
 
       {/* Top Analytics Cards */}

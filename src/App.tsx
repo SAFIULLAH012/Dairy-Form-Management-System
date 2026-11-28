@@ -143,7 +143,7 @@ export default function App() {
     health: 'Health, Treatments & Vaccination Schedule',
     milk: 'Daily Milk Production',
     deliveries: 'Milk Sales & Instant Cash Invoices',
-    feed: 'Daily Feed (Maund/KG)',
+    feed: 'Daily Feed',
     inventory: 'Inventory & Stock Management',
     expenses: 'Farm Expenses & Cash Out',
     workers: 'Workers, Advances & Salary',

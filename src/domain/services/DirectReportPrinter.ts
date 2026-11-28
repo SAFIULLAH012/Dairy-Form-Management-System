@@ -1705,4 +1705,145 @@ export const DirectReportPrinter = {
 </html>`;
     printHtmlViaIframe(html);
   },
+
+  // ── 12. FARM DAILY FEED CONSUMPTION REPORT (30 DAYS / CUSTOM RANGE) ───────
+  async printFarmFeedReport(fromDate: string, toDate: string, groupFilter?: string) {
+    const [logs, settings] = await Promise.all([
+      api.getFeedTransactions(fromDate, toDate, groupFilter || undefined).catch(() => []),
+      api.getSettings().catch(() => null),
+    ]);
+
+    const farmName = settings?.farmName || 'BA Dairy Farm';
+
+    // Discover all unique feed categories dynamically (ordered by total usage desc)
+    const catTotalsMap: Record<string, number> = {};
+    for (const l of logs || []) {
+      const cat = String(l.feedType || 'Other').trim() || 'Other';
+      catTotalsMap[cat] = (catTotalsMap[cat] || 0) + (Number(l.maund) || 0);
+    }
+    const categories = Object.keys(catTotalsMap).sort((a, b) => catTotalsMap[b] - catTotalsMap[a]);
+
+    // Group transactions by date
+    const byDate: Record<string, { cats: Record<string, number>; totalMaund: number; totalKg: number; totalCost: number }> = {};
+    for (const l of logs || []) {
+      const d = String(l.date || '');
+      if (!d) continue;
+      if (!byDate[d]) {
+        byDate[d] = { cats: {}, totalMaund: 0, totalKg: 0, totalCost: 0 };
+      }
+      const cat = String(l.feedType || 'Other').trim() || 'Other';
+      const m = Number(l.maund) || 0;
+      const kg = Number(l.kg) || m * 40;
+      const cost = Number(l.totalCost) || 0;
+      byDate[d].cats[cat] = (byDate[d].cats[cat] || 0) + m;
+      byDate[d].totalMaund += m;
+      byDate[d].totalKg += kg;
+      byDate[d].totalCost += cost;
+    }
+
+    const sortedDates = Object.keys(byDate).sort((a, b) => b.localeCompare(a));
+    const grandMaund = sortedDates.reduce((s, d) => s + byDate[d].totalMaund, 0);
+    const grandKg = sortedDates.reduce((s, d) => s + byDate[d].totalKg, 0);
+    const grandCost = sortedDates.reduce((s, d) => s + byDate[d].totalCost, 0);
+    const avgDailyMaund = sortedDates.length > 0 ? (grandMaund / sortedDates.length).toFixed(1) : '0.0';
+
+    const colCount = categories.length;
+    const tableFont = colCount >= 5 ? '6.8pt' : colCount === 4 ? '7.2pt' : '8pt';
+    const cellPad = colCount >= 5 ? '3px 3.5px' : colCount === 4 ? '3.5px 4.5px' : '5px 6px';
+
+    const html = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Farm Feed Report (${fromDate} to ${toDate})</title>
+  <style>
+    @page { size: A4 portrait; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #1c1917; font-size: 8.5pt; line-height: 1.35; margin: 0; }
+    .header { background: #064e3b; color: #fff; padding: 12px 14px; border-radius: 6px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .header h1 { font-size: 14pt; font-weight: 800; margin: 0; }
+    .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+    .kpi { border: 1px solid #d6d3d1; border-radius: 6px; padding: 8px; text-align: center; background: #fafaf9; }
+    .kpi .num { font-size: 11.5pt; font-weight: 900; color: #064e3b; margin-top: 2px; }
+    .kpi .lbl { font-size: 6.8pt; font-weight: 800; text-transform: uppercase; color: #78716c; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; table-layout: fixed; }
+    th { background: #f5f5f4; border: 1px solid #d6d3d1; padding: ${cellPad}; text-align: left; font-size: ${tableFont}; font-weight: 800; text-transform: uppercase; color: #57534e; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    td { border: 1px solid #e7e5e4; padding: ${cellPad}; font-size: ${tableFont}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    tr:nth-child(even) { background: #fafaf9; }
+    tfoot td { background: #f0fdf4; font-weight: 900; border-top: 2px solid #064e3b; }
+    .sub { font-size: 6.5pt; color: #78716c; font-weight: 600; display: block; }
+    .footer { border-top: 1px solid #d6d3d1; padding-top: 6px; margin-top: 10px; font-size: 7.5pt; color: #78716c; display: flex; justify-content: space-between; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1>${farmName}</h1>
+      <div style="font-size: 8pt; color: #a7f3d0;">Daily Feed Consumption Report${groupFilter ? ` — ${groupFilter} Group` : ' (All Herd)'}</div>
+    </div>
+    <div style="text-align: right;">
+      <div style="font-size: 9pt; font-weight: 800;">Period Feed Statement</div>
+      <div style="font-size: 7.5pt; color: #a7f3d0;">${fromDate} to ${toDate}</div>
+    </div>
+  </div>
+
+  <div class="kpi-row">
+    <div class="kpi"><div class="lbl">Total Feed (Maund)</div><div class="num">${fmt(grandMaund, 1)} M</div></div>
+    <div class="kpi"><div class="lbl">Total Weight (KG)</div><div class="num">${fmt(grandKg, 0)} KG</div></div>
+    <div class="kpi"><div class="lbl">Daily Average</div><div class="num">${avgDailyMaund} M / day</div></div>
+    <div class="kpi"><div class="lbl">Total Expenditure</div><div class="num">₨ ${fmt(grandCost, 0)}</div></div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 24px;">#</th>
+        <th style="width: 68px;">Feed Day</th>
+        ${categories.map(cat => `<th>${cat}</th>`).join('')}
+        <th>Day Total</th>
+        <th style="width: 72px;">Cost (₨)</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${sortedDates.length === 0 ? `<tr><td colspan="${4 + categories.length}" style="text-align:center; padding:16px; color:#78716c;">No feed records found in selected date range.</td></tr>` : ''}
+      ${sortedDates.map((d, i) => {
+        const row = byDate[d];
+        return `
+        <tr>
+          <td>${i + 1}</td>
+          <td><strong>${d}</strong></td>
+          ${categories.map(cat => {
+            const val = row.cats[cat] || 0;
+            return val > 0
+              ? `<td><strong>${fmt(val, 2)} M</strong><span class="sub">${fmt(val * 40, 0)} kg</span></td>`
+              : `<td style="color:#a8a29e;">—</td>`;
+          }).join('')}
+          <td style="font-weight:800; color:#064e3b;">${fmt(row.totalMaund, 2)} M<span class="sub">${fmt(row.totalKg, 0)} kg</span></td>
+          <td style="font-weight:700;">₨ ${fmt(row.totalCost, 0)}</td>
+        </tr>`;
+      }).join('')}
+    </tbody>
+    <tfoot>
+      <tr>
+        <td colspan="2" style="text-align:right;">GRAND TOTAL (${sortedDates.length} Days):</td>
+        ${categories.map(cat => {
+          const t = catTotalsMap[cat] || 0;
+          return `<td>${fmt(t, 2)} M<span class="sub">${fmt(t * 40, 0)} kg</span></td>`;
+        }).join('')}
+        <td style="color:#064e3b;">${fmt(grandMaund, 2)} M<span class="sub">${fmt(grandKg, 0)} kg</span></td>
+        <td style="color:#064e3b;">₨ ${fmt(grandCost, 0)}</td>
+      </tr>
+    </tfoot>
+  </table>
+
+  <div class="footer">
+    <span>${farmName} — Daily Feed Ledger (1 Maund = 40 KG)</span>
+    <span>Range: ${fromDate} to ${toDate}</span>
+    <span>Printed: ${new Date().toLocaleString('en-PK')}</span>
+  </div>
+</body>
+</html>`;
+    printHtmlViaIframe(html);
+  },
 };

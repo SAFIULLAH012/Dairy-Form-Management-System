@@ -75,7 +75,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       group: 'Daily Operations',
       items: [
         { id: 'milk', label: 'Milk Production', icon: Milk },
-        { id: 'feed', label: 'Daily Feed (Maund/KG)', icon: Wheat },
+        { id: 'feed', label: 'Daily Feed', icon: Wheat },
         { id: 'inventory', label: 'Inventory & Stock', icon: Package },
       ],
     },
