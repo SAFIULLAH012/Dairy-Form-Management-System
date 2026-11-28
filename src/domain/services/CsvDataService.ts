@@ -275,7 +275,13 @@ export class CsvDataService {
       const now = new Date().toISOString();
 
       if (preview.module === 'ANIMALS') {
+        const createdGroups = new Set<string>();
         for (const a of preview.validRows) {
+          if (a.group && !createdGroups.has(a.group)) {
+            this.db.run(`INSERT OR IGNORE INTO groups_list (name) VALUES (?)`, [a.group]);
+            createdGroups.add(a.group);
+          }
+
           this.db.run(
             `INSERT OR REPLACE INTO animals (
               id, cow_number, tag1, tag2, sex, dob, breed, group_name,

@@ -823,6 +823,20 @@ export const api = {
     }
   },
 
+  // Convenience: preview animals CSV directly (used by Settings CSV Import card)
+  async previewAnimalsCsv(csvText: string) {
+    return this.previewCsv('ANIMALS', csvText);
+  },
+
+  // Convenience: preview + execute animals CSV in one call
+  async importAnimalsCsv(csvText: string): Promise<{ count: number }> {
+    const preview = await this.previewCsv('ANIMALS', csvText);
+    if (!preview || preview.validRows.length === 0) {
+      throw new Error('No valid rows found in CSV. Check your file format.');
+    }
+    return this.executeCsvImport(preview);
+  },
+
   async executeCsvImport(preview: any) {
     try {
       return await fetchJson<any>('/api/csv/import', {

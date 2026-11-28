@@ -18,6 +18,9 @@ import {
   Server,
   RefreshCw,
   Sparkles,
+  FileSpreadsheet,
+  Users,
+  X,
 } from 'lucide-react';
 
 export const SettingsPage: React.FC = () => {
@@ -71,6 +74,11 @@ export const SettingsPage: React.FC = () => {
   // Backup & Restore
   const [restorePreview, setRestorePreview] = useState<any | null>(null);
   const [restorePayload, setRestorePayload] = useState<any | null>(null);
+
+  // CSV Animal Import
+  const [csvPreview, setCsvPreview] = useState<any | null>(null);
+  const [csvImporting, setCsvImporting] = useState(false);
+  const [csvResult, setCsvResult] = useState<{ count: number } | null>(null);
 
   // Factory Reset
   const [showResetModal, setShowResetModal] = useState(false);
@@ -202,6 +210,47 @@ export const SettingsPage: React.FC = () => {
       }
     };
     reader.readAsText(file);
+  };
+
+  // ─── CSV Animal Import ──────────────────────────────────────────────────────
+  const handleCsvFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.csv')) {
+      alert('Please select a .csv file.');
+      e.target.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const csvText = reader.result as string;
+        const preview = await api.previewAnimalsCsv(csvText);
+        setCsvPreview({ ...preview, _rawCsv: csvText });
+        setCsvResult(null);
+      } catch (err: any) {
+        alert('Error reading CSV: ' + err.message);
+      } finally {
+        e.target.value = '';
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const handleConfirmCsvImport = async () => {
+    if (!csvPreview) return;
+    if (!window.confirm(`Import ${csvPreview.validRows.length} animals? ${csvPreview.invalidRows.length} invalid rows will be skipped.`)) return;
+    try {
+      setCsvImporting(true);
+      const result = await api.importAnimalsCsv(csvPreview._rawCsv);
+      setCsvResult(result);
+      setCsvPreview(null);
+      alert(`✅ Successfully imported ${result.count} animals!`);
+    } catch (err: any) {
+      alert('Import failed: ' + err.message);
+    } finally {
+      setCsvImporting(false);
+    }
   };
 
   const handleDownloadBackup = async () => {
@@ -776,6 +825,128 @@ export const SettingsPage: React.FC = () => {
                 />
               </div>
             </div>
+
+            {/* ─── CSV Animal Import Section ─────────────────────────── */}
+            <div className="border-t border-[#E7ECE8] pt-4 space-y-3">
+              <div>
+                <h4 className="font-bold text-xs text-[#202923]">Import Animals from CSV</h4>
+                <p className="text-[10px] text-[#77827B] mt-0.5">
+                  Upload your farm_70_animals_import.csv (or any animals CSV) to bulk-add cows, heifers, calves, and bulls.
+                  Groups are auto-created from the CSV data.
+                </p>
+              </div>
+
+              <div className="p-4 bg-[#F5F7F6] border border-[#E7ECE8] rounded-[16px] space-y-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-9 h-9 rounded-xl bg-[#F0FDF4] flex items-center justify-center shrink-0">
+                    <FileSpreadsheet className="w-4 h-4 text-[#16A34A]" />
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-xs text-[#202923]">Animals CSV Import</h4>
+                    <p className="text-[10px] text-[#77827B]">
+                      Columns: ID, Cow Number, Tag 1, Sex, DOB, Breed, Group Name, Stage, Lactation #, Repro Status, Milk Status, Notes
+                    </p>
+                  </div>
+                </div>
+
+                <label className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#16A34A] hover:bg-green-700 text-white text-xs font-bold rounded-xl cursor-pointer shadow-sm transition-colors">
+                  <Upload className="w-3.5 h-3.5" />
+                  Select CSV File (.csv)
+                  <input
+                    type="file"
+                    accept=".csv"
+                    onChange={handleCsvFileSelect}
+                    className="hidden"
+                  />
+                </label>
+
+                {csvResult && (
+                  <div className="flex items-center gap-2 text-xs text-green-700 font-semibold bg-green-50 border border-green-200 rounded-xl px-3 py-2">
+                    <CheckCircle className="w-4 h-4 shrink-0" />
+                    Last import: {csvResult.count} animals added successfully
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* CSV Preview Panel */}
+            {csvPreview && (
+              <div className="p-4 bg-[#F0FDF4]/60 border border-green-200 rounded-[16px] space-y-3 text-xs text-[#202923]">
+                <div className="font-bold flex items-center justify-between gap-1.5 text-green-800">
+                  <div className="flex items-center gap-1.5">
+                    <Users className="w-4 h-4" />
+                    CSV Preview — {csvPreview.totalRows} rows read
+                  </div>
+                  <button onClick={() => setCsvPreview(null)} className="text-[#77827B] hover:text-[#DC5362] p-1 rounded-lg transition-colors">
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="p-2.5 bg-white rounded-[12px] border border-green-100 text-center">
+                    <span className="text-[10px] text-[#77827B] uppercase font-bold block">Valid Rows</span>
+                    <div className="font-black text-green-700 text-lg mt-0.5">{csvPreview.validRows.length}</div>
+                  </div>
+                  <div className="p-2.5 bg-white rounded-[12px] border border-green-100 text-center">
+                    <span className="text-[10px] text-[#77827B] uppercase font-bold block">Invalid</span>
+                    <div className={`font-black text-lg mt-0.5 ${csvPreview.invalidRows.length > 0 ? 'text-red-500' : 'text-[#77827B]'}`}>
+                      {csvPreview.invalidRows.length}
+                    </div>
+                  </div>
+                  <div className="p-2.5 bg-white rounded-[12px] border border-green-100 text-center">
+                    <span className="text-[10px] text-[#77827B] uppercase font-bold block">Duplicates</span>
+                    <div className={`font-black text-lg mt-0.5 ${csvPreview.duplicates.length > 0 ? 'text-orange-500' : 'text-[#77827B]'}`}>
+                      {csvPreview.duplicates.length}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Groups that will be created */}
+                {csvPreview.validRows.length > 0 && (
+                  <div className="p-2.5 bg-white rounded-[12px] border border-green-100 space-y-1">
+                    <span className="text-[10px] text-[#77827B] uppercase font-bold block">Groups in this CSV</span>
+                    <div className="flex flex-wrap gap-1.5 mt-1">
+                      {[...new Set<string>(csvPreview.validRows.map((r: any) => r.group))].map((g: string) => (
+                        <span key={g} className="px-2 py-0.5 bg-[#DDF5E9] text-[#124B38] text-[10px] font-bold rounded-lg">
+                          {g} ({csvPreview.validRows.filter((r: any) => r.group === g).length})
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Invalid row errors */}
+                {csvPreview.invalidRows.length > 0 && (
+                  <div className="p-2.5 bg-red-50 border border-red-100 rounded-[12px] space-y-1">
+                    <span className="text-[10px] text-red-600 uppercase font-bold">Errors (these rows will be skipped)</span>
+                    {csvPreview.invalidRows.slice(0, 5).map((row: any) => (
+                      <div key={row.row} className="text-[10px] text-red-700">
+                        Row {row.row}: {row.issues.map((i: any) => i.message).join(', ')}
+                      </div>
+                    ))}
+                    {csvPreview.invalidRows.length > 5 && (
+                      <div className="text-[10px] text-red-500">...and {csvPreview.invalidRows.length - 5} more errors</div>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2 pt-2 border-t border-green-100">
+                  <button
+                    onClick={() => setCsvPreview(null)}
+                    className="px-4 py-2.5 text-xs font-semibold text-[#77827B] hover:bg-[#F5F7F6] rounded-xl cursor-pointer transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleConfirmCsvImport}
+                    disabled={!csvPreview.canImport || csvImporting}
+                    className="px-5 py-2.5 text-xs font-bold text-white bg-[#16A34A] hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl cursor-pointer shadow-sm transition-colors"
+                  >
+                    {csvImporting ? 'Importing...' : `Import ${csvPreview.validRows.length} Animals`}
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Restore Preview */}
             {restorePreview && (
