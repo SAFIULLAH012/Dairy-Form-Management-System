@@ -1018,45 +1018,6 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
                           )}
                         </div>
                       </div>
-                    ) : null}
-
-                    {/* Feed History Breakdown Table (without Group Total column) */}
-                    {filteredFeed.length > 0 ? (
-                      <div className="space-y-1 max-h-48 overflow-y-auto pr-1">
-                        <table className="w-full text-left text-xs">
-                          <thead className="bg-stone-100 text-[10px] font-bold uppercase text-stone-500 border-b border-stone-200 sticky top-0">
-                            <tr>
-                              <th className="p-2">Date</th>
-                              <th className="p-2">Feed / Ration</th>
-                              <th className="p-2 text-right">This Cow Share</th>
-                              <th className="p-2 text-right">Daily Cost</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-stone-100">
-                            {[...filteredFeed]
-                              .sort((a: any, b: any) => String(b.date || '').localeCompare(String(a.date || '')))
-                              .slice(0, 30)
-                              .map((f: any, idx: number) => {
-                                const count = f.cowCount > 0 ? f.cowCount : (groupCowCount || 1);
-                                const cMaund = (f.maund || 0) / count;
-                                const cKg = (f.kg || (f.maund || 0) * 40) / count;
-                                const cCost = (f.totalCost || 0) / count;
-                                return (
-                                  <tr key={idx} className="hover:bg-stone-50">
-                                    <td className="p-2 font-medium text-stone-700">{f.date}</td>
-                                    <td className="p-2 font-bold text-stone-800">{f.feedType}</td>
-                                    <td className="p-2 text-right font-extrabold text-amber-900">
-                                      {cMaund.toFixed(2)} Mann ({cKg.toFixed(1)} KG)
-                                    </td>
-                                    <td className="p-2 text-right font-black text-emerald-800">
-                                      ₨ {Math.round(cCost).toLocaleString()}
-                                    </td>
-                                  </tr>
-                                );
-                              })}
-                          </tbody>
-                        </table>
-                      </div>
                     ) : (
                       <div className="text-center py-4 text-xs text-stone-400 bg-stone-50 rounded-lg border border-dashed border-stone-200">
                         No feed consumption logged for {curAnimal.group || 'this'} group in selected date range.
