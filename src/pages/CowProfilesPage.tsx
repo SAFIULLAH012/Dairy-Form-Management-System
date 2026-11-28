@@ -28,6 +28,7 @@ import {
   Upload,
   Wheat,
   Printer,
+  Pencil,
   FileSpreadsheet,
 } from 'lucide-react';
 
@@ -158,6 +159,12 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
   const [timeline, setTimeline] = useState<any[]>([]);
   const [feedHistory, setFeedHistory] = useState<any[]>([]);
   const [groupCowCount, setGroupCowCount] = useState<number>(0);
+  const [availableGroups, setAvailableGroups] = useState<string[]>(['High', 'Medium', 'Low', 'Dry']);
+  const [editingStats, setEditingStats] = useState(false);
+  const [editLactation, setEditLactation] = useState(String(initialAnimal.lactationNumber ?? 1));
+  const [editGroup, setEditGroup] = useState(initialAnimal.group || 'High');
+  const [editStage, setEditStage] = useState(initialAnimal.stage || 'Adult');
+  const [savingStats, setSavingStats] = useState(false);
   const [loading, setLoading] = useState(true);
   const [updatingRepro, setUpdatingRepro] = useState(false);
 
@@ -182,7 +189,7 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
     setLoading(true);
     try {
       const targetGroup = initialAnimal.group || 'High';
-      const [anim, milk, health, breeding, vacs, hist, feedTxs, grpAnimals] = await Promise.all([
+      const [anim, milk, health, breeding, vacs, hist, feedTxs, grpAnimals, grpList] = await Promise.all([
         api.getAnimal(initialAnimal.id),
         api.getAnimalDailyMilkHistory(initialAnimal.id),
         api.getHealthCases(initialAnimal.id),
@@ -191,8 +198,15 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
         api.getTimeline(initialAnimal.id),
         api.getFeedTransactions(undefined, undefined, targetGroup).catch(() => []),
         api.getAnimals({ status: 'Active', group: targetGroup }).catch(() => []),
+        api.getGroups().catch(() => ['High', 'Medium', 'Low', 'Dry']),
       ]);
-      if (anim) setCurAnimal(anim);
+      if (anim) {
+        setCurAnimal(anim);
+        setEditLactation(String(anim.lactationNumber ?? 1));
+        setEditGroup(anim.group || 'High');
+        setEditStage(anim.stage || 'Adult');
+      }
+      if (grpList && grpList.length > 0) setAvailableGroups(grpList);
       setMilkHistory(milk || []);
       setHealthCases(health || []);
       setBreedingRecords(breeding || []);
@@ -370,25 +384,129 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
         ) : (
           <div className="p-5 space-y-5">
 
-            {/* Key stats */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {[
-                { label: 'Age', value: getFormattedAge(curAnimal.dob), icon: Calendar, color: 'text-amber-600' },
-                {
-                  label: 'Lactation',
-                  value: curAnimal.sex === 'Female' ? `Lactation #${curAnimal.lactationNumber !== undefined ? curAnimal.lactationNumber : 1}` : 'N/A',
-                  icon: Tag,
-                  color: 'text-purple-600'
-                },
-                { label: 'Group', value: curAnimal.group || '–', icon: Activity, color: 'text-emerald-700' },
-                { label: 'Stage', value: curAnimal.stage || '–', icon: Tag, color: 'text-blue-600' },
-              ].map(s => (
-                <div key={s.label} className="bg-stone-50 rounded-xl p-3 text-center border border-stone-200">
-                  <s.icon className={`w-4 h-4 mx-auto mb-1 ${s.color}`} />
-                  <div className="font-extrabold text-stone-900 text-sm">{s.value}</div>
-                  <div className="text-[10px] text-stone-500">{s.label}</div>
+            {/* Key stats (Age + Editable Lactation, Group, Stage) */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
+                  Profile Overview
+                </span>
+                {!editingStats ? (
+                  <button
+                    onClick={() => {
+                      setEditLactation(String(curAnimal.lactationNumber ?? 1));
+                      setEditGroup(curAnimal.group || availableGroups[0] || 'High');
+                      setEditStage(curAnimal.stage || 'Adult');
+                      setEditingStats(true);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer transition-colors"
+                  >
+                    <Pencil className="w-3 h-3" />
+                    <span>Edit Lactation / Group / Stage</span>
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      disabled={savingStats}
+                      onClick={async () => {
+                        setSavingStats(true);
+                        try {
+                          const updated = await api.updateAnimal(
+                            curAnimal.id,
+                            {
+                              ...(curAnimal.sex === 'Female' ? { lactationNumber: Math.max(0, parseInt(editLactation || '0', 10) || 0) } : {}),
+                              group: editGroup,
+                              stage: editStage,
+                            }
+                          );
+                          setCurAnimal(updated);
+                          setEditingStats(false);
+                          onAnimalUpdated?.();
+                          await loadData();
+                        } catch (e: any) {
+                          alert(e.message || 'Failed to update cow profile');
+                        } finally {
+                          setSavingStats(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-1 text-[11px] font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg cursor-pointer disabled:opacity-50"
+                    >
+                      <span>{savingStats ? 'Saving...' : 'Save Changes'}</span>
+                    </button>
+                    <button
+                      disabled={savingStats}
+                      onClick={() => setEditingStats(false)}
+                      className="px-2.5 py-1 text-[11px] font-bold text-stone-600 bg-stone-100 hover:bg-stone-200 rounded-lg cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="bg-stone-50 rounded-xl p-3 text-center border border-stone-200">
+                  <Calendar className="w-4 h-4 mx-auto mb-1 text-amber-600" />
+                  <div className="font-extrabold text-stone-900 text-sm">{getFormattedAge(curAnimal.dob)}</div>
+                  <div className="text-[10px] text-stone-500">Age</div>
                 </div>
-              ))}
+
+                <div className={`rounded-xl p-3 text-center border ${editingStats ? 'bg-purple-50/50 border-purple-300' : 'bg-stone-50 border-stone-200'}`}>
+                  <Tag className="w-4 h-4 mx-auto mb-1 text-purple-600" />
+                  {editingStats && curAnimal.sex === 'Female' ? (
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={editLactation}
+                      onChange={e => setEditLactation(e.target.value)}
+                      className="w-20 mx-auto text-center px-2 py-1 text-xs font-extrabold text-stone-900 bg-white border border-purple-300 rounded-lg outline-none focus:border-purple-600"
+                    />
+                  ) : (
+                    <div className="font-extrabold text-stone-900 text-sm">
+                      {curAnimal.sex === 'Female' ? `Lactation #${curAnimal.lactationNumber !== undefined ? curAnimal.lactationNumber : 1}` : 'N/A'}
+                    </div>
+                  )}
+                  <div className="text-[10px] text-stone-500 mt-0.5">Lactation</div>
+                </div>
+
+                <div className={`rounded-xl p-3 text-center border ${editingStats ? 'bg-emerald-50/50 border-emerald-300' : 'bg-stone-50 border-stone-200'}`}>
+                  <Activity className="w-4 h-4 mx-auto mb-1 text-emerald-700" />
+                  {editingStats ? (
+                    <select
+                      value={editGroup}
+                      onChange={e => setEditGroup(e.target.value)}
+                      className="w-full px-2 py-1 text-xs font-extrabold text-stone-900 bg-white border border-emerald-300 rounded-lg outline-none focus:border-emerald-600"
+                    >
+                      {availableGroups.map(g => (
+                        <option key={g} value={g}>{g}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div className="font-extrabold text-stone-900 text-sm">{curAnimal.group || '–'}</div>
+                  )}
+                  <div className="text-[10px] text-stone-500 mt-0.5">Group</div>
+                </div>
+
+                <div className={`rounded-xl p-3 text-center border ${editingStats ? 'bg-blue-50/50 border-blue-300' : 'bg-stone-50 border-stone-200'}`}>
+                  <Tag className="w-4 h-4 mx-auto mb-1 text-blue-600" />
+                  {editingStats ? (
+                    <select
+                      value={editStage}
+                      onChange={e => setEditStage(e.target.value)}
+                      className="w-full px-2 py-1 text-xs font-extrabold text-stone-900 bg-white border border-blue-300 rounded-lg outline-none focus:border-blue-600"
+                    >
+                      <option value="Calf">Calf</option>
+                      <option value="Heifer">Heifer</option>
+                      <option value="Adult">Adult</option>
+                      <option value="Male">Male</option>
+                      <option value="Breeding Bull">Breeding Bull</option>
+                    </select>
+                  ) : (
+                    <div className="font-extrabold text-stone-900 text-sm">{curAnimal.stage || '–'}</div>
+                  )}
+                  <div className="text-[10px] text-stone-500 mt-0.5">Stage</div>
+                </div>
+              </div>
             </div>
 
             {/* Status & Quick Reproductive Controls */}

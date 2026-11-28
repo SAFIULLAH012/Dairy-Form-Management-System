@@ -29,8 +29,38 @@ export const SettingsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [cleaning, setCleaning] = useState(false);
 
-  // Groups Form
+  // Groups Form & Migration
   const [newGroupInput, setNewGroupInput] = useState('');
+  const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
+  const [groupAnimals, setGroupAnimals] = useState<any[]>([]);
+  const [loadingGroupAnimals, setLoadingGroupAnimals] = useState(false);
+  const [migratingAnimalId, setMigratingAnimalId] = useState<string | null>(null);
+
+  const loadAnimalsForGroup = async (grp: string) => {
+    setSelectedGroup(grp);
+    setLoadingGroupAnimals(true);
+    try {
+      const list = await api.getAnimals({ status: 'Active', group: grp });
+      setGroupAnimals(list || []);
+    } catch {
+      setGroupAnimals([]);
+    } finally {
+      setLoadingGroupAnimals(false);
+    }
+  };
+
+  const handleMigrateAnimal = async (animalId: string, targetGroup: string) => {
+    if (!targetGroup || targetGroup === selectedGroup) return;
+    setMigratingAnimalId(animalId);
+    try {
+      await api.updateAnimal(animalId, { group: targetGroup });
+      setGroupAnimals(prev => prev.filter(a => a.id !== animalId));
+    } catch (err: any) {
+      alert(err.message || 'Failed to migrate animal');
+    } finally {
+      setMigratingAnimalId(null);
+    }
+  };
 
   // Shifts Form
   const [newShiftName, setNewShiftName] = useState('');
@@ -427,24 +457,106 @@ export const SettingsPage: React.FC = () => {
               </button>
             </div>
 
-            {/* Group Cards */}
+            {/* Group Cards (Click any group to view & migrate its animals) */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               {groups.length === 0 ? (
                 <div className="col-span-4 p-6 text-center text-xs text-[#77827B] border border-dashed border-[#E7ECE8] rounded-[14px]">
                   No groups defined yet. Add your first group above.
                 </div>
               ) : (
-                groups.map(g => (
-                  <div
-                    key={g}
-                    className="p-3 bg-[#F5F7F6] rounded-[14px] border border-[#E7ECE8] flex items-center justify-between hover:border-[#124B38]/30 hover:bg-[#DDF5E9] transition-colors"
-                  >
-                    <span className="font-extrabold text-xs text-[#202923]">{g}</span>
-                    <span className="text-[10px] text-[#16A36A] font-bold bg-[#DDF5E9] px-1.5 py-0.5 rounded-full">Active</span>
-                  </div>
-                ))
+                groups.map(g => {
+                  const isSel = selectedGroup === g;
+                  return (
+                    <button
+                      type="button"
+                      key={g}
+                      onClick={() => loadAnimalsForGroup(g)}
+                      className={`p-3 rounded-[14px] border flex items-center justify-between transition-colors cursor-pointer text-left ${
+                        isSel
+                          ? 'bg-[#DDF5E9] border-[#124B38] shadow-xs'
+                          : 'bg-[#F5F7F6] border-[#E7ECE8] hover:border-[#124B38]/30 hover:bg-[#DDF5E9]/60'
+                      }`}
+                    >
+                      <span className="font-extrabold text-xs text-[#202923]">{g}</span>
+                      <span className="text-[10px] text-[#16A36A] font-bold bg-[#DDF5E9] px-1.5 py-0.5 rounded-full">
+                        {isSel ? 'Viewing' : 'Click to View'}
+                      </span>
+                    </button>
+                  );
+                })
               )}
             </div>
+
+            {/* Selected Group Animals & Migration Panel */}
+            {selectedGroup && (
+              <div className="mt-4 border border-[#E7ECE8] rounded-[16px] bg-[#F5F7F6]/60 p-4 space-y-3">
+                <div className="flex items-center justify-between border-b border-[#E7ECE8] pb-2.5">
+                  <div>
+                    <h4 className="font-extrabold text-xs text-[#202923]">
+                      {selectedGroup} Group — {groupAnimals.length} Active Animals
+                    </h4>
+                    <p className="text-[10px] text-[#77827B]">
+                      Select another group from the dropdown to migrate an animal immediately.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedGroup(null)}
+                    className="text-[11px] font-bold text-[#77827B] hover:text-[#202923] px-2.5 py-1 rounded-lg bg-white border border-[#E7ECE8] cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+
+                {loadingGroupAnimals ? (
+                  <div className="py-6 text-center text-xs text-[#77827B]">Loading animals...</div>
+                ) : groupAnimals.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-[#77827B]">
+                    No active animals in {selectedGroup} group.
+                  </div>
+                ) : (
+                  <div className="max-h-72 overflow-y-auto bg-white rounded-[12px] border border-[#E7ECE8]">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-[#F5F7F6] text-[10px] font-extrabold uppercase text-[#77827B] border-b border-[#E7ECE8] sticky top-0">
+                        <tr>
+                          <th className="p-2.5">Cow Tag</th>
+                          <th className="p-2.5">Breed</th>
+                          <th className="p-2.5">Stage</th>
+                          <th className="p-2.5">Lactation</th>
+                          <th className="p-2.5 text-right">Migrate to Group</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#E7ECE8]">
+                        {groupAnimals.map(a => (
+                          <tr key={a.id} className="hover:bg-[#F5F7F6]/50">
+                            <td className="p-2.5 font-extrabold text-[#202923]">
+                              {a.cowNumber || a.tag1 || a.id}
+                            </td>
+                            <td className="p-2.5 text-[#77827B]">{a.breed || '—'}</td>
+                            <td className="p-2.5 font-semibold text-[#202923]">{a.stage || '—'}</td>
+                            <td className="p-2.5 text-[#77827B]">#{a.lactationNumber ?? 0}</td>
+                            <td className="p-2.5 text-right">
+                              <select
+                                value={selectedGroup}
+                                disabled={migratingAnimalId === a.id}
+                                onChange={e => handleMigrateAnimal(a.id, e.target.value)}
+                                className="px-2.5 py-1 text-[11px] font-bold bg-[#F5F7F6] border border-[#E7ECE8] rounded-lg text-[#124B38] focus:border-[#124B38] outline-none cursor-pointer disabled:opacity-50"
+                              >
+                                {groups.map(target => (
+                                  <option key={target} value={target}>
+                                    {target === selectedGroup ? `${target} (Current)` : `Move → ${target}`}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
