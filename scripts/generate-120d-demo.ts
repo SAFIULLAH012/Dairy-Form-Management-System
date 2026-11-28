@@ -230,7 +230,6 @@ async function main() {
         breedingMethod: 'AI',
         semenId: sem.id,
         semenName: sem.name,
-        sireId: sem.name,
         inseminatorName: 'Dr. Umair Aslam',
         status: isPreg ? 'Confirmed Pregnant' : 'Inseminated',
         notes: `AI with ${sem.name} (${sem.id})`,
@@ -358,7 +357,6 @@ async function main() {
     for (const w of workers) await container.repos.worker.saveWorker(w);
     await container.services.salesInvoice.recordWorkerTransaction({
       workerId: 'WRK_1',
-      workerName: 'Muhammad Akram',
       date: addDays(today, -15),
       type: 'Advance',
       amount: 10000,
@@ -370,7 +368,7 @@ async function main() {
       date: addDays(today, -10),
       problem: 'Mild Mastitis',
       symptoms: 'Quarter swelling',
-      treatment: 'Intramammary antibiotic + anti-inflammatory',
+      medication: 'Intramammary antibiotic + anti-inflammatory',
       vetName: 'Dr. Umair Aslam',
       cost: 3500,
       status: 'Recovered',
@@ -378,14 +376,14 @@ async function main() {
     await container.services.healthBreeding.recordVaccination({
       animalId: milkingIds[0],
       vaccineType: 'FMD (Foot & Mouth)',
-      date: addDays(today, -45),
+      dateGiven: addDays(today, -45),
       nextDueDate: addDays(today, 135),
       dose: '2 ml',
       vetName: 'Dr. Umair Aslam',
     });
     await container.services.salesInvoice.recordExpense({
       date: addDays(today, -5),
-      category: 'Electricity & Diesel',
+      category: 'Electricity',
       amount: 42000,
       vendor: 'WAPDA / Fuel Station',
       paymentMethod: 'Cash',
