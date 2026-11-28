@@ -1633,9 +1633,9 @@ export const DirectReportPrinter = {
     .kpi { border: 1px solid #d6d3d1; border-radius: 6px; padding: 8px; text-align: center; background: #fafaf9; }
     .kpi .num { font-size: 12.5pt; font-weight: 900; color: #064e3b; margin-top: 2px; }
     .kpi .lbl { font-size: 7pt; font-weight: 800; text-transform: uppercase; color: #78716c; }
-    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-    th { background: #f5f5f4; border: 1px solid #d6d3d1; padding: ${cellPad}; text-align: left; font-size: ${tableFont}; font-weight: 800; text-transform: uppercase; color: #57534e; }
-    td { border: 1px solid #e7e5e4; padding: ${cellPad}; font-size: ${tableFont}; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; table-layout: fixed; }
+    th { background: #f5f5f4; border: 1px solid #d6d3d1; padding: ${cellPad}; text-align: left; font-size: ${tableFont}; font-weight: 800; text-transform: uppercase; color: #57534e; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    td { border: 1px solid #e7e5e4; padding: ${cellPad}; font-size: ${tableFont}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     tr:nth-child(even) { background: #fafaf9; }
     tfoot td { background: #f0fdf4; font-weight: 900; border-top: 2px solid #064e3b; }
     .footer { border-top: 1px solid #d6d3d1; padding-top: 6px; margin-top: 10px; font-size: 7.5pt; color: #78716c; display: flex; justify-content: space-between; }

@@ -27,7 +27,7 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
   initialShift,
 }) => {
   const [date, setDate] = useState(initialDate || new Date().toISOString().slice(0, 10));
-  const [shift, setShift] = useState(initialShift || 'Morning');
+  const [shift, setShift] = useState(initialShift || '');
   const [shiftsList, setShiftsList] = useState<any[]>([]);
   const [cows, setCows] = useState<any[]>([]);
   const [drafts, setDrafts] = useState<Record<string, CowDraftEntry>>({});
@@ -61,6 +61,10 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
       ]);
 
       setShiftsList(shifts);
+      const activeShifts = (shifts || []).filter((s: any) => s.active !== false);
+      if (activeShifts.length > 0 && (!shift || !activeShifts.some((s: any) => s.name === shift))) {
+        setShift(activeShifts[0].name);
+      }
       const milkingCows = femaleCows.filter(c => c.stage === 'Adult' && c.milkStatus === 'Milking');
       setCows(milkingCows);
 
