@@ -35,6 +35,25 @@ function classifyShift(shift: string): 'morning' | 'evening' | 'other' {
   return 'other';
 }
 
+function mergeBreakdown(
+  existing: Record<string, number> | undefined,
+  prevMorning: number,
+  prevEvening: number,
+  prevOther: number,
+  shiftName: string,
+  addedLitres: number
+): Record<string, number> {
+  const map: Record<string, number> = { ...(existing || {}) };
+  if (!existing) {
+    if (prevMorning > 0) map['Morning'] = prevMorning;
+    if (prevEvening > 0) map['Evening'] = prevEvening;
+    if (prevOther > 0) map['Other'] = prevOther;
+  }
+  const key = (shiftName || 'Other').trim();
+  map[key] = Math.round(((map[key] || 0) + addedLitres) * 100) / 100;
+  return map;
+}
+
 export class MilkCalculationService {
   constructor(
     private milkRepo: IMilkRepository,
@@ -89,6 +108,14 @@ export class MilkCalculationService {
         Math.round(((existing?.eveningLitres || 0) + (bucket === 'evening' ? addedLitres : 0)) * 100) / 100,
       otherLitres:
         Math.round(((existing?.otherLitres || 0) + (bucket === 'other' ? addedLitres : 0)) * 100) / 100,
+      shiftBreakdown: mergeBreakdown(
+        existing?.shiftBreakdown,
+        existing?.morningLitres || 0,
+        existing?.eveningLitres || 0,
+        existing?.otherLitres || 0,
+        entry.shift,
+        addedLitres
+      ),
       avgFatPercent: weightedAvg(existing?.avgFatPercent, prevTotal, newFat, addedLitres),
       avgSnfPercent: weightedAvg(existing?.avgSnfPercent, prevTotal, newSnf, addedLitres),
       milkingCows: milkingCows.length || existing?.milkingCows || 0,
@@ -138,6 +165,14 @@ export class MilkCalculationService {
               Math.round(((prevCow?.eveningLitres || 0) + (bucket === 'evening' ? cowAdded : 0)) * 100) / 100,
             otherLitres:
               Math.round(((prevCow?.otherLitres || 0) + (bucket === 'other' ? cowAdded : 0)) * 100) / 100,
+            shiftBreakdown: mergeBreakdown(
+              prevCow?.shiftBreakdown,
+              prevCow?.morningLitres || 0,
+              prevCow?.eveningLitres || 0,
+              prevCow?.otherLitres || 0,
+              entry.shift,
+              cowAdded
+            ),
             avgFatPercent: weightedAvg(prevCow?.avgFatPercent, prevCowTotal, newFat, cowAdded),
             avgSnfPercent: weightedAvg(prevCow?.avgSnfPercent, prevCowTotal, newSnf, cowAdded),
             reason: prevCow?.reason || 'Normal',
@@ -232,6 +267,14 @@ export class MilkCalculationService {
           Math.round(((prev?.eveningLitres || 0) + (bucket === 'evening' ? cowAdded : 0)) * 100) / 100,
         otherLitres:
           Math.round(((prev?.otherLitres || 0) + (bucket === 'other' ? cowAdded : 0)) * 100) / 100,
+        shiftBreakdown: mergeBreakdown(
+          prev?.shiftBreakdown,
+          prev?.morningLitres || 0,
+          prev?.eveningLitres || 0,
+          prev?.otherLitres || 0,
+          params.shift,
+          cowAdded
+        ),
         avgFatPercent: weightedAvg(prev?.avgFatPercent, prevTotal, cowFat, cowAdded),
         avgSnfPercent: weightedAvg(prev?.avgSnfPercent, prevTotal, cowSnf, cowAdded),
         reason: e.reason,
@@ -256,6 +299,14 @@ export class MilkCalculationService {
         Math.round(((existingTotal?.eveningLitres || 0) + (bucket === 'evening' ? addedLitres : 0)) * 100) / 100,
       otherLitres:
         Math.round(((existingTotal?.otherLitres || 0) + (bucket === 'other' ? addedLitres : 0)) * 100) / 100,
+      shiftBreakdown: mergeBreakdown(
+        existingTotal?.shiftBreakdown,
+        existingTotal?.morningLitres || 0,
+        existingTotal?.eveningLitres || 0,
+        existingTotal?.otherLitres || 0,
+        params.shift,
+        addedLitres
+      ),
       avgFatPercent: weightedAvg(existingTotal?.avgFatPercent, prevTotal, metrics.weightedFat ?? undefined, addedLitres),
       avgSnfPercent: weightedAvg(existingTotal?.avgSnfPercent, prevTotal, metrics.weightedSnf ?? undefined, addedLitres),
       milkingCows: requiredCows.length,

@@ -572,14 +572,40 @@ export const DirectReportPrinter = {
     const start = fromDate || addDays(today, -30);
     const end = toDate || today;
 
-    const [animal, history, settings] = await Promise.all([
+    const [animal, history, settings, shiftList] = await Promise.all([
       api.getAnimal(animalId).catch(() => null),
       api.getAnimalDailyMilkHistory(animalId, 365).catch(() => []),
       api.getSettings().catch(() => null),
+      api.getMilkShifts().catch(() => []),
     ]);
 
     const farmName = settings?.farmName || 'BA Dairy Farm';
     const tag = animal?.id || animalId;
+
+    const activeShifts: { id: string; name: string }[] =
+      (shiftList || []).filter((s: any) => s.active !== false).length > 0
+        ? (shiftList || []).filter((s: any) => s.active !== false)
+        : [{ id: 'M', name: 'Morning' }, { id: 'E', name: 'Evening' }];
+
+    const getShiftVal = (r: any, shiftName: string): number => {
+      const bd = r?.shiftBreakdown;
+      if (bd && typeof bd === 'object') {
+        if (bd[shiftName] != null) return Number(bd[shiftName]) || 0;
+        const lower = shiftName.trim().toLowerCase();
+        const k = Object.keys(bd).find(key => key.trim().toLowerCase() === lower);
+        if (k) return Number(bd[k]) || 0;
+      }
+      const lower = shiftName.trim().toLowerCase();
+      if (lower === 'morning') return Number(r?.morningLitres) || 0;
+      if (lower === 'evening') return Number(r?.eveningLitres) || 0;
+      const extraShifts = activeShifts.filter(
+        s => !['morning', 'evening'].includes(s.name.trim().toLowerCase())
+      );
+      if (extraShifts.length === 1 && extraShifts[0].name === shiftName) {
+        return Number(r?.otherLitres) || 0;
+      }
+      return 0;
+    };
 
     // Per-day rows (daily-grain: one row per date)
     const filtered = (history || []).filter((h: any) => {
@@ -589,16 +615,16 @@ export const DirectReportPrinter = {
 
     const totalLitres = filtered.reduce((s: number, r: any) => s + (Number(r.totalLitres) || 0), 0);
     const avgLitres = filtered.length > 0 ? (totalLitres / filtered.length).toFixed(1) : '0.0';
-    const morningTotal = filtered.reduce((s: number, r: any) => s + (Number(r.morningLitres) || 0), 0);
-    const eveningTotal = filtered.reduce((s: number, r: any) => s + (Number(r.eveningLitres) || 0), 0);
     const days = filtered.length;
 
-    // Weighted avg fat
-    const fatEntries = filtered.filter((r: any) => r.avgFatPercent && r.totalLitres);
-    const weightedFat = fatEntries.length > 0
-      ? (fatEntries.reduce((s: number, r: any) => s + r.avgFatPercent * r.totalLitres, 0) /
-         fatEntries.reduce((s: number, r: any) => s + r.totalLitres, 0)).toFixed(2)
-      : null;
+    const shiftTotals = activeShifts.map(sh => ({
+      name: sh.name,
+      total: filtered.reduce((s: number, r: any) => s + getShiftVal(r, sh.name), 0),
+    }));
+
+    const tableFont = activeShifts.length >= 4 ? '7pt' : activeShifts.length === 3 ? '7.5pt' : '8pt';
+    const thFont = activeShifts.length >= 4 ? '6.5pt' : activeShifts.length === 3 ? '7pt' : '7.5pt';
+    const cellPad = activeShifts.length >= 4 ? '3.5px 4px' : activeShifts.length === 3 ? '4px 5px' : '5px 7px';
 
     const html = `
 <!DOCTYPE html>
@@ -611,17 +637,17 @@ export const DirectReportPrinter = {
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #1c1917; font-size: 8.5pt; line-height: 1.35; margin: 0; }
     .header { background: #064e3b; color: #ffffff; padding: 12px 14px; border-radius: 6px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
     .header h1 { font-size: 14pt; font-weight: 800; margin: 0; }
-    .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+    .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
     .kpi { border: 1px solid #d6d3d1; border-radius: 6px; padding: 8px; text-align: center; background: #fafaf9; }
-    .kpi .num { font-size: 13pt; font-weight: 900; color: #064e3b; margin-top: 2px; }
+    .kpi .num { font-size: 12pt; font-weight: 900; color: #064e3b; margin-top: 2px; }
     .kpi .label { font-size: 7pt; font-weight: 800; text-transform: uppercase; color: #78716c; }
-    .note-box { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; padding: 7px 10px; margin-bottom: 10px; font-size: 7.5pt; color: #15803d; }
-    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-    th { background: #f5f5f4; border: 1px solid #d6d3d1; padding: 5px 7px; text-align: left; font-size: 7.5pt; font-weight: 800; text-transform: uppercase; color: #57534e; }
-    td { border: 1px solid #e7e5e4; padding: 5px 7px; font-size: 8pt; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; table-layout: fixed; }
+    th { background: #f5f5f4; border: 1px solid #d6d3d1; padding: ${cellPad}; text-align: left; font-size: ${thFont}; font-weight: 800; text-transform: uppercase; color: #57534e; }
+    td { border: 1px solid #e7e5e4; padding: ${cellPad}; font-size: ${tableFont}; }
     tr:nth-child(even) { background: #fafaf9; }
-    .morning { color: #b45309; font-weight: 700; }
-    .evening { color: #1d4ed8; font-weight: 700; }
+    .shift-m { color: #b45309; font-weight: 700; }
+    .shift-e { color: #1d4ed8; font-weight: 700; }
+    .shift-x { color: #0f766e; font-weight: 700; }
     .auto { font-size: 7pt; color: #78716c; font-style: italic; }
     .footer { border-top: 1px solid #d6d3d1; padding-top: 6px; margin-top: 10px; font-size: 7.5pt; color: #78716c; display: flex; justify-content: space-between; }
   </style>
@@ -642,59 +668,46 @@ export const DirectReportPrinter = {
     <div class="kpi"><div class="label">Total Yield</div><div class="num">${fmt(totalLitres, 1)} L</div></div>
     <div class="kpi"><div class="label">Daily Average</div><div class="num">${avgLitres} L/day</div></div>
     <div class="kpi"><div class="label">Days Recorded</div><div class="num">${days}</div></div>
-    <div class="kpi"><div class="label">Avg Fat %</div><div class="num">${weightedFat ? weightedFat + '%' : '—'}</div></div>
-  </div>
-
-  <div class="kpi-row">
-    <div class="kpi"><div class="label">🌅 Total Morning</div><div class="num" style="font-size:11pt; color:#b45309;">${fmt(morningTotal, 1)} L</div></div>
-    <div class="kpi"><div class="label">🌙 Total Evening</div><div class="num" style="font-size:11pt; color:#1d4ed8;">${fmt(eveningTotal, 1)} L</div></div>
-    <div class="kpi"><div class="label">Lactation #</div><div class="num" style="font-size:11pt;">${animal?.lactationNumber ?? '1'}</div></div>
-    <div class="kpi"><div class="label">Milk Status</div><div class="num" style="font-size:11pt;">${animal?.milkStatus || 'Milking'}</div></div>
-  </div>
-
-  <div class="note-box">
-    ℹ️ <strong>Daily-Grain Architecture:</strong> Each row = one full day's total for this cow (Morning + Evening combined). 
-    If milk was entered via "Quick Total" (batch mode), the system auto-distributes based on this cow's historical average share. 
-    Rows marked <em>(Auto-dist)</em> indicate estimated values from batch entry.
+    <div class="kpi"><div class="label">Lactation / Status</div><div class="num" style="font-size:10pt;">#${animal?.lactationNumber ?? '1'} · ${animal?.milkStatus || 'Milking'}</div></div>
   </div>
 
   <table>
     <thead>
       <tr>
-        <th style="width: 22px;">#</th>
+        <th style="width: 24px;">#</th>
         <th>Date</th>
         <th>Total Yield</th>
-        <th>🌅 Morning</th>
-        <th>🌙 Evening</th>
-        <th>Avg Fat %</th>
-        <th>Avg SNF %</th>
+        ${activeShifts.map(sh => `<th>${sh.name}</th>`).join('')}
         <th>Entry Mode</th>
-        <th>Remarks</th>
       </tr>
     </thead>
     <tbody>
-      ${filtered.length === 0 ? '<tr><td colspan="9" style="text-align:center; padding:16px; color:#78716c;">No milk logs recorded for this cow in selected date range.</td></tr>' : ''}
+      ${filtered.length === 0 ? `<tr><td colspan="${4 + activeShifts.length}" style="text-align:center; padding:16px; color:#78716c;">No milk logs recorded for this cow in selected date range.</td></tr>` : ''}
       ${filtered.map((r: any, i: number) => `
         <tr>
           <td>${i + 1}</td>
           <td><strong>${r.date}</strong></td>
           <td style="font-weight:800; color:#064e3b;">${fmt(r.totalLitres, 1)} L</td>
-          <td class="morning">${(r.morningLitres > 0) ? fmt(r.morningLitres, 1) + ' L' : '—'}</td>
-          <td class="evening">${(r.eveningLitres > 0) ? fmt(r.eveningLitres, 1) + ' L' : '—'}</td>
-          <td>${r.avgFatPercent != null ? Number(r.avgFatPercent).toFixed(2) + '%' : '—'}</td>
-          <td>${r.avgSnfPercent != null ? Number(r.avgSnfPercent).toFixed(2) + '%' : '—'}</td>
+          ${activeShifts.map(sh => {
+            const val = getShiftVal(r, sh.name);
+            const lower = sh.name.trim().toLowerCase();
+            const cls = lower === 'morning' ? 'shift-m' : lower === 'evening' ? 'shift-e' : 'shift-x';
+            return `<td class="${cls}">${val > 0 ? fmt(val, 1) + ' L' : '—'}</td>`;
+          }).join('')}
           <td>${r.reason === 'Sick' ? '<span style="color:#dc2626; font-weight:700;">Sick</span>' : (r.notes?.includes('Accumulated') ? '<span class="auto">Auto-dist</span>' : 'Manual')}</td>
-          <td>${r.reason === 'Sick' ? (r.notes || 'Under observation') : (r.notes?.includes('Accumulated') ? '' : (r.notes || '—'))}</td>
         </tr>
       `).join('')}
     </tbody>
     <tfoot>
       <tr style="background:#f0fdf4; font-weight:800;">
-        <td colspan="2" style="text-align:right; padding:5px 7px;">TOTALS:</td>
+        <td colspan="2" style="text-align:right;">TOTALS:</td>
         <td style="color:#064e3b;">${fmt(totalLitres, 1)} L</td>
-        <td class="morning">${fmt(morningTotal, 1)} L</td>
-        <td class="evening">${fmt(eveningTotal, 1)} L</td>
-        <td colspan="4">&nbsp;</td>
+        ${shiftTotals.map(st => {
+          const lower = st.name.trim().toLowerCase();
+          const cls = lower === 'morning' ? 'shift-m' : lower === 'evening' ? 'shift-e' : 'shift-x';
+          return `<td class="${cls}">${fmt(st.total, 1)} L</td>`;
+        }).join('')}
+        <td>&nbsp;</td>
       </tr>
     </tfoot>
   </table>

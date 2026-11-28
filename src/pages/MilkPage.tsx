@@ -136,6 +136,37 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
   // ── Daily trajectory chart (one point per date) ────────────────────────────
   const chartData = [...totalEntries].sort((a, b) => a.date.localeCompare(b.date));
 
+  // ── Active Shifts (dynamic columns by configured shift names) ──────────────
+  const activeShifts: { id: string; name: string }[] =
+    shifts.filter(s => s.active !== false).length > 0
+      ? shifts.filter(s => s.active !== false)
+      : [{ id: 'M', name: 'Morning' }, { id: 'E', name: 'Evening' }];
+
+  const getShiftLitres = (row: any, shiftName: string): number => {
+    const bd = row?.shiftBreakdown;
+    if (bd && typeof bd === 'object') {
+      if (bd[shiftName] != null) return Number(bd[shiftName]) || 0;
+      const lower = shiftName.trim().toLowerCase();
+      const matchedKey = Object.keys(bd).find(k => k.trim().toLowerCase() === lower);
+      if (matchedKey) return Number(bd[matchedKey]) || 0;
+    }
+    const lower = shiftName.trim().toLowerCase();
+    if (lower === 'morning') return Number(row?.morningLitres) || 0;
+    if (lower === 'evening') return Number(row?.eveningLitres) || 0;
+    const extraShifts = activeShifts.filter(
+      s => !['morning', 'evening'].includes(s.name.trim().toLowerCase())
+    );
+    if (extraShifts.length === 1 && extraShifts[0].name === shiftName) {
+      return Number(row?.otherLitres) || 0;
+    }
+    return 0;
+  };
+
+  const shiftCount = activeShifts.length;
+  const cellPad = shiftCount >= 4 ? 'px-2 py-2' : shiftCount === 3 ? 'px-3 py-2' : 'px-4 py-2.5';
+  const tableTextCls = shiftCount >= 4 ? 'text-[10.5px]' : shiftCount === 3 ? 'text-[11px]' : 'text-xs';
+  const headTextCls = shiftCount >= 4 ? 'text-[9px]' : 'text-[10px]';
+
   return (
     <div className="h-full flex flex-col space-y-3.5 animate-in fade-in duration-150 overflow-hidden">
       {/* Top action toolbar */}
@@ -313,63 +344,68 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
         </div>
 
         <div className="flex-1 overflow-y-auto">
-          <table className="w-full text-left text-xs text-[#202923]">
-            <thead className="bg-[#F5F7F6] text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] border-b border-[#E7ECE8] sticky top-0 z-10 shadow-2xs">
+          <table className={`w-full text-left ${tableTextCls} text-[#202923]`}>
+            <thead className={`bg-[#F5F7F6] ${headTextCls} font-extrabold uppercase tracking-wider text-[#77827B] border-b border-[#E7ECE8] sticky top-0 z-10 shadow-2xs`}>
               <tr>
-                <th className="px-4 py-2.5">Date</th>
-                <th className="px-4 py-2.5">Total (L)</th>
-                <th className="px-4 py-2.5">
-                  <span className="flex items-center gap-1"><Sun className="w-3 h-3 text-[#E9A23B]" /> Morning</span>
-                </th>
-                <th className="px-4 py-2.5">
-                  <span className="flex items-center gap-1"><Moon className="w-3 h-3 text-[#4686D9]" /> Evening</span>
-                </th>
-                <th className="px-4 py-2.5">Avg Fat %</th>
-                <th className="px-4 py-2.5">Avg SNF %</th>
-                <th className="px-4 py-2.5">
+                <th className={cellPad}>Date</th>
+                <th className={cellPad}>Total (L)</th>
+                {activeShifts.map(sh => {
+                  const lower = sh.name.trim().toLowerCase();
+                  return (
+                    <th key={sh.id || sh.name} className={cellPad}>
+                      <span className="flex items-center gap-1 whitespace-nowrap">
+                        {lower === 'morning' && <Sun className="w-3 h-3 text-[#E9A23B]" />}
+                        {lower === 'evening' && <Moon className="w-3 h-3 text-[#4686D9]" />}
+                        {sh.name}
+                      </span>
+                    </th>
+                  );
+                })}
+                <th className={cellPad}>
                   <span className="flex items-center gap-1"><Users className="w-3 h-3" /> Cows</span>
                 </th>
-                <th className="px-4 py-2.5">Mode</th>
-                <th className="px-4 py-2.5 text-right">Actions</th>
+                <th className={cellPad}>Mode</th>
+                <th className={`${cellPad} text-right`}>Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E7ECE8]">
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="p-8 text-center text-[#77827B]">Loading…</td>
+                  <td colSpan={5 + activeShifts.length} className="p-8 text-center text-[#77827B]">Loading…</td>
                 </tr>
               ) : totalEntries.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="p-8 text-center text-[#77827B]">
+                  <td colSpan={5 + activeShifts.length} className="p-8 text-center text-[#77827B]">
                     No milk records found for selected period. Click "Enter Quick Total" or "Individual Cow Milking Grid" to record milk.
                   </td>
                 </tr>
               ) : (
                 totalEntries.map(entry => (
                   <tr key={entry.date} className="hover:bg-[#F1FAF5]/40 transition-colors">
-                    <td className="px-4 py-2.5 font-bold text-[#202923]">{entry.date}</td>
-                    <td className="px-4 py-2.5 font-black text-[#124B38] text-sm">
+                    <td className={`${cellPad} font-bold text-[#202923] whitespace-nowrap`}>{entry.date}</td>
+                    <td className={`${cellPad} font-black text-[#124B38] ${shiftCount >= 4 ? 'text-xs' : 'text-sm'} whitespace-nowrap`}>
                       {Number(entry.totalLitres || 0).toFixed(1)}{' '}
                       <span className="text-[10px] font-semibold text-[#77827B]">L</span>
                     </td>
-                    <td className="px-4 py-2.5 text-[#E9A23B] font-semibold">
-                      {entry.morningLitres > 0 ? `${Number(entry.morningLitres).toFixed(1)} L` : '—'}
-                    </td>
-                    <td className="px-4 py-2.5 text-[#4686D9] font-semibold">
-                      {entry.eveningLitres > 0 ? `${Number(entry.eveningLitres).toFixed(1)} L` : '—'}
-                    </td>
-                    <td className="px-4 py-2.5 font-semibold text-[#202923]">
-                      {entry.avgFatPercent ? `${Number(entry.avgFatPercent).toFixed(2)}%` : '—'}
-                    </td>
-                    <td className="px-4 py-2.5 font-semibold text-[#202923]">
-                      {entry.avgSnfPercent ? `${Number(entry.avgSnfPercent).toFixed(2)}%` : '—'}
-                    </td>
-                    <td className="px-4 py-2.5 text-[#77827B] font-semibold">
+                    {activeShifts.map((sh, idx) => {
+                      const val = getShiftLitres(entry, sh.name);
+                      const lower = sh.name.trim().toLowerCase();
+                      const colColor =
+                        lower === 'morning' ? 'text-[#E9A23B]' :
+                        lower === 'evening' ? 'text-[#4686D9]' :
+                        idx % 2 === 0 ? 'text-[#0D9488]' : 'text-[#7C3AED]';
+                      return (
+                        <td key={sh.id || sh.name} className={`${cellPad} ${colColor} font-semibold whitespace-nowrap`}>
+                          {val > 0 ? `${val.toFixed(1)} L` : '—'}
+                        </td>
+                      );
+                    })}
+                    <td className={`${cellPad} text-[#77827B] font-semibold`}>
                       {entry.milkingCows > 0 ? entry.milkingCows : '—'}
                     </td>
-                    <td className="px-4 py-2.5">
+                    <td className={cellPad}>
                       <span
-                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${
                           entry.mode === 'individual'
                             ? 'bg-[#F0F5FF] text-[#4686D9] border-[#4686D9]/20'
                             : 'bg-[#F5F7F6] text-[#77827B] border-[#E7ECE8]'
@@ -378,7 +414,7 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
                         {entry.mode === 'individual' ? 'Cow Grid' : 'Quick Batch'}
                       </span>
                     </td>
-                    <td className="px-4 py-2.5 text-right">
+                    <td className={`${cellPad} text-right`}>
                       <button
                         onClick={() => handleOpenDetails(entry)}
                         className="p-1.5 text-[#77827B] hover:text-[#124B38] hover:bg-[#DDF5E9]/50 rounded-lg transition-colors cursor-pointer"
@@ -513,7 +549,7 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
         {showDetailsModal && (
           <div className="space-y-4 text-xs">
             {/* Daily summary stats */}
-            <div className="grid grid-cols-4 gap-3 p-3.5 bg-[#F5F7F6] rounded-[16px] border border-[#E7ECE8] text-center">
+            <div className="grid gap-3 p-3.5 bg-[#F5F7F6] rounded-[16px] border border-[#E7ECE8] text-center" style={{ gridTemplateColumns: `repeat(${Math.min(activeShifts.length + 1, 5)}, minmax(0, 1fr))` }}>
               <div>
                 <span className="text-[10px] text-[#77827B] font-bold uppercase tracking-wider block">Total</span>
                 <div className="text-xl font-black text-[#124B38]">
@@ -521,30 +557,23 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
                   <span className="text-xs text-[#77827B]">L</span>
                 </div>
               </div>
-              <div>
-                <span className="text-[10px] text-[#E9A23B] font-bold uppercase tracking-wider block flex items-center justify-center gap-1">
-                  <Sun className="w-3 h-3" /> Morning
-                </span>
-                <div className="text-lg font-black text-[#E9A23B]">
-                  {Number(showDetailsModal.morningLitres || 0).toFixed(1)} L
-                </div>
-              </div>
-              <div>
-                <span className="text-[10px] text-[#4686D9] font-bold uppercase tracking-wider block flex items-center justify-center gap-1">
-                  <Moon className="w-3 h-3" /> Evening
-                </span>
-                <div className="text-lg font-black text-[#4686D9]">
-                  {Number(showDetailsModal.eveningLitres || 0).toFixed(1)} L
-                </div>
-              </div>
-              <div>
-                <span className="text-[10px] text-[#77827B] font-bold uppercase tracking-wider block">Fat / SNF</span>
-                <div className="text-sm font-black text-[#202923]">
-                  {showDetailsModal.avgFatPercent ? `${Number(showDetailsModal.avgFatPercent).toFixed(2)}%` : '—'}
-                  {' / '}
-                  {showDetailsModal.avgSnfPercent ? `${Number(showDetailsModal.avgSnfPercent).toFixed(2)}%` : '—'}
-                </div>
-              </div>
+              {activeShifts.map(sh => {
+                const lower = sh.name.trim().toLowerCase();
+                const colColor = lower === 'morning' ? 'text-[#E9A23B]' : lower === 'evening' ? 'text-[#4686D9]' : 'text-[#0D9488]';
+                const val = getShiftLitres(showDetailsModal, sh.name);
+                return (
+                  <div key={sh.id || sh.name}>
+                    <span className={`text-[10px] ${colColor} font-bold uppercase tracking-wider block flex items-center justify-center gap-1`}>
+                      {lower === 'morning' && <Sun className="w-3 h-3" />}
+                      {lower === 'evening' && <Moon className="w-3 h-3" />}
+                      {sh.name}
+                    </span>
+                    <div className={`text-lg font-black ${colColor}`}>
+                      {val.toFixed(1)} L
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
             {/* Individual cow breakdown */}
@@ -554,42 +583,33 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
                   Individual Cow Breakdown ({detailRows.length} cows)
                 </h4>
                 <div className="max-h-60 overflow-y-auto border border-[#E7ECE8] rounded-[16px] overflow-hidden">
-                  <table className="w-full text-left text-[11px]">
+                  <table className={`w-full text-left ${shiftCount >= 4 ? 'text-[10px]' : 'text-[11px]'}`}>
                     <thead className="bg-[#F5F7F6] text-[#77827B] font-bold uppercase tracking-wider sticky top-0 border-b border-[#E7ECE8]">
                       <tr>
-                        <th className="px-3.5 py-2">Cow ID</th>
-                        <th className="px-3.5 py-2">Total (L)</th>
-                        <th className="px-3.5 py-2">Morning</th>
-                        <th className="px-3.5 py-2">Evening</th>
-                        <th className="px-3.5 py-2">Fat %</th>
-                        <th className="px-3.5 py-2">Status</th>
+                        <th className="px-3 py-2">Cow ID</th>
+                        <th className="px-3 py-2">Total (L)</th>
+                        {activeShifts.map(sh => (
+                          <th key={sh.id || sh.name} className="px-3 py-2">{sh.name}</th>
+                        ))}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#E7ECE8]">
                       {detailRows.map(r => (
                         <tr key={r.animalId || r.id} className="hover:bg-[#F1FAF5]/40">
-                          <td className="px-3.5 py-2 font-bold text-[#202923]">{r.animalId}</td>
-                          <td className="px-3.5 py-2 font-black text-[#124B38]">
+                          <td className="px-3 py-2 font-bold text-[#202923]">{r.animalId}</td>
+                          <td className="px-3 py-2 font-black text-[#124B38]">
                             {Number(r.totalLitres || r.litres || 0).toFixed(1)} L
                           </td>
-                          <td className="px-3.5 py-2 text-[#E9A23B]">
-                            {r.morningLitres > 0 ? `${Number(r.morningLitres).toFixed(1)} L` : '—'}
-                          </td>
-                          <td className="px-3.5 py-2 text-[#4686D9]">
-                            {r.eveningLitres > 0 ? `${Number(r.eveningLitres).toFixed(1)} L` : '—'}
-                          </td>
-                          <td className="px-3.5 py-2 font-semibold text-[#202923]">
-                            {(r.avgFatPercent || r.fatPercent) ? `${(r.avgFatPercent || r.fatPercent).toFixed(2)}%` : '—'}
-                          </td>
-                          <td className="px-3.5 py-2 text-[#77827B]">
-                            {r.reason === 'Sick' ? (
-                              <span className="text-[#DC5362] font-bold bg-[#FDF2F2] border border-[#DC5362]/20 px-2 py-0.5 rounded-full text-[10px]">
-                                Sick: {r.notes}
-                              </span>
-                            ) : (
-                              r.reason || r.notes || '—'
-                            )}
-                          </td>
+                          {activeShifts.map(sh => {
+                            const val = getShiftLitres(r, sh.name);
+                            const lower = sh.name.trim().toLowerCase();
+                            const colColor = lower === 'morning' ? 'text-[#E9A23B]' : lower === 'evening' ? 'text-[#4686D9]' : 'text-[#0D9488]';
+                            return (
+                              <td key={sh.id || sh.name} className={`px-3 py-2 ${colColor} font-semibold`}>
+                                {val > 0 ? `${val.toFixed(1)} L` : '—'}
+                              </td>
+                            );
+                          })}
                         </tr>
                       ))}
                     </tbody>

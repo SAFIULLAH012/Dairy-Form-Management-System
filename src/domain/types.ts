@@ -81,6 +81,7 @@ export interface MilkDailyTotal {
   morningLitres: number;    // morning shift contribution
   eveningLitres: number;    // evening shift contribution
   otherLitres: number;      // any extra shift
+  shiftBreakdown?: Record<string, number>; // dynamic shift-by-name totals
   avgFatPercent?: number;   // weighted average across all shift litres
   avgSnfPercent?: number;
   milkingCows: number;      // active milking cow count that day
@@ -99,6 +100,7 @@ export interface MilkIndividualDaily {
   morningLitres: number;
   eveningLitres: number;
   otherLitres: number;
+  shiftBreakdown?: Record<string, number>; // dynamic shift-by-name totals
   avgFatPercent?: number;
   avgSnfPercent?: number;
   reason?: string;           // last recorded reason (Sick, Dry, etc.)

@@ -587,6 +587,23 @@ export const migrations: Migration[] = [
       console.log('[Migration 007] Daily-grain architecture applied. Existing data migrated to daily tables.');
     },
   },
+  {
+    version: 8,
+    name: '008_shift_breakdown_json',
+    up: (db: IDatabaseAdapter) => {
+      try {
+        db.exec('ALTER TABLE milk_daily_totals ADD COLUMN shift_breakdown TEXT;');
+      } catch {
+        // Column may already exist
+      }
+      try {
+        db.exec('ALTER TABLE milk_individual_daily ADD COLUMN shift_breakdown TEXT;');
+      } catch {
+        // Column may already exist
+      }
+      console.log('[Migration 008] shift_breakdown JSON column added to daily milk tables.');
+    },
+  },
 ];
 export class MigrationRunner {
   static runMigrations(db: IDatabaseAdapter): void {

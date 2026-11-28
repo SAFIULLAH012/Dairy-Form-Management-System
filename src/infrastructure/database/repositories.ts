@@ -310,16 +310,18 @@ export class SQLiteMilkRepository implements IMilkRepository {
 
   async upsertDailyTotal(daily: MilkDailyTotal): Promise<MilkDailyTotal> {
     const updatedAt = daily.updatedAt || new Date().toISOString();
+    const breakdownJson = daily.shiftBreakdown ? JSON.stringify(daily.shiftBreakdown) : null;
     this.db.run(
       `INSERT INTO milk_daily_totals
-         (date, total_litres, morning_litres, evening_litres, other_litres,
+         (date, total_litres, morning_litres, evening_litres, other_litres, shift_breakdown,
           avg_fat_percent, avg_snf_percent, milking_cows, mode, notes, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(date) DO UPDATE SET
          total_litres    = excluded.total_litres,
          morning_litres  = excluded.morning_litres,
          evening_litres  = excluded.evening_litres,
          other_litres    = excluded.other_litres,
+         shift_breakdown = excluded.shift_breakdown,
          avg_fat_percent = excluded.avg_fat_percent,
          avg_snf_percent = excluded.avg_snf_percent,
          milking_cows    = excluded.milking_cows,
@@ -332,6 +334,7 @@ export class SQLiteMilkRepository implements IMilkRepository {
         daily.morningLitres,
         daily.eveningLitres,
         daily.otherLitres,
+        breakdownJson,
         daily.avgFatPercent ?? null,
         daily.avgSnfPercent ?? null,
         daily.milkingCows,
@@ -356,16 +359,18 @@ export class SQLiteMilkRepository implements IMilkRepository {
   async upsertIndividualDailyBatch(date: string, entries: MilkIndividualDaily[]): Promise<void> {
     for (const e of entries) {
       const updatedAt = e.updatedAt || new Date().toISOString();
+      const breakdownJson = e.shiftBreakdown ? JSON.stringify(e.shiftBreakdown) : null;
       this.db.run(
         `INSERT INTO milk_individual_daily
-           (date, animal_id, total_litres, morning_litres, evening_litres, other_litres,
+           (date, animal_id, total_litres, morning_litres, evening_litres, other_litres, shift_breakdown,
             avg_fat_percent, avg_snf_percent, reason, notes, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(date, animal_id) DO UPDATE SET
            total_litres    = excluded.total_litres,
            morning_litres  = excluded.morning_litres,
            evening_litres  = excluded.evening_litres,
            other_litres    = excluded.other_litres,
+           shift_breakdown = excluded.shift_breakdown,
            avg_fat_percent = excluded.avg_fat_percent,
            avg_snf_percent = excluded.avg_snf_percent,
            reason          = excluded.reason,
@@ -378,6 +383,7 @@ export class SQLiteMilkRepository implements IMilkRepository {
           e.morningLitres,
           e.eveningLitres,
           e.otherLitres,
+          breakdownJson,
           e.avgFatPercent ?? null,
           e.avgSnfPercent ?? null,
           e.reason ?? null,
@@ -422,6 +428,16 @@ export class SQLiteMilkRepository implements IMilkRepository {
 
   // ─── Helper mappers ──────────────────────────────────────────────────────
 
+  private _parseBreakdown(raw: any): Record<string, number> | undefined {
+    if (!raw) return undefined;
+    try {
+      const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      return parsed && typeof parsed === 'object' ? parsed : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   private _mapDailyTotalRow(r: any): MilkDailyTotal {
     return {
       date:           r.date,
@@ -429,6 +445,7 @@ export class SQLiteMilkRepository implements IMilkRepository {
       morningLitres:  r.morning_litres,
       eveningLitres:  r.evening_litres,
       otherLitres:    r.other_litres,
+      shiftBreakdown: this._parseBreakdown(r.shift_breakdown),
       avgFatPercent:  r.avg_fat_percent ?? undefined,
       avgSnfPercent:  r.avg_snf_percent ?? undefined,
       milkingCows:    r.milking_cows ?? 0,
@@ -446,6 +463,7 @@ export class SQLiteMilkRepository implements IMilkRepository {
       morningLitres:  r.morning_litres,
       eveningLitres:  r.evening_litres,
       otherLitres:    r.other_litres,
+      shiftBreakdown: this._parseBreakdown(r.shift_breakdown),
       avgFatPercent:  r.avg_fat_percent ?? undefined,
       avgSnfPercent:  r.avg_snf_percent ?? undefined,
       reason:         r.reason ?? undefined,
