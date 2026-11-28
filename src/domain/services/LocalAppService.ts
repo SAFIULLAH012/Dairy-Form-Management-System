@@ -660,37 +660,32 @@ export class LocalAppService {
 
   async resetAllData() {
     await this.ensureInit();
-    const tables = [
-      'animals',
-      'milk_shifts',
-      'milk_total_entries',
-      'milk_individual_entries',
-      'feed_transactions',
-      'inventory_transactions',
-      'inventory_items',
-      'health_cases',
-      'vaccination_records',
-      'breeding_records',
-      'growth_measurements',
-      'delivery_invoices',
-      'payments',
-      'customers',
-      'worker_transactions',
-      'workers',
-      'expenses',
-      'farm_tasks',
-      'attachment_metadata',
-    ];
+    const protectedTables = new Set([
+      'schema_migrations',
+      'farm_settings',
+      'groups_list',
+      'sqlite_sequence',
+    ]);
+    const rows = this.db.all<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type='table'"
+    );
+    const tables = rows.map(r => r.name).filter(name => !protectedTables.has(name));
+
     this.db.run('PRAGMA foreign_keys = OFF;');
     for (const t of tables) {
       try {
-        this.db.run(`DELETE FROM ${t};`);
+        this.db.run(`DELETE FROM "${t}";`);
       } catch {
         // ignore missing tables
       }
     }
     this.db.run('PRAGMA foreign_keys = ON;');
+    try {
+      this.db.exec('VACUUM;');
+    } catch {
+      // ignore vacuum errors
+    }
     this.db.save();
-    return { success: true };
+    return { success: true, clearedTables: tables };
   }
 }
