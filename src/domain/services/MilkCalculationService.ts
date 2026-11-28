@@ -72,10 +72,11 @@ export class MilkCalculationService {
 
     const existing = await this.milkRepo.findDailyTotal(entry.date);
 
-    // Active milking cow count for that day
-    const activeMilkingAnimals = await this.animalRepo.listAll({ sex: 'Female', status: 'Active' });
-    const milkingCows = activeMilkingAnimals.filter(
-      a => a.milkStatus === 'Milking' || !a.milkStatus || a.milkStatus.toLowerCase() !== 'dry'
+    // Active milking cows ONLY — strictly exclude Dry, Calves, Heifers, Males
+    const activeFemales = await this.animalRepo.listAll({ sex: 'Female', status: 'Active' });
+    const milkingCows = activeFemales.filter(a =>
+      a.milkStatus === 'Milking' &&          // must be explicitly Milking (excludes Dry / Not Milking)
+      a.stage === 'Adult'                    // exclude Calf / Heifer stages
     );
 
     const prevTotal = existing ? existing.totalLitres : 0;
@@ -191,7 +192,11 @@ export class MilkCalculationService {
     const bucket = classifyShift(params.shift);
 
     const activeFemales = await this.animalRepo.listAll({ sex: 'Female', status: 'Active' });
-    const requiredCows = activeFemales.filter(a => a.stage === 'Adult' || a.milkStatus === 'Milking');
+    // Individual grid: only Adult Milking cows — strictly exclude Dry, Calf, Heifer, Not Milking
+    const requiredCows = activeFemales.filter(a =>
+      a.milkStatus === 'Milking' &&
+      a.stage === 'Adult'
+    );
     const accountedIds = new Set(params.entries.map(e => e.animalId));
     const missingCows = requiredCows.filter(a => !accountedIds.has(a.id));
 
