@@ -368,18 +368,19 @@ async function main() {
       date: addDays(today, -10),
       problem: 'Mild Mastitis',
       symptoms: 'Quarter swelling',
-      medication: 'Intramammary antibiotic + anti-inflammatory',
-      vetName: 'Dr. Umair Aslam',
+      medicine: 'Intramammary antibiotic + anti-inflammatory',
+      provider: 'Dr. Umair Aslam',
       cost: 3500,
       status: 'Recovered',
+      source: 'MANUAL',
     });
     await container.services.healthBreeding.recordVaccination({
       animalId: milkingIds[0],
       vaccineType: 'FMD (Foot & Mouth)',
-      dateGiven: addDays(today, -45),
+      lastDate: addDays(today, -45),
       nextDueDate: addDays(today, 135),
       dose: '2 ml',
-      vetName: 'Dr. Umair Aslam',
+      provider: 'Dr. Umair Aslam',
     });
     await container.services.salesInvoice.recordExpense({
       date: addDays(today, -5),
