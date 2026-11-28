@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/api.ts';
-import { ExcelExportService } from '../domain/services/ExcelExportService.ts';
 import { Modal } from '../components/Modal.tsx';
 import {
   Settings,
@@ -18,7 +17,6 @@ import {
   Plus,
   Server,
   RefreshCw,
-  FileSpreadsheet,
   Sparkles,
 } from 'lucide-react';
 
@@ -193,22 +191,6 @@ export const SettingsPage: React.FC = () => {
       URL.revokeObjectURL(url);
     } catch (err: any) {
       alert('Failed to generate backup: ' + (err.message || err));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDownloadExcelBackup = async () => {
-    try {
-      setLoading(true);
-      const backupData = await api.exportBackup();
-      const filename = ExcelExportService.exportFullBackupToExcel(
-        settings?.farmName || 'BA_Dairy_Farm',
-        backupData.data
-      );
-      alert(`✅ Excel Backup exported successfully!\nFile: ${filename}`);
-    } catch (err: any) {
-      alert('Failed to generate Excel backup: ' + (err.message || err));
     } finally {
       setLoading(false);
     }
@@ -633,9 +615,9 @@ export const SettingsPage: React.FC = () => {
         {activeTab === 'backup' && (
           <div className="bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] p-5 space-y-4">
             <div className="border-b border-[#E7ECE8] pb-3">
-              <h3 className="font-bold text-sm text-[#202923]">Complete Farm Backup & Disaster Recovery</h3>
+              <h3 className="font-bold text-sm text-[#202923]">Complete Farm Backup &amp; Disaster Recovery</h3>
               <p className="text-xs text-[#77827B] mt-0.5">
-                Export your complete farm database into a multi-sheet Excel (.xlsx) workbook for viewing/reporting, or a portable JSON backup for full restore.
+                Export your complete farm database as a portable JSON backup file for safe keeping and full restore.
               </p>
             </div>
 
@@ -644,29 +626,21 @@ export const SettingsPage: React.FC = () => {
               <div className="p-4 bg-[#F5F7F6] border border-[#E7ECE8] rounded-[16px] space-y-3">
                 <div className="flex items-center gap-2">
                   <div className="w-9 h-9 rounded-xl bg-[#DDF5E9] flex items-center justify-center">
-                    <FileSpreadsheet className="w-4 h-4 text-[#124B38]" />
+                    <Download className="w-4 h-4 text-[#124B38]" />
                   </div>
                   <div>
                     <h4 className="font-bold text-xs text-[#202923]">Export Full Backup</h4>
-                    <p className="text-[10px] text-[#77827B]">Download multi-sheet Excel (.xlsx) or JSON restore file</p>
+                    <p className="text-[10px] text-[#77827B]">Download portable JSON restore file</p>
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={handleDownloadExcelBackup}
+                    onClick={handleDownloadBackup}
                     className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#124B38] hover:bg-[#0C382B] text-white text-xs font-bold rounded-xl cursor-pointer shadow-sm transition-colors"
                   >
-                    <FileSpreadsheet className="w-3.5 h-3.5" />
-                    Export Excel Backup (.xlsx)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleDownloadBackup}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white hover:bg-[#E7ECE8]/60 text-[#202923] border border-[#E7ECE8] text-xs font-bold rounded-xl cursor-pointer transition-colors"
-                  >
                     <Download className="w-3.5 h-3.5" />
-                    JSON Backup
+                    Export JSON Backup (.json)
                   </button>
                 </div>
               </div>
