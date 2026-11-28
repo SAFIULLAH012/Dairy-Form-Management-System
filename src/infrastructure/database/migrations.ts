@@ -470,6 +470,123 @@ export const migrations: Migration[] = [
       }
     },
   },
+  {
+    version: 7,
+    name: '007_daily_grain_architecture',
+    up: (db: IDatabaseAdapter) => {
+      // ── Create new daily-grain milk tables ───────────────────────────────
+      db.exec(`
+        -- One row per date: the single source of truth for daily milk totals
+        CREATE TABLE IF NOT EXISTS milk_daily_totals (
+          date              TEXT PRIMARY KEY,
+          total_litres      REAL NOT NULL DEFAULT 0,
+          morning_litres    REAL NOT NULL DEFAULT 0,
+          evening_litres    REAL NOT NULL DEFAULT 0,
+          other_litres      REAL NOT NULL DEFAULT 0,
+          avg_fat_percent   REAL,
+          avg_snf_percent   REAL,
+          milking_cows      INTEGER NOT NULL DEFAULT 0,
+          mode              TEXT NOT NULL DEFAULT 'total',
+          notes             TEXT,
+          updated_at        TEXT NOT NULL
+        );
+
+        -- One row per (date, animal_id): daily per-cow totals (all shifts summed)
+        CREATE TABLE IF NOT EXISTS milk_individual_daily (
+          date              TEXT NOT NULL,
+          animal_id         TEXT NOT NULL,
+          total_litres      REAL NOT NULL DEFAULT 0,
+          morning_litres    REAL NOT NULL DEFAULT 0,
+          evening_litres    REAL NOT NULL DEFAULT 0,
+          other_litres      REAL NOT NULL DEFAULT 0,
+          avg_fat_percent   REAL,
+          avg_snf_percent   REAL,
+          reason            TEXT,
+          notes             TEXT,
+          updated_at        TEXT NOT NULL,
+          PRIMARY KEY (date, animal_id),
+          FOREIGN KEY (animal_id) REFERENCES animals(id)
+        );
+
+        -- Lightweight admin audit log for revert purposes only
+        CREATE TABLE IF NOT EXISTS daily_entry_audit (
+          id            TEXT PRIMARY KEY,
+          date          TEXT NOT NULL,
+          module        TEXT NOT NULL,
+          shift_label   TEXT,
+          animal_id     TEXT,
+          added_value   REAL,
+          unit          TEXT,
+          entered_by    TEXT NOT NULL DEFAULT 'Operator',
+          entered_at    TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_daily_audit_date ON daily_entry_audit(date, module);
+        CREATE INDEX IF NOT EXISTS idx_milk_daily_date ON milk_daily_totals(date);
+        CREATE INDEX IF NOT EXISTS idx_milk_ind_daily ON milk_individual_daily(date);
+        CREATE INDEX IF NOT EXISTS idx_milk_ind_daily_animal ON milk_individual_daily(animal_id);
+      `);
+
+      // ── Migrate existing shift-based data into new daily-grain tables ────
+      try {
+        db.exec(`
+          -- Aggregate milk_total_entries (shift rows) → milk_daily_totals (one row per day)
+          INSERT OR IGNORE INTO milk_daily_totals
+            (date, total_litres, morning_litres, evening_litres, other_litres,
+             avg_fat_percent, avg_snf_percent, milking_cows, mode, updated_at)
+          SELECT
+            date,
+            SUM(total_litres)                                       AS total_litres,
+            SUM(CASE WHEN LOWER(shift)='morning' THEN total_litres ELSE 0 END) AS morning_litres,
+            SUM(CASE WHEN LOWER(shift)='evening' THEN total_litres ELSE 0 END) AS evening_litres,
+            SUM(CASE WHEN LOWER(shift) NOT IN ('morning','evening') THEN total_litres ELSE 0 END) AS other_litres,
+            CASE WHEN SUM(total_litres)>0
+              THEN SUM(COALESCE(fat_percent,0)*total_litres)/SUM(total_litres)
+              ELSE NULL END                                         AS avg_fat_percent,
+            CASE WHEN SUM(total_litres)>0
+              THEN SUM(COALESCE(snf_percent,0)*total_litres)/SUM(total_litres)
+              ELSE NULL END                                         AS avg_snf_percent,
+            0                                                       AS milking_cows,
+            MAX(mode)                                               AS mode,
+            MAX(updated_at)                                         AS updated_at
+          FROM milk_total_entries
+          GROUP BY date;
+        `);
+      } catch (e) {
+        console.warn('[Migration 007] milk_total_entries migration skipped (may not exist):', e);
+      }
+
+      try {
+        db.exec(`
+          -- Aggregate milk_individual_entries (shift rows) → milk_individual_daily (one row per day+animal)
+          INSERT OR IGNORE INTO milk_individual_daily
+            (date, animal_id, total_litres, morning_litres, evening_litres, other_litres,
+             avg_fat_percent, avg_snf_percent, reason, updated_at)
+          SELECT
+            date,
+            animal_id,
+            SUM(litres)                                              AS total_litres,
+            SUM(CASE WHEN LOWER(shift)='morning' THEN litres ELSE 0 END) AS morning_litres,
+            SUM(CASE WHEN LOWER(shift)='evening' THEN litres ELSE 0 END) AS evening_litres,
+            SUM(CASE WHEN LOWER(shift) NOT IN ('morning','evening') THEN litres ELSE 0 END) AS other_litres,
+            CASE WHEN SUM(litres)>0
+              THEN SUM(COALESCE(fat_percent,0)*litres)/SUM(litres)
+              ELSE NULL END                                          AS avg_fat_percent,
+            CASE WHEN SUM(litres)>0
+              THEN SUM(COALESCE(snf_percent,0)*litres)/SUM(litres)
+              ELSE NULL END                                          AS avg_snf_percent,
+            MAX(reason)                                              AS reason,
+            MAX(updated_at)                                          AS updated_at
+          FROM milk_individual_entries
+          GROUP BY date, animal_id;
+        `);
+      } catch (e) {
+        console.warn('[Migration 007] milk_individual_entries migration skipped (may not exist):', e);
+      }
+
+      console.log('[Migration 007] Daily-grain architecture applied. Existing data migrated to daily tables.');
+    },
+  },
 ];
 export class MigrationRunner {
   static runMigrations(db: IDatabaseAdapter): void {

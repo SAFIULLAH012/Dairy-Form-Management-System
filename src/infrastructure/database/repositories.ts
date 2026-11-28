@@ -5,6 +5,9 @@ import {
   StatusHistory,
   MilkTotalEntry,
   MilkIndividualEntry,
+  MilkDailyTotal,
+  MilkIndividualDaily,
+  DailyEntryAudit,
   MilkShiftConfig,
   MilkCorrectionRecord,
   FeedTransaction,
@@ -252,6 +255,172 @@ export class SQLiteAnimalRepository implements IAnimalRepository {
 
 export class SQLiteMilkRepository implements IMilkRepository {
   constructor(private db: IDatabaseAdapter) {}
+
+  // ─── DAILY-GRAIN PRIMARY API ─────────────────────────────────────────────
+
+  async findDailyTotal(date: string): Promise<MilkDailyTotal | null> {
+    const row = this.db.get<any>('SELECT * FROM milk_daily_totals WHERE date = ?', [date]);
+    if (!row) return null;
+    return this._mapDailyTotalRow(row);
+  }
+
+  async listDailyTotals(fromDate?: string, toDate?: string): Promise<MilkDailyTotal[]> {
+    let sql = 'SELECT * FROM milk_daily_totals WHERE 1=1';
+    const params: any[] = [];
+    if (fromDate) { sql += ' AND date >= ?'; params.push(fromDate); }
+    if (toDate)   { sql += ' AND date <= ?'; params.push(toDate); }
+    sql += ' ORDER BY date DESC';
+    const rows = this.db.all<any>(sql, params);
+    return rows.map(r => this._mapDailyTotalRow(r));
+  }
+
+  async upsertDailyTotal(daily: MilkDailyTotal): Promise<MilkDailyTotal> {
+    const updatedAt = daily.updatedAt || new Date().toISOString();
+    this.db.run(
+      `INSERT INTO milk_daily_totals
+         (date, total_litres, morning_litres, evening_litres, other_litres,
+          avg_fat_percent, avg_snf_percent, milking_cows, mode, notes, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(date) DO UPDATE SET
+         total_litres    = excluded.total_litres,
+         morning_litres  = excluded.morning_litres,
+         evening_litres  = excluded.evening_litres,
+         other_litres    = excluded.other_litres,
+         avg_fat_percent = excluded.avg_fat_percent,
+         avg_snf_percent = excluded.avg_snf_percent,
+         milking_cows    = excluded.milking_cows,
+         mode            = excluded.mode,
+         notes           = excluded.notes,
+         updated_at      = excluded.updated_at`,
+      [
+        daily.date,
+        daily.totalLitres,
+        daily.morningLitres,
+        daily.eveningLitres,
+        daily.otherLitres,
+        daily.avgFatPercent ?? null,
+        daily.avgSnfPercent ?? null,
+        daily.milkingCows,
+        daily.mode,
+        daily.notes ?? null,
+        updatedAt,
+      ]
+    );
+    return { ...daily, updatedAt };
+  }
+
+  async listIndividualDaily(date?: string, animalId?: string): Promise<MilkIndividualDaily[]> {
+    let sql = 'SELECT * FROM milk_individual_daily WHERE 1=1';
+    const params: any[] = [];
+    if (date)     { sql += ' AND date = ?';     params.push(date); }
+    if (animalId) { sql += ' AND animal_id = ?'; params.push(animalId); }
+    sql += ' ORDER BY date DESC, total_litres DESC';
+    const rows = this.db.all<any>(sql, params);
+    return rows.map(r => this._mapIndividualDailyRow(r));
+  }
+
+  async upsertIndividualDailyBatch(date: string, entries: MilkIndividualDaily[]): Promise<void> {
+    for (const e of entries) {
+      const updatedAt = e.updatedAt || new Date().toISOString();
+      this.db.run(
+        `INSERT INTO milk_individual_daily
+           (date, animal_id, total_litres, morning_litres, evening_litres, other_litres,
+            avg_fat_percent, avg_snf_percent, reason, notes, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(date, animal_id) DO UPDATE SET
+           total_litres    = excluded.total_litres,
+           morning_litres  = excluded.morning_litres,
+           evening_litres  = excluded.evening_litres,
+           other_litres    = excluded.other_litres,
+           avg_fat_percent = excluded.avg_fat_percent,
+           avg_snf_percent = excluded.avg_snf_percent,
+           reason          = excluded.reason,
+           notes           = excluded.notes,
+           updated_at      = excluded.updated_at`,
+        [
+          date,
+          e.animalId,
+          e.totalLitres,
+          e.morningLitres,
+          e.eveningLitres,
+          e.otherLitres,
+          e.avgFatPercent ?? null,
+          e.avgSnfPercent ?? null,
+          e.reason ?? null,
+          e.notes ?? null,
+          updatedAt,
+        ]
+      );
+    }
+  }
+
+  async listAnimalDailyHistory(animalId: string, limit: number = 30): Promise<MilkIndividualDaily[]> {
+    const rows = this.db.all<any>(
+      'SELECT * FROM milk_individual_daily WHERE animal_id = ? ORDER BY date DESC LIMIT ?',
+      [animalId, limit]
+    );
+    return rows.map(r => this._mapIndividualDailyRow(r));
+  }
+
+  async logDailyAudit(entry: DailyEntryAudit): Promise<void> {
+    this.db.run(
+      `INSERT INTO daily_entry_audit (id, date, module, shift_label, animal_id, added_value, unit, entered_by, entered_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [entry.id, entry.date, entry.module, entry.shiftLabel ?? null, entry.animalId ?? null,
+       entry.addedValue, entry.unit, entry.enteredBy, entry.enteredAt]
+    );
+  }
+
+  async listDailyAudit(date?: string, module?: string): Promise<DailyEntryAudit[]> {
+    let sql = 'SELECT * FROM daily_entry_audit WHERE 1=1';
+    const params: any[] = [];
+    if (date)   { sql += ' AND date = ?';   params.push(date); }
+    if (module) { sql += ' AND module = ?'; params.push(module); }
+    sql += ' ORDER BY entered_at DESC';
+    const rows = this.db.all<any>(sql, params);
+    return rows.map(r => ({
+      id: r.id, date: r.date, module: r.module,
+      shiftLabel: r.shift_label, animalId: r.animal_id,
+      addedValue: r.added_value, unit: r.unit,
+      enteredBy: r.entered_by, enteredAt: r.entered_at,
+    }));
+  }
+
+  // ─── Helper mappers ──────────────────────────────────────────────────────
+
+  private _mapDailyTotalRow(r: any): MilkDailyTotal {
+    return {
+      date:           r.date,
+      totalLitres:    r.total_litres,
+      morningLitres:  r.morning_litres,
+      eveningLitres:  r.evening_litres,
+      otherLitres:    r.other_litres,
+      avgFatPercent:  r.avg_fat_percent ?? undefined,
+      avgSnfPercent:  r.avg_snf_percent ?? undefined,
+      milkingCows:    r.milking_cows ?? 0,
+      mode:           r.mode ?? 'total',
+      notes:          r.notes ?? undefined,
+      updatedAt:      r.updated_at,
+    };
+  }
+
+  private _mapIndividualDailyRow(r: any): MilkIndividualDaily {
+    return {
+      date:           r.date,
+      animalId:       r.animal_id,
+      totalLitres:    r.total_litres,
+      morningLitres:  r.morning_litres,
+      eveningLitres:  r.evening_litres,
+      otherLitres:    r.other_litres,
+      avgFatPercent:  r.avg_fat_percent ?? undefined,
+      avgSnfPercent:  r.avg_snf_percent ?? undefined,
+      reason:         r.reason ?? undefined,
+      notes:          r.notes ?? undefined,
+      updatedAt:      r.updated_at,
+    };
+  }
+
+  // ─── LEGACY SHIFT API (kept for backward compat + existing individual modal) ─
 
   async findTotalEntry(date: string, shift: string): Promise<MilkTotalEntry | null> {
     const row = this.db.get('SELECT * FROM milk_total_entries WHERE date = ? AND shift = ?', [date, shift]);

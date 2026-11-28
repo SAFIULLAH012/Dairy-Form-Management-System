@@ -1,8 +1,9 @@
 import {
   MilkTotalEntry,
   MilkIndividualEntry,
-  HealthCase,
-  FarmTaskReminder,
+  MilkDailyTotal,
+  MilkIndividualDaily,
+  DailyEntryAudit,
 } from '../types.ts';
 import {
   IMilkRepository,
@@ -13,6 +14,27 @@ import {
 } from '../repositories.ts';
 import { calculateMilkWeighted, addDays } from '../calculations.ts';
 
+function weightedAvg(
+  existingVal: number | undefined,
+  existingVol: number,
+  newVal: number | undefined,
+  newVol: number
+): number | undefined {
+  if (newVal == null && existingVal == null) return undefined;
+  if (existingVal == null) return newVal;
+  if (newVal == null) return existingVal;
+  const totalVol = existingVol + newVol;
+  if (totalVol <= 0) return newVal;
+  return Math.round(((existingVal * existingVol + newVal * newVol) / totalVol) * 100) / 100;
+}
+
+function classifyShift(shift: string): 'morning' | 'evening' | 'other' {
+  const s = (shift || '').trim().toLowerCase();
+  if (s === 'morning') return 'morning';
+  if (s === 'evening') return 'evening';
+  return 'other';
+}
+
 export class MilkCalculationService {
   constructor(
     private milkRepo: IMilkRepository,
@@ -22,48 +44,76 @@ export class MilkCalculationService {
     private auditRepo: IAuditRepository
   ) {}
 
+  async getDailyTotals(fromDate?: string, toDate?: string): Promise<MilkDailyTotal[]> {
+    return this.milkRepo.listDailyTotals(fromDate, toDate);
+  }
+
+  async getIndividualDaily(date?: string, animalId?: string): Promise<MilkIndividualDaily[]> {
+    return this.milkRepo.listIndividualDaily(date, animalId);
+  }
+
+  async getDailyAudit(date?: string, module?: string): Promise<DailyEntryAudit[]> {
+    return this.milkRepo.listDailyAudit(date, module);
+  }
+
   async saveTotalMilk(
     entry: Omit<MilkTotalEntry, 'id' | 'createdAt' | 'updatedAt' | 'mode'>,
     user: string = 'Operator'
-  ): Promise<MilkTotalEntry> {
-    const existing = await this.milkRepo.findTotalEntry(entry.date, entry.shift);
+  ): Promise<MilkDailyTotal> {
     const now = new Date().toISOString();
-
-    if (existing && existing.locked) {
-      throw new Error(`Shift ${entry.shift} on ${entry.date} is locked. Corrections require unlocked status.`);
+    const addedLitres = Number(entry.totalLitres || 0);
+    if (addedLitres <= 0) {
+      throw new Error('Milk litres must be greater than 0.');
     }
 
-    const record: MilkTotalEntry = {
-      id: existing ? existing.id : `MILK_TOT_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+    const newFat = entry.fatPercent != null ? Number(entry.fatPercent) : undefined;
+    const newSnf = entry.snfPercent != null ? Number(entry.snfPercent) : undefined;
+    const bucket = classifyShift(entry.shift);
+
+    const existing = await this.milkRepo.findDailyTotal(entry.date);
+
+    // Active milking cow count for that day
+    const activeMilkingAnimals = await this.animalRepo.listAll({ sex: 'Female', status: 'Active' });
+    const milkingCows = activeMilkingAnimals.filter(
+      a => a.milkStatus === 'Milking' || !a.milkStatus || a.milkStatus.toLowerCase() !== 'dry'
+    );
+
+    const prevTotal = existing ? existing.totalLitres : 0;
+    const updatedDaily: MilkDailyTotal = {
       date: entry.date,
-      shift: entry.shift,
-      totalLitres: Number(entry.totalLitres),
-      fatPercent: entry.fatPercent != null ? Number(entry.fatPercent) : undefined,
-      snfPercent: entry.snfPercent != null ? Number(entry.snfPercent) : undefined,
-      mode: 'total',
-      locked: false,
-      notes: entry.notes,
-      createdAt: existing ? existing.createdAt : now,
+      totalLitres: Math.round((prevTotal + addedLitres) * 100) / 100,
+      morningLitres:
+        Math.round(((existing?.morningLitres || 0) + (bucket === 'morning' ? addedLitres : 0)) * 100) / 100,
+      eveningLitres:
+        Math.round(((existing?.eveningLitres || 0) + (bucket === 'evening' ? addedLitres : 0)) * 100) / 100,
+      otherLitres:
+        Math.round(((existing?.otherLitres || 0) + (bucket === 'other' ? addedLitres : 0)) * 100) / 100,
+      avgFatPercent: weightedAvg(existing?.avgFatPercent, prevTotal, newFat, addedLitres),
+      avgSnfPercent: weightedAvg(existing?.avgSnfPercent, prevTotal, newSnf, addedLitres),
+      milkingCows: milkingCows.length || existing?.milkingCows || 0,
+      mode: existing?.mode === 'individual' ? 'individual' : 'total',
+      notes: entry.notes
+        ? existing?.notes
+          ? `${existing.notes}; ${entry.shift}: ${entry.notes}`
+          : `${entry.shift}: ${entry.notes}`
+        : existing?.notes,
       updatedAt: now,
     };
 
-    const saved = await this.milkRepo.saveTotalEntry(record);
+    const saved = await this.milkRepo.upsertDailyTotal(updatedDaily);
 
-    // Automatically distribute milk to active milking cows based on rolling average yield
+    // Auto-distribute newly added litres across active milking cows & accumulate into daily per-cow rows
     try {
-      const activeMilkingAnimals = await this.animalRepo.listAll({ sex: 'Female', status: 'Active' });
-      const milkingCows = activeMilkingAnimals.filter(
-        a => a.milkStatus === 'Milking' || !a.milkStatus || a.milkStatus.toLowerCase() !== 'dry'
-      );
+      if (milkingCows.length > 0 && addedLitres > 0) {
+        const existingIndList = await this.milkRepo.listIndividualDaily(entry.date);
+        const existingIndMap = new Map(existingIndList.map(r => [r.animalId, r]));
 
-      if (milkingCows.length > 0 && record.totalLitres > 0) {
-        // Collect past 7-day milk history for each milking cow to get weights
         const cowWeights: { animalId: string; avgLitres: number }[] = [];
         for (const cow of milkingCows) {
           try {
-            const hist = await this.milkRepo.listAnimalMilkHistory(cow.id, 7);
-            const totalHistL = hist.reduce((sum, h) => sum + (h.litres || 0), 0);
-            const avgL = hist.length > 0 ? (totalHistL / hist.length) : 10; // Default 10L baseline if no prior history
+            const hist = await this.milkRepo.listAnimalDailyHistory(cow.id, 7);
+            const totalHistL = hist.reduce((sum, h) => sum + (h.totalLitres || 0), 0);
+            const avgL = hist.length > 0 ? totalHistL / hist.length : 10;
             cowWeights.push({ animalId: cow.id, avgLitres: Math.max(1, avgL) });
           } catch {
             cowWeights.push({ animalId: cow.id, avgLitres: 10 });
@@ -71,39 +121,46 @@ export class MilkCalculationService {
         }
 
         const sumWeights = cowWeights.reduce((s, w) => s + w.avgLitres, 0);
-        const distributedEntries: MilkIndividualEntry[] = cowWeights.map(w => {
-          const share = sumWeights > 0 ? (w.avgLitres / sumWeights) : (1 / milkingCows.length);
-          const litres = Math.round((record.totalLitres * share) * 10) / 10;
+        const upserts: MilkIndividualDaily[] = cowWeights.map(w => {
+          const share = sumWeights > 0 ? w.avgLitres / sumWeights : 1 / milkingCows.length;
+          const cowAdded = Math.round(addedLitres * share * 10) / 10;
+          const prevCow = existingIndMap.get(w.animalId);
+          const prevCowTotal = prevCow ? prevCow.totalLitres : 0;
+
           return {
-            id: `MILK_IND_${Date.now()}_${w.animalId}_${Math.random().toString(36).substr(2, 4)}`,
-            date: record.date,
-            shift: record.shift,
+            date: entry.date,
             animalId: w.animalId,
-            litres,
-            fatPercent: record.fatPercent,
-            snfPercent: record.snfPercent,
-            reason: 'Normal',
-            notes: `Auto-distributed from ${record.shift} Shift total (${record.totalLitres} L)`,
-            createdAt: now,
+            totalLitres: Math.round((prevCowTotal + cowAdded) * 100) / 100,
+            morningLitres:
+              Math.round(((prevCow?.morningLitres || 0) + (bucket === 'morning' ? cowAdded : 0)) * 100) / 100,
+            eveningLitres:
+              Math.round(((prevCow?.eveningLitres || 0) + (bucket === 'evening' ? cowAdded : 0)) * 100) / 100,
+            otherLitres:
+              Math.round(((prevCow?.otherLitres || 0) + (bucket === 'other' ? cowAdded : 0)) * 100) / 100,
+            avgFatPercent: weightedAvg(prevCow?.avgFatPercent, prevCowTotal, newFat, cowAdded),
+            avgSnfPercent: weightedAvg(prevCow?.avgSnfPercent, prevCowTotal, newSnf, cowAdded),
+            reason: prevCow?.reason || 'Normal',
+            notes: `Accumulated ${entry.shift} (${cowAdded} L)`,
             updatedAt: now,
           };
         });
 
-        await this.milkRepo.saveIndividualEntries(record.date, record.shift, distributedEntries);
+        await this.milkRepo.upsertIndividualDailyBatch(entry.date, upserts);
       }
     } catch (distErr) {
       console.warn('Milk auto-distribution error:', distErr);
     }
 
-    await this.auditRepo.log({
-      id: `AUDIT_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-      timestamp: now,
-      action: existing ? 'UPDATE' : 'CREATE',
-      module: 'MILK_TOTAL',
-      recordId: saved.id,
-      oldValues: existing,
-      newValues: saved,
-      user,
+    // Minimal background audit log for accidental double-entry revert
+    await this.milkRepo.logDailyAudit({
+      id: `DAUDIT_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+      date: entry.date,
+      module: 'MILK',
+      shiftLabel: entry.shift,
+      addedValue: addedLitres,
+      unit: 'L',
+      enteredBy: user,
+      enteredAt: now,
     });
 
     // Mark daily milk task as completed
@@ -131,63 +188,78 @@ export class MilkCalculationService {
   }) {
     const user = params.user || 'Operator';
     const now = new Date().toISOString();
-    const existingTotal = await this.milkRepo.findTotalEntry(params.date, params.shift);
-
-    if (existingTotal && existingTotal.locked) {
-      throw new Error(`Shift ${params.shift} on ${params.date} is locked.`);
-    }
+    const bucket = classifyShift(params.shift);
 
     const activeFemales = await this.animalRepo.listAll({ sex: 'Female', status: 'Active' });
-    // Verify all active adult/milking cows are accounted for (calves and maiden heifers excluded)
     const requiredCows = activeFemales.filter(a => a.stage === 'Adult' || a.milkStatus === 'Milking');
     const accountedIds = new Set(params.entries.map(e => e.animalId));
     const missingCows = requiredCows.filter(a => !accountedIds.has(a.id));
 
     if (missingCows.length > 0) {
       throw new Error(
-        `Cannot complete shift: ${missingCows.length} milking cows are still unaccounted for (${missingCows
+        `Cannot complete entry: ${missingCows.length} milking cows are still unaccounted for (${missingCows
           .slice(0, 5)
           .map(c => c.id)
           .join(', ')}${missingCows.length > 5 ? '...' : ''}). Every milking cow must have litres or a designated reason.`
       );
     }
 
-    // Calculate metrics
     const metrics = calculateMilkWeighted(params.entries, requiredCows.length);
 
-    // Prepare individual records
-    const indRecords: MilkIndividualEntry[] = params.entries.map(e => ({
-      id: `MILK_IND_${Date.now()}_${Math.random().toString(36).substr(2, 8)}`,
-      date: params.date,
-      shift: params.shift,
-      animalId: e.animalId,
-      litres: Number(e.litres || 0),
-      fatPercent: e.fatPercent != null ? Number(e.fatPercent) : undefined,
-      snfPercent: e.snfPercent != null ? Number(e.snfPercent) : undefined,
-      reason: e.reason,
-      notes: e.notes,
-      createdAt: now,
-      updatedAt: now,
-    }));
+    // Fetch existing daily individual records to accumulate onto
+    const existingIndList = await this.milkRepo.listIndividualDaily(params.date);
+    const existingIndMap = new Map(existingIndList.map(r => [r.animalId, r]));
 
-    await this.milkRepo.saveIndividualEntries(params.date, params.shift, indRecords);
+    const indRecords: MilkIndividualDaily[] = params.entries.map(e => {
+      const cowAdded = Number(e.litres || 0);
+      const cowFat = e.fatPercent != null ? Number(e.fatPercent) : undefined;
+      const cowSnf = e.snfPercent != null ? Number(e.snfPercent) : undefined;
+      const prev = existingIndMap.get(e.animalId);
+      const prevTotal = prev ? prev.totalLitres : 0;
 
-    // Save corresponding total entry with weighted metrics
-    const totalRecord: MilkTotalEntry = {
-      id: existingTotal ? existingTotal.id : `MILK_TOT_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+      return {
+        date: params.date,
+        animalId: e.animalId,
+        totalLitres: Math.round((prevTotal + cowAdded) * 100) / 100,
+        morningLitres:
+          Math.round(((prev?.morningLitres || 0) + (bucket === 'morning' ? cowAdded : 0)) * 100) / 100,
+        eveningLitres:
+          Math.round(((prev?.eveningLitres || 0) + (bucket === 'evening' ? cowAdded : 0)) * 100) / 100,
+        otherLitres:
+          Math.round(((prev?.otherLitres || 0) + (bucket === 'other' ? cowAdded : 0)) * 100) / 100,
+        avgFatPercent: weightedAvg(prev?.avgFatPercent, prevTotal, cowFat, cowAdded),
+        avgSnfPercent: weightedAvg(prev?.avgSnfPercent, prevTotal, cowSnf, cowAdded),
+        reason: e.reason,
+        notes: e.notes || prev?.notes,
+        updatedAt: now,
+      };
+    });
+
+    await this.milkRepo.upsertIndividualDailyBatch(params.date, indRecords);
+
+    // Accumulate onto milk_daily_totals
+    const existingTotal = await this.milkRepo.findDailyTotal(params.date);
+    const prevTotal = existingTotal ? existingTotal.totalLitres : 0;
+    const addedLitres = metrics.totalLitres;
+
+    const totalRecord: MilkDailyTotal = {
       date: params.date,
-      shift: params.shift,
-      totalLitres: metrics.totalLitres,
-      fatPercent: metrics.weightedFat ?? undefined,
-      snfPercent: metrics.weightedSnf ?? undefined,
+      totalLitres: Math.round((prevTotal + addedLitres) * 100) / 100,
+      morningLitres:
+        Math.round(((existingTotal?.morningLitres || 0) + (bucket === 'morning' ? addedLitres : 0)) * 100) / 100,
+      eveningLitres:
+        Math.round(((existingTotal?.eveningLitres || 0) + (bucket === 'evening' ? addedLitres : 0)) * 100) / 100,
+      otherLitres:
+        Math.round(((existingTotal?.otherLitres || 0) + (bucket === 'other' ? addedLitres : 0)) * 100) / 100,
+      avgFatPercent: weightedAvg(existingTotal?.avgFatPercent, prevTotal, metrics.weightedFat ?? undefined, addedLitres),
+      avgSnfPercent: weightedAvg(existingTotal?.avgSnfPercent, prevTotal, metrics.weightedSnf ?? undefined, addedLitres),
+      milkingCows: requiredCows.length,
       mode: 'individual',
-      locked: true, // Lock upon shift completion
-      notes: `Individual shift completed with ${params.entries.length} cows (${metrics.sickCount} sick).`,
-      createdAt: existingTotal ? existingTotal.createdAt : now,
+      notes: `Individual grid (${params.shift}): ${params.entries.length} cows (${metrics.sickCount} sick)`,
       updatedAt: now,
     };
 
-    const savedTotal = await this.milkRepo.saveTotalEntry(totalRecord);
+    const savedTotal = await this.milkRepo.upsertDailyTotal(totalRecord);
 
     // Automate sick cow health cases without duplicate spamming
     for (const e of params.entries) {
@@ -206,7 +278,7 @@ export class MilkCalculationService {
             animalId: e.animalId,
             date: params.date,
             problem: e.notes || 'Reported sick during milk collection',
-            symptoms: 'Identified during milking shift',
+            symptoms: 'Identified during milking',
             status: 'Open',
             followUpDate,
             source: 'MILK_ENTRY',
@@ -229,43 +301,50 @@ export class MilkCalculationService {
       }
     }
 
-    await this.auditRepo.log({
-      id: `AUDIT_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-      timestamp: now,
-      action: 'CREATE',
-      module: 'MILK_INDIVIDUAL',
-      recordId: `${params.date}_${params.shift}`,
-      newValues: { totalLitres: metrics.totalLitres, count: params.entries.length },
-      user,
+    await this.milkRepo.logDailyAudit({
+      id: `DAUDIT_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+      date: params.date,
+      module: 'MILK',
+      shiftLabel: params.shift,
+      addedValue: addedLitres,
+      unit: 'L',
+      enteredBy: user,
+      enteredAt: now,
     });
 
+    void this.auditRepo;
     return { total: savedTotal, metrics };
   }
 
-  async unlockShift(date: string, shift: string, reason: string, user: string = 'Supervisor') {
-    const entry = await this.milkRepo.findTotalEntry(date, shift);
-    if (!entry) {
-      throw new Error(`Shift ${shift} on ${date} not found.`);
+  async revertDailyEntry(auditId: string): Promise<MilkDailyTotal | null> {
+    const logs = await this.milkRepo.listDailyAudit(undefined, 'MILK');
+    const target = logs.find(l => l.id === auditId);
+    if (!target) {
+      throw new Error('Audit entry not found.');
     }
 
-    const updated = await this.milkRepo.saveTotalEntry({
-      ...entry,
-      locked: false,
+    const daily = await this.milkRepo.findDailyTotal(target.date);
+    if (!daily) return null;
+
+    const bucket = classifyShift(target.shiftLabel || '');
+    const sub = Number(target.addedValue || 0);
+
+    const updated: MilkDailyTotal = {
+      ...daily,
+      totalLitres: Math.max(0, Math.round((daily.totalLitres - sub) * 100) / 100),
+      morningLitres:
+        bucket === 'morning' ? Math.max(0, Math.round((daily.morningLitres - sub) * 100) / 100) : daily.morningLitres,
+      eveningLitres:
+        bucket === 'evening' ? Math.max(0, Math.round((daily.eveningLitres - sub) * 100) / 100) : daily.eveningLitres,
+      otherLitres:
+        bucket === 'other' ? Math.max(0, Math.round((daily.otherLitres - sub) * 100) / 100) : daily.otherLitres,
       updatedAt: new Date().toISOString(),
-    });
+    };
 
-    await this.auditRepo.log({
-      id: `AUDIT_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-      timestamp: new Date().toISOString(),
-      action: 'CORRECTION',
-      module: 'MILK_SHIFT',
-      recordId: entry.id,
-      oldValues: { locked: true },
-      newValues: { locked: false },
-      reason,
-      user,
-    });
+    return this.milkRepo.upsertDailyTotal(updated);
+  }
 
-    return updated;
+  async unlockShift(_date: string, _shift: string, _reason: string, _user: string = 'Supervisor') {
+    return null;
   }
 }

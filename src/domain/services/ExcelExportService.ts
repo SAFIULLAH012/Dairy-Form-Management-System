@@ -34,8 +34,8 @@ export class ExcelExportService {
     const currency = data.settings?.currency || 'PKR';
 
     const animals = data.animals || [];
-    const milkTotals = data.milkTotals || [];
-    const milkIndividuals = data.milkIndividuals || [];
+    const milkTotals = (data as any).milkDailyTotals || data.milkTotals || [];
+    const milkIndividuals = (data as any).milkIndividualDaily || data.milkIndividuals || [];
     const breeding = data.breedingRecords || [];
     const healthCases = data.healthCases || [];
     const vaccinations = data.vaccinations || [];
@@ -105,34 +105,42 @@ export class ExcelExportService {
       'Animals'
     );
 
-    // 3. Milk Totals
-    const milkTotalRows = milkTotals.map((m: any) => ({
+    // 3. Milk Daily Totals (one row per day — daily-grain architecture)
+    const milkDailyData = (data as any).milkDailyTotals || milkTotals;
+    const milkTotalRows = milkDailyData.map((m: any) => ({
       Date: m.date || '',
-      Shift: m.shift || '',
-      'Total Litres': Number(m.totalLitres ?? m.litres ?? 0),
-      'Fat %': m.fat ?? m.avgFat ?? '',
-      'SNF %': m.snf ?? m.avgSnf ?? '',
-      Locked: m.locked ? 'Yes' : 'No',
+      'Total Litres': Number(m.totalLitres ?? 0),
+      'Morning (L)': Number(m.morningLitres ?? 0),
+      'Evening (L)': Number(m.eveningLitres ?? 0),
+      'Other (L)': Number(m.otherLitres ?? 0),
+      'Avg Fat %': m.avgFatPercent != null ? Number(m.avgFatPercent).toFixed(2) : '',
+      'Avg SNF %': m.avgSnfPercent != null ? Number(m.avgSnfPercent).toFixed(2) : '',
+      'Milking Cows': m.milkingCows ?? '',
+      Mode: m.mode || '',
       Notes: m.notes || '',
     }));
     XLSX.utils.book_append_sheet(
       wb,
-      buildSheet(milkTotalRows, ['Date', 'Shift', 'Total Litres', 'Fat %', 'SNF %', 'Locked', 'Notes']),
-      'Milk Totals'
+      buildSheet(milkTotalRows, ['Date', 'Total Litres', 'Morning (L)', 'Evening (L)', 'Other (L)', 'Avg Fat %', 'Avg SNF %', 'Milking Cows', 'Mode', 'Notes']),
+      'Milk Daily Totals'
     );
 
-    // 4. Milk Per Cow
-    const milkIndRows = milkIndividuals.map((m: any) => ({
+    // 4. Milk Per Cow (daily-grain — one row per date+animal)
+    const milkIndDaily = (data as any).milkIndividualDaily || milkIndividuals;
+    const milkIndRows = milkIndDaily.map((m: any) => ({
       Date: m.date || '',
-      Shift: m.shift || '',
       'Animal Tag': m.animalId || '',
-      Litres: Number(m.litres ?? 0),
-      'Fat %': m.fat ?? '',
-      'SNF %': m.snf ?? '',
+      'Total Litres': Number(m.totalLitres ?? m.litres ?? 0),
+      'Morning (L)': Number(m.morningLitres ?? 0),
+      'Evening (L)': Number(m.eveningLitres ?? 0),
+      'Avg Fat %': m.avgFatPercent != null ? Number(m.avgFatPercent).toFixed(2) : '',
+      'Avg SNF %': m.avgSnfPercent != null ? Number(m.avgSnfPercent).toFixed(2) : '',
+      Status: m.reason || '',
+      Notes: m.notes || '',
     }));
     XLSX.utils.book_append_sheet(
       wb,
-      buildSheet(milkIndRows, ['Date', 'Shift', 'Animal Tag', 'Litres', 'Fat %', 'SNF %']),
+      buildSheet(milkIndRows, ['Date', 'Animal Tag', 'Total Litres', 'Morning (L)', 'Evening (L)', 'Avg Fat %', 'Avg SNF %', 'Status', 'Notes']),
       'Milk Per Cow'
     );
 

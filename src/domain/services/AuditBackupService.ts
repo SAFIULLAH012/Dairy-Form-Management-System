@@ -26,8 +26,10 @@ export interface BackupPayload {
     statusHistory?: any[];
     groups: string[];
     shifts: any[];
-    milkTotals: any[];
-    milkIndividuals: any[];
+    milkDailyTotals: any[];       // daily-grain primary table
+    milkIndividualDaily: any[];   // daily-grain per-cow table
+    milkTotals: any[];            // legacy (kept for compat)
+    milkIndividuals: any[];       // legacy (kept for compat)
     feedTransactions: any[];
     inventoryItems: any[];
     inventoryTransactions: any[];
@@ -72,6 +74,9 @@ export class AuditBackupService {
     const groups = await this.settingsRepo.getGroups();
     const settings = await this.settingsRepo.getSettings();
     const shifts = await this.milkRepo.getShifts();
+    const milkDailyTotals = await this.milkRepo.listDailyTotals();
+    const milkIndividualDaily = await this.milkRepo.listIndividualDaily();
+    // Legacy tables (kept for backward compat — will be empty after migration 007 if already migrated)
     const milkTotals = await this.milkRepo.listTotalEntries();
     const milkIndividuals = await this.milkRepo.listIndividualEntries();
     const feedTxs = await this.feedRepo.listTransactions();
@@ -97,6 +102,8 @@ export class AuditBackupService {
         animals,
         groups,
         shifts,
+        milkDailyTotals,
+        milkIndividualDaily,
         milkTotals,
         milkIndividuals,
         feedTransactions: feedTxs,

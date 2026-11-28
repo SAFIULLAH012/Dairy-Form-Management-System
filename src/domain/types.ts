@@ -69,6 +69,61 @@ export interface MilkShiftConfig {
   reminderMinutes: number;
 }
 
+// ─── Daily-Grain Milk Types (Primary) ─────────────────────────────────────────
+
+/**
+ * One row per date — the SINGLE source of truth for daily milk totals.
+ * Shift litres are sub-columns that always sum to total_litres.
+ */
+export interface MilkDailyTotal {
+  date: string;             // YYYY-MM-DD  — PRIMARY KEY
+  totalLitres: number;      // SUM of all shifts
+  morningLitres: number;    // morning shift contribution
+  eveningLitres: number;    // evening shift contribution
+  otherLitres: number;      // any extra shift
+  avgFatPercent?: number;   // weighted average across all shift litres
+  avgSnfPercent?: number;
+  milkingCows: number;      // active milking cow count that day
+  mode: 'total' | 'individual';
+  notes?: string;
+  updatedAt: string;
+}
+
+/**
+ * One row per (date, animal_id) — daily per-cow totals (all shifts summed).
+ */
+export interface MilkIndividualDaily {
+  date: string;              // YYYY-MM-DD
+  animalId: string;
+  totalLitres: number;       // SUM of all shifts for this cow on this date
+  morningLitres: number;
+  eveningLitres: number;
+  otherLitres: number;
+  avgFatPercent?: number;
+  avgSnfPercent?: number;
+  reason?: string;           // last recorded reason (Sick, Dry, etc.)
+  notes?: string;
+  updatedAt: string;
+}
+
+/**
+ * Lightweight audit log — purely for admin revert of accidental double-entry.
+ * Does NOT affect main reporting tables.
+ */
+export interface DailyEntryAudit {
+  id: string;
+  date: string;              // YYYY-MM-DD
+  module: 'MILK' | 'FEED' | 'EXPENSE' | 'HEALTH';
+  shiftLabel?: string;       // 'Morning', 'Evening', null
+  animalId?: string;
+  addedValue: number;
+  unit: string;
+  enteredBy: string;
+  enteredAt: string;         // ISO timestamp
+}
+
+// ─── Legacy shift-based types (kept for backward compat / backup restore) ─────
+
 export interface MilkTotalEntry {
   id: string;
   date: string; // YYYY-MM-DD
@@ -105,7 +160,6 @@ export interface MilkIndividualEntry {
   createdAt: string;
   updatedAt: string;
 }
-
 export interface FeedType {
   id: string;
   name: string; // Silage, Green Fodder, Wanda, Cotton Seed Cake, etc.

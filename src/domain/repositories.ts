@@ -9,6 +9,9 @@ import {
   StatusHistory,
   MilkTotalEntry,
   MilkIndividualEntry,
+  MilkDailyTotal,
+  MilkIndividualDaily,
+  DailyEntryAudit,
   FeedTransaction,
   InventoryItem,
   InventoryTransaction,
@@ -43,12 +46,25 @@ export interface IAnimalRepository {
 }
 
 export interface IMilkRepository {
+  // ─── Daily-Grain API (Primary) ────────────────────────────────────────────
+  findDailyTotal(date: string): Promise<MilkDailyTotal | null>;
+  listDailyTotals(fromDate?: string, toDate?: string): Promise<MilkDailyTotal[]>;
+  upsertDailyTotal(daily: MilkDailyTotal): Promise<MilkDailyTotal>;
+  listIndividualDaily(date?: string, animalId?: string): Promise<MilkIndividualDaily[]>;
+  upsertIndividualDailyBatch(date: string, entries: MilkIndividualDaily[]): Promise<void>;
+  listAnimalDailyHistory(animalId: string, limit?: number): Promise<MilkIndividualDaily[]>;
+  logDailyAudit(entry: DailyEntryAudit): Promise<void>;
+  listDailyAudit(date?: string, module?: string): Promise<DailyEntryAudit[]>;
+
+  // ─── Legacy shift-entry read (backward compat for view-only) ────────────
   findTotalEntry(date: string, shift: string): Promise<MilkTotalEntry | null>;
   listTotalEntries(fromDate?: string, toDate?: string): Promise<MilkTotalEntry[]>;
   saveTotalEntry(entry: MilkTotalEntry): Promise<MilkTotalEntry>;
   listIndividualEntries(date?: string, shift?: string): Promise<MilkIndividualEntry[]>;
   saveIndividualEntries(date: string, shift: string, entries: MilkIndividualEntry[]): Promise<void>;
   listAnimalMilkHistory(animalId: string, limit?: number): Promise<MilkIndividualEntry[]>;
+
+  // ─── Shared ───────────────────────────────────────────────────────────────
   getShifts(): Promise<MilkShiftConfig[]>;
   saveShift(shift: MilkShiftConfig): Promise<MilkShiftConfig>;
   deleteShift?(id: string): Promise<boolean>;

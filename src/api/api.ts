@@ -179,6 +179,17 @@ export const api = {
     }
   },
 
+  async getMilkDailyTotals(fromDate?: string, toDate?: string) {
+    try {
+      const query = new URLSearchParams();
+      if (fromDate) query.set('fromDate', fromDate);
+      if (toDate) query.set('toDate', toDate);
+      return await fetchJson<any[]>(`/api/milk/daily${query.toString() ? `?${query.toString()}` : ''}`);
+    } catch {
+      return getLocalApp().getMilkDailyTotals(fromDate, toDate);
+    }
+  },
+
   async saveMilkTotal(data: any) {
     try {
       return await fetchJson<any>('/api/milk/total', {
@@ -191,6 +202,7 @@ export const api = {
   },
 
   async unlockMilkShift(date: string, shift: string, reason: string) {
+    // No-op in daily-grain architecture
     try {
       return await fetchJson<any>('/api/milk/unlock', {
         method: 'POST',
@@ -203,9 +215,20 @@ export const api = {
 
   async getMilkIndividual(date: string, shift: string) {
     try {
-      return await fetchJson<any[]>(`/api/milk/individual?date=${date}&shift=${shift}`);
+      return await fetchJson<any[]>(`/api/milk/individual?date=${date}`);
     } catch {
       return getLocalApp().getMilkIndividual(date, shift);
+    }
+  },
+
+  async getMilkIndividualDaily(date?: string, animalId?: string) {
+    try {
+      const query = new URLSearchParams();
+      if (date) query.set('date', date);
+      if (animalId) query.set('animalId', animalId);
+      return await fetchJson<any[]>(`/api/milk/individual-daily${query.toString() ? `?${query.toString()}` : ''}`);
+    } catch {
+      return getLocalApp().getMilkIndividualDaily(date, animalId);
     }
   },
 
@@ -225,6 +248,26 @@ export const api = {
       return await fetchJson<any[]>(`/api/milk/history/${encodeURIComponent(animalId)}`);
     } catch {
       return getLocalApp().getAnimalMilkHistory(animalId);
+    }
+  },
+
+  async getAnimalDailyMilkHistory(animalId: string, limit?: number) {
+    try {
+      const query = limit ? `?limit=${limit}` : '';
+      return await fetchJson<any[]>(`/api/milk/animal-daily/${encodeURIComponent(animalId)}${query}`);
+    } catch {
+      return getLocalApp().getAnimalDailyMilkHistory(animalId, limit);
+    }
+  },
+
+  async revertDailyMilkEntry(auditId: string) {
+    try {
+      return await fetchJson<any>('/api/milk/revert', {
+        method: 'POST',
+        body: JSON.stringify({ auditId }),
+      });
+    } catch {
+      return getLocalApp().revertDailyMilkEntry(auditId);
     }
   },
 

@@ -245,9 +245,12 @@ export class LocalAppService {
     return true;
   }
 
+  // ─── Daily-Grain Milk API (Primary) ─────────────────────────────────────────
+
   async getMilkTotals(fromDate?: string, toDate?: string) {
     await this.ensureInit();
-    return this.milkRepo.listTotalEntries(fromDate, toDate);
+    // Returns daily-grain rows (one per day) — new primary milk table
+    return this.milkRepo.listDailyTotals(fromDate, toDate);
   }
 
   async saveMilkTotal(data: any) {
@@ -255,14 +258,42 @@ export class LocalAppService {
     return this.milkService.saveTotalMilk(data);
   }
 
-  async unlockMilkShift(date: string, shift: string, reason: string) {
+  async getMilkDailyTotals(fromDate?: string, toDate?: string) {
     await this.ensureInit();
-    return this.milkService.unlockShift(date, shift, reason);
+    return this.milkRepo.listDailyTotals(fromDate, toDate);
   }
 
-  async getMilkIndividual(date: string, shift: string) {
+  async getMilkIndividualDaily(date?: string, animalId?: string) {
     await this.ensureInit();
-    return this.milkRepo.listIndividualEntries(date, shift);
+    return this.milkRepo.listIndividualDaily(date, animalId);
+  }
+
+  async getAnimalDailyMilkHistory(animalId: string, limit?: number) {
+    await this.ensureInit();
+    return this.milkRepo.listAnimalDailyHistory(animalId, limit);
+  }
+
+  async getDailyMilkAudit(date?: string, module?: string) {
+    await this.ensureInit();
+    return this.milkRepo.listDailyAudit(date, module);
+  }
+
+  async revertDailyMilkEntry(auditId: string) {
+    await this.ensureInit();
+    return this.milkService.revertDailyEntry(auditId);
+  }
+
+  // ─── Legacy compat (kept for backward compat) ───────────────────────────────
+
+  async unlockMilkShift(_date: string, _shift: string, _reason: string) {
+    // No-op in daily-grain architecture — no locked shifts
+    return null;
+  }
+
+  async getMilkIndividual(date: string, _shift: string) {
+    await this.ensureInit();
+    // Return daily individual records (shift param ignored — all shifts are merged daily)
+    return this.milkRepo.listIndividualDaily(date);
   }
 
   async saveMilkIndividual(date: string, shift: string, entries: any[]) {
@@ -272,7 +303,7 @@ export class LocalAppService {
 
   async getAnimalMilkHistory(animalId: string) {
     await this.ensureInit();
-    return this.milkRepo.listAnimalMilkHistory(animalId);
+    return this.milkRepo.listAnimalDailyHistory(animalId);
   }
 
   // --- FEED & INVENTORY ---

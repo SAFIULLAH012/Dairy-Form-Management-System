@@ -168,7 +168,7 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
     return d.toISOString().slice(0, 10);
   });
   const [milkDateTo, setMilkDateTo] = useState(() => new Date().toISOString().slice(0, 10));
-  const [hoveredPoint, setHoveredPoint] = useState<{ date: string; shift: string; litres: number; x: number; y: number } | null>(null);
+  const [hoveredPoint, setHoveredPoint] = useState<{ date: string; totalLitres: number; morningLitres: number; eveningLitres: number; x: number; y: number } | null>(null);
 
   const [feedDateFrom, setFeedDateFrom] = useState(() => {
     const d = new Date();
@@ -183,7 +183,7 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
       const targetGroup = initialAnimal.group || 'High';
       const [anim, milk, health, breeding, vacs, hist, feedTxs, grpAnimals] = await Promise.all([
         api.getAnimal(initialAnimal.id),
-        api.getAnimalMilkHistory(initialAnimal.id),
+        api.getAnimalDailyMilkHistory(initialAnimal.id),
         api.getHealthCases(initialAnimal.id),
         api.getBreedingRecords(initialAnimal.id),
         api.getVaccinations(initialAnimal.id),
@@ -317,7 +317,8 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
     }
   };
 
-  const milkValues = milkHistory.slice(0, 14).map((m: any) => m.litres || 0).reverse();
+  // Daily-grain: use totalLitres per day (one point per date)
+  const milkValues = milkHistory.slice(0, 14).map((m: any) => Number(m.totalLitres ?? m.litres ?? 0)).reverse();
   const avgMilk = milkValues.length > 0 ? milkValues.reduce((a, b) => a + b, 0) / milkValues.length : 0;
   const trend = milkValues.length >= 3
     ? milkValues[milkValues.length - 1] > milkValues[0] ? 'up' : milkValues[milkValues.length - 1] < milkValues[0] ? 'down' : 'flat'
@@ -567,9 +568,9 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
                 .filter((m: any) => (!milkDateFrom || m.date >= milkDateFrom) && (!milkDateTo || m.date <= milkDateTo))
                 .sort((a: any, b: any) => a.date.localeCompare(b.date));
 
-              const totL = filteredMilk.reduce((s: number, m: any) => s + (Number(m.litres) || 0), 0);
+              const totL = filteredMilk.reduce((s: number, m: any) => s + (Number(m.totalLitres ?? m.litres) || 0), 0);
               const avgL = filteredMilk.length > 0 ? (totL / filteredMilk.length).toFixed(1) : '0.0';
-              const maxL = Math.max(1, ...filteredMilk.map((m: any) => Number(m.litres) || 0));
+              const maxL = Math.max(1, ...filteredMilk.map((m: any) => Number(m.totalLitres ?? m.litres) || 0));
 
               const W = 520;
               const H = 90;
@@ -579,7 +580,7 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
 
               const points = filteredMilk.map((m: any, i: number) => {
                 const x = 16 + (i / Math.max(1, filteredMilk.length - 1)) * (W - 32);
-                const y = baselineY - ((Number(m.litres) || 0) / maxL) * hRange;
+                const y = baselineY - ((Number(m.totalLitres ?? m.litres) || 0) / maxL) * hRange;
                 return { ...m, x, y };
               });
 
@@ -592,7 +593,7 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
                       <Milk className="w-4 h-4 text-emerald-600" />
                       <div>
                         <span className="font-bold text-stone-800 text-sm block">Milk Yield Dossier</span>
-                        <span className="text-[10px] text-stone-400">Total: <strong>{totL.toFixed(1)} L</strong> | Avg: <strong>{avgL} L/shift</strong></span>
+                        <span className="text-[10px] font-bold">Avg: {avgL} L/day</span>
                       </div>
                     </div>
 
@@ -673,7 +674,7 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
 
                           {/* Yellow Dots on Curve */}
                           {points.map((p: any, idx: number) => {
-                            const isH = hoveredPoint?.date === p.date && hoveredPoint?.shift === p.shift;
+                            const isH = hoveredPoint?.date === p.date;
                             return (
                               <circle
                                 key={idx}
@@ -699,8 +700,8 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
                             }}
                           >
                             <div className="bg-stone-900 text-white px-2.5 py-1 rounded-lg text-center shadow-lg border border-stone-700 text-xs whitespace-nowrap">
-                              <div className="text-[9px] text-amber-400 font-bold">{hoveredPoint.date} ({hoveredPoint.shift || 'Shift'})</div>
-                              <div className="font-black text-white">{Number(hoveredPoint.litres || 0).toFixed(1)} <span className="text-[9px] font-normal text-emerald-300">Litres</span></div>
+                              <div className="text-[9px] text-amber-400 font-bold">{hoveredPoint.date}</div>
+                              <div className="font-black text-white">{Number(hoveredPoint.totalLitres || 0).toFixed(1)} <span className="text-[9px] font-normal text-emerald-300">Litres/day</span></div>
                             </div>
                           </div>
                         )}
