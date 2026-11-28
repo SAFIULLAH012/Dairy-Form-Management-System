@@ -176,6 +176,7 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
     return d.toISOString().slice(0, 10);
   });
   const [feedDateTo, setFeedDateTo] = useState(() => new Date().toISOString().slice(0, 10));
+  const [hoveredFeedDate, setHoveredFeedDate] = useState<{ date: string; x: number; topY: number; items: { feedType: string; color: string; kg: number; maund: number }[] } | null>(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -790,101 +791,280 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
                 </div>
               </div>
 
-              {/* Feed Cost & Intake Summary Cards */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-2.5 text-center">
-                  <span className="text-[10px] text-amber-800 font-bold uppercase tracking-wider block">
-                    Daily Intake (Avg)
-                  </span>
-                  <div className="text-base font-black text-amber-950 mt-0.5">
-                    {avgDailyMaund.toFixed(2)} Mann
-                  </div>
-                  <span className="text-[10px] text-amber-700 font-medium">
-                    ({(avgDailyMaund * 40).toFixed(1)} KG / day)
-                  </span>
-                </div>
+              {/* Filtered Feed Data (respects custom feedDateFrom / feedDateTo) */}
+              {(() => {
+                const filteredFeed = feedHistory
+                  .filter((f: any) => (!feedDateFrom || f.date >= feedDateFrom) && (!feedDateTo || f.date <= feedDateTo));
 
-                <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-2.5 text-center">
-                  <span className="text-[10px] text-emerald-800 font-bold uppercase tracking-wider block">
-                    Daily Feed Cost
-                  </span>
-                  <div className="text-base font-black text-emerald-950 mt-0.5">
-                    ₨ {Math.round(avgDailyCost).toLocaleString()}
-                  </div>
-                  <span className="text-[10px] text-emerald-700 font-medium">per cow / day</span>
-                </div>
+                let fMaund = 0;
+                let fKg = 0;
+                let fCost = 0;
+                const fDaysSet = new Set<string>();
+                const dayFeedMap: Record<string, Record<string, { kg: number; maund: number }>> = {};
+                const feedTypeTotals: Record<string, number> = {};
 
-                <div className="bg-stone-50 border border-stone-200 rounded-xl p-2.5 text-center">
-                  <span className="text-[10px] text-stone-500 font-bold uppercase tracking-wider block">
-                    Total Feed Consumed
-                  </span>
-                  <div className="text-sm font-extrabold text-stone-900 mt-0.5">
-                    {totalFeedMaund.toFixed(1)} Mann
-                  </div>
-                  <span className="text-[10px] text-stone-500">
-                    ({Math.round(totalFeedKg).toLocaleString()} KG)
-                  </span>
-                </div>
+                for (const f of filteredFeed) {
+                  const count = f.cowCount > 0 ? f.cowCount : (groupCowCount || 1);
+                  const m = (f.maund || 0) / count;
+                  const k = (f.kg || (f.maund || 0) * 40) / count;
+                  const c = (f.totalCost || 0) / count;
+                  fMaund += m;
+                  fKg += k;
+                  fCost += c;
+                  if (f.date) {
+                    fDaysSet.add(f.date);
+                    const ft = String(f.feedType || 'Other').trim() || 'Other';
+                    if (!dayFeedMap[f.date]) dayFeedMap[f.date] = {};
+                    if (!dayFeedMap[f.date][ft]) dayFeedMap[f.date][ft] = { kg: 0, maund: 0 };
+                    dayFeedMap[f.date][ft].kg += k;
+                    dayFeedMap[f.date][ft].maund += m;
+                    feedTypeTotals[ft] = (feedTypeTotals[ft] || 0) + k;
+                  }
+                }
 
-                <div className="bg-stone-50 border border-stone-200 rounded-xl p-2.5 text-center">
-                  <span className="text-[10px] text-stone-500 font-bold uppercase tracking-wider block">
-                    Total Feed Expense
-                  </span>
-                  <div className="text-sm font-extrabold text-stone-900 mt-0.5">
-                    ₨ {Math.round(totalFeedCost).toLocaleString()}
-                  </div>
-                  <span className="text-[10px] text-stone-500">{feedHistory.length} logs</span>
-                </div>
-              </div>
+                const fDaysCount = Math.max(1, fDaysSet.size);
+                const fAvgMaund = filteredFeed.length > 0 ? fMaund / fDaysCount : 0;
+                const fAvgCost = filteredFeed.length > 0 ? fCost / fDaysCount : 0;
 
-              {/* Informational Distribution Notice */}
-              <div className="p-2.5 bg-amber-50/40 border border-amber-200/80 rounded-lg text-[11px] text-stone-600">
-                🌾 <b>Group Equal Distribution:</b> Feed given to <b>{curAnimal.group || 'High'} Group</b> is divided equally across the herd ({groupCowCount > 0 ? `${groupCowCount} cows` : 'all cows'}). Each cow's profile reflects her exact daily intake and cost.
-              </div>
+                const sortedFeedDates = Array.from(fDaysSet).sort((a, b) => a.localeCompare(b));
+                const feedTypes = Object.keys(feedTypeTotals).sort((a, b) => feedTypeTotals[b] - feedTypeTotals[a]);
+                const lineColors = ['#15803d', '#2563eb', '#d97706', '#7c3aed', '#0891b2', '#db2777'];
 
-              {/* Feed History Breakdown Table */}
-              {feedHistory.length > 0 ? (
-                <div className="space-y-1 max-h-48 overflow-y-auto pr-1">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-stone-100 text-[10px] font-bold uppercase text-stone-500 border-b border-stone-200 sticky top-0">
-                      <tr>
-                        <th className="p-2">Date</th>
-                        <th className="p-2">Feed / Ration</th>
-                        <th className="p-2 text-right">Group Total</th>
-                        <th className="p-2 text-right">This Cow Share</th>
-                        <th className="p-2 text-right">Daily Cost</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-stone-100">
-                      {feedHistory.slice(0, 15).map((f: any, idx: number) => {
-                        const count = f.cowCount > 0 ? f.cowCount : (groupCowCount || 1);
-                        const cMaund = (f.maund || 0) / count;
-                        const cKg = (f.kg || (f.maund || 0) * 40) / count;
-                        const cCost = (f.totalCost || 0) / count;
-                        return (
-                          <tr key={idx} className="hover:bg-stone-50">
-                            <td className="p-2 font-medium text-stone-700">{f.date}</td>
-                            <td className="p-2 font-bold text-stone-800">{f.feedType}</td>
-                            <td className="p-2 text-right text-stone-500 text-[11px]">
-                              {f.maund} Mann ({count} cows)
-                            </td>
-                            <td className="p-2 text-right font-extrabold text-amber-900">
-                              {cMaund.toFixed(2)} Mann ({cKg.toFixed(1)} KG)
-                            </td>
-                            <td className="p-2 text-right font-black text-emerald-800">
-                              ₨ {Math.round(cCost).toLocaleString()}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <div className="text-center py-4 text-xs text-stone-400 bg-stone-50 rounded-lg border border-dashed border-stone-200">
-                  No feed consumption logged for {curAnimal.group || 'this'} group yet. Log feed in the Feed tab to track daily cost.
-                </div>
-              )}
+                const maxFeedKg = Math.max(
+                  1,
+                  ...sortedFeedDates.flatMap(d => feedTypes.map(ft => dayFeedMap[d]?.[ft]?.kg || 0))
+                );
+
+                const FW = 520;
+                const FH = 96;
+                const fBaseY = 78;
+                const fTopY = 16;
+                const fHRange = fBaseY - fTopY;
+
+                const dateCoords = sortedFeedDates.map((d, i) => ({
+                  date: d,
+                  x: 16 + (i / Math.max(1, sortedFeedDates.length - 1)) * (FW - 32),
+                }));
+
+                return (
+                  <>
+                    {/* Feed Cost & Intake Summary Cards */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-2.5 text-center">
+                        <span className="text-[10px] text-amber-800 font-bold uppercase tracking-wider block">
+                          Daily Intake (Avg)
+                        </span>
+                        <div className="text-base font-black text-amber-950 mt-0.5">
+                          {fAvgMaund.toFixed(2)} Mann
+                        </div>
+                        <span className="text-[10px] text-amber-700 font-medium">
+                          ({(fAvgMaund * 40).toFixed(1)} KG / day)
+                        </span>
+                      </div>
+
+                      <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-2.5 text-center">
+                        <span className="text-[10px] text-emerald-800 font-bold uppercase tracking-wider block">
+                          Daily Feed Cost
+                        </span>
+                        <div className="text-base font-black text-emerald-950 mt-0.5">
+                          ₨ {Math.round(fAvgCost).toLocaleString()}
+                        </div>
+                        <span className="text-[10px] text-emerald-700 font-medium">per cow / day</span>
+                      </div>
+
+                      <div className="bg-stone-50 border border-stone-200 rounded-xl p-2.5 text-center">
+                        <span className="text-[10px] text-stone-500 font-bold uppercase tracking-wider block">
+                          Total Feed Consumed
+                        </span>
+                        <div className="text-sm font-extrabold text-stone-900 mt-0.5">
+                          {fMaund.toFixed(1)} Mann
+                        </div>
+                        <span className="text-[10px] text-stone-500">
+                          ({Math.round(fKg).toLocaleString()} KG)
+                        </span>
+                      </div>
+
+                      <div className="bg-stone-50 border border-stone-200 rounded-xl p-2.5 text-center">
+                        <span className="text-[10px] text-stone-500 font-bold uppercase tracking-wider block">
+                          Total Feed Expense
+                        </span>
+                        <div className="text-sm font-extrabold text-stone-900 mt-0.5">
+                          ₨ {Math.round(fCost).toLocaleString()}
+                        </div>
+                        <span className="text-[10px] text-stone-500">{filteredFeed.length} logs</span>
+                      </div>
+                    </div>
+
+                    {/* Multi-Line Feed Trajectory Graph (one line per feed type, red dots for quantity) */}
+                    {sortedFeedDates.length > 0 ? (
+                      <div className="bg-stone-50 rounded-xl border border-stone-100 p-2.5 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500">
+                            Daily Cow Feed Curve (KG / Day)
+                          </span>
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            {feedTypes.map((ft, idx) => (
+                              <span key={ft} className="inline-flex items-center gap-1 text-[10px] font-bold text-stone-700">
+                                <span
+                                  className="w-2.5 h-2.5 rounded-full inline-block"
+                                  style={{ backgroundColor: lineColors[idx % lineColors.length] }}
+                                />
+                                {ft}
+                              </span>
+                            ))}
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-red-600">
+                              <span className="w-2 h-2 rounded-full bg-red-600 inline-block" />
+                              Qty Point
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="relative w-full">
+                          <svg
+                            viewBox={`0 0 ${FW} ${FH}`}
+                            className="w-full h-24 overflow-visible select-none"
+                            preserveAspectRatio="none"
+                            onMouseMove={e => {
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              const mouseX = ((e.clientX - rect.left) / rect.width) * FW;
+                              let closest = dateCoords[0];
+                              let minDist = Math.abs(mouseX - dateCoords[0].x);
+                              for (let i = 1; i < dateCoords.length; i++) {
+                                const dist = Math.abs(mouseX - dateCoords[i].x);
+                                if (dist < minDist) {
+                                  minDist = dist;
+                                  closest = dateCoords[i];
+                                }
+                              }
+                              const items = feedTypes.map((ft, idx) => {
+                                const entry = dayFeedMap[closest.date]?.[ft] || { kg: 0, maund: 0 };
+                                return {
+                                  feedType: ft,
+                                  color: lineColors[idx % lineColors.length],
+                                  kg: entry.kg,
+                                  maund: entry.maund,
+                                };
+                              }).filter(it => it.kg > 0);
+                              const maxValOnDay = Math.max(0, ...items.map(it => it.kg));
+                              const topDotY = fBaseY - (maxValOnDay / maxFeedKg) * fHRange;
+                              setHoveredFeedDate({ date: closest.date, x: closest.x, topY: topDotY, items });
+                            }}
+                            onMouseLeave={() => setHoveredFeedDate(null)}
+                          >
+                            <line x1="10" y1={fBaseY} x2={FW - 10} y2={fBaseY} stroke="#e5e7eb" strokeWidth="1" />
+
+                            {feedTypes.map((ft, tIdx) => {
+                              const color = lineColors[tIdx % lineColors.length];
+                              const pts = dateCoords.map(dc => {
+                                const kgVal = dayFeedMap[dc.date]?.[ft]?.kg || 0;
+                                const y = fBaseY - (kgVal / maxFeedKg) * fHRange;
+                                return { date: dc.date, x: dc.x, y, kg: kgVal };
+                              });
+                              const poly = pts.map(p => `${p.x},${p.y}`).join(' ');
+                              return (
+                                <g key={ft}>
+                                  <polyline
+                                    fill="none"
+                                    stroke={color}
+                                    strokeWidth="2.2"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    points={poly}
+                                  />
+                                  {pts.map((p, pIdx) => {
+                                    if (p.kg <= 0) return null;
+                                    const isH = hoveredFeedDate?.date === p.date;
+                                    return (
+                                      <circle
+                                        key={pIdx}
+                                        cx={p.x}
+                                        cy={p.y}
+                                        r={isH ? 5 : 3}
+                                        fill={isH ? '#b91c1c' : '#ef4444'}
+                                        stroke="#ffffff"
+                                        strokeWidth={isH ? 2 : 1}
+                                      />
+                                    );
+                                  })}
+                                </g>
+                              );
+                            })}
+                          </svg>
+
+                          {hoveredFeedDate && (
+                            <div
+                              className="absolute pointer-events-none z-30 transition-all duration-75"
+                              style={{
+                                left: `${(hoveredFeedDate.x / FW) * 100}%`,
+                                top: `${(hoveredFeedDate.topY / FH) * 100}%`,
+                                transform: 'translate(-50%, -115%)',
+                              }}
+                            >
+                              <div className="bg-stone-900 text-white px-2.5 py-1.5 rounded-lg shadow-lg border border-stone-700 text-[11px] whitespace-nowrap space-y-0.5">
+                                <div className="text-[9px] text-amber-400 font-bold text-center">{hoveredFeedDate.date}</div>
+                                {hoveredFeedDate.items.map(it => (
+                                  <div key={it.feedType} className="flex items-center justify-between gap-3">
+                                    <span className="inline-flex items-center gap-1 text-stone-200 font-semibold">
+                                      <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: it.color }} />
+                                      {it.feedType}:
+                                    </span>
+                                    <span className="font-black text-white">
+                                      {it.kg.toFixed(1)} KG <span className="text-[9px] font-normal text-stone-400">({it.maund.toFixed(2)} M)</span>
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {/* Feed History Breakdown Table (without Group Total column) */}
+                    {filteredFeed.length > 0 ? (
+                      <div className="space-y-1 max-h-48 overflow-y-auto pr-1">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-stone-100 text-[10px] font-bold uppercase text-stone-500 border-b border-stone-200 sticky top-0">
+                            <tr>
+                              <th className="p-2">Date</th>
+                              <th className="p-2">Feed / Ration</th>
+                              <th className="p-2 text-right">This Cow Share</th>
+                              <th className="p-2 text-right">Daily Cost</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-stone-100">
+                            {[...filteredFeed]
+                              .sort((a: any, b: any) => String(b.date || '').localeCompare(String(a.date || '')))
+                              .slice(0, 30)
+                              .map((f: any, idx: number) => {
+                                const count = f.cowCount > 0 ? f.cowCount : (groupCowCount || 1);
+                                const cMaund = (f.maund || 0) / count;
+                                const cKg = (f.kg || (f.maund || 0) * 40) / count;
+                                const cCost = (f.totalCost || 0) / count;
+                                return (
+                                  <tr key={idx} className="hover:bg-stone-50">
+                                    <td className="p-2 font-medium text-stone-700">{f.date}</td>
+                                    <td className="p-2 font-bold text-stone-800">{f.feedType}</td>
+                                    <td className="p-2 text-right font-extrabold text-amber-900">
+                                      {cMaund.toFixed(2)} Mann ({cKg.toFixed(1)} KG)
+                                    </td>
+                                    <td className="p-2 text-right font-black text-emerald-800">
+                                      ₨ {Math.round(cCost).toLocaleString()}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <div className="text-center py-4 text-xs text-stone-400 bg-stone-50 rounded-lg border border-dashed border-stone-200">
+                        No feed consumption logged for {curAnimal.group || 'this'} group in selected date range.
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
 
             {/* ─── HEALTH REPORT & CLINICAL DOSSIER ───────────────────────────────────── */}
