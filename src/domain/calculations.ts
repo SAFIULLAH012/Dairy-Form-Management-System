@@ -213,6 +213,9 @@ export function calculateInvoiceBalance(
   referenceDate: string = new Date().toISOString().slice(0, 10)
 ): { remainingBalance: number; status: 'Unpaid' | 'Partially Paid' | 'Paid' | 'Overdue' } {
   const remainingBalance = Math.max(0, Number((totalAmount - paidAmount).toFixed(2)));
+  if (totalAmount <= 0) {
+    return { remainingBalance: 0, status: 'Unpaid' };
+  }
   if (remainingBalance <= 0) {
     return { remainingBalance: 0, status: 'Paid' };
   }

@@ -177,8 +177,11 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
   };
 
   // ── Pending Invoices & Clearance Helpers ────────────────────────────────────
+  const isInvoiceCompleted = (inv: any) =>
+    inv.status === 'Paid' && Number(inv.totalAmount) > 0;
+
   const pendingInvoices = invoices
-    .filter(inv => inv.status !== 'Paid')
+    .filter(inv => !isInvoiceCompleted(inv))
     .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
 
   const pendingCustomers = Array.from(new Set(pendingInvoices.map(i => i.customerName)));
@@ -300,7 +303,7 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
 
   // Table filtering
   const filteredInvoices = invoices.filter(inv => {
-    const isPaid = inv.status === 'Paid';
+    const isPaid = isInvoiceCompleted(inv);
     if (statusFilter === 'Pending' && isPaid) return false;
     if (statusFilter === 'Completed' && !isPaid) return false;
     const q = searchTerm.toLowerCase();
@@ -314,7 +317,7 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
 
   // KPIs
   const completedRevenue = invoices
-    .filter(inv => inv.status === 'Paid')
+    .filter(inv => isInvoiceCompleted(inv))
     .reduce((sum, inv) => sum + (Number(inv.totalAmount) || 0), 0);
   const pendingAmount = pendingInvoices.reduce(
     (sum, inv) => sum + (Number(inv.remainingBalance ?? inv.totalAmount) || 0),
@@ -464,7 +467,7 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
                 </tr>
               ) : (
                 filteredInvoices.map(inv => {
-                  const isCompleted = inv.status === 'Paid';
+                  const isCompleted = isInvoiceCompleted(inv);
                   return (
                     <tr key={inv.id} className="hover:bg-[#F1FAF5]/40 transition-colors">
                       <td className="px-4 py-2.5 font-bold text-[#202923] whitespace-nowrap">{inv.date}</td>
