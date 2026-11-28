@@ -236,7 +236,26 @@ export class AuditBackupService {
       }
     }
 
-    // ── Milk Totals ───────────────────────────────────────────────────────────
+    // ── Daily-Grain Milk Totals (Primary) ─────────────────────────────────────
+    if (Array.isArray(data.milkDailyTotals)) {
+      for (const item of data.milkDailyTotals) {
+        try { await this.milkRepo.upsertDailyTotal(item); } catch (e: any) { errors.push(`milkDailyTotal ${item.date}: ${e.message}`); }
+      }
+    }
+
+    // ── Daily-Grain Milk Individuals (Primary) ────────────────────────────────
+    if (Array.isArray(data.milkIndividualDaily)) {
+      const groupedDaily: Record<string, any[]> = {};
+      for (const item of data.milkIndividualDaily) {
+        if (!groupedDaily[item.date]) groupedDaily[item.date] = [];
+        groupedDaily[item.date].push(item);
+      }
+      for (const [date, items] of Object.entries(groupedDaily)) {
+        try { await this.milkRepo.upsertIndividualDailyBatch(date, items); } catch (e: any) { errors.push(`milkIndDaily ${date}: ${e.message}`); }
+      }
+    }
+
+    // ── Milk Totals (Legacy Compat) ───────────────────────────────────────────
     if (Array.isArray(data.milkTotals)) {
       for (const item of data.milkTotals) {
         try { await this.milkRepo.saveTotalEntry(item); } catch (e: any) { errors.push(`milkTotal ${item.id}: ${e.message}`); }
@@ -381,7 +400,7 @@ export class AuditBackupService {
 
   async getDatabaseHealth() {
     const animals = await this.animalRepo.listAll();
-    const milk = await this.milkRepo.listTotalEntries();
+    const milk = await this.milkRepo.listDailyTotals();
     const feed = await this.feedRepo.listTransactions();
     const inv = await this.inventoryRepo.listItems();
     const health = await this.healthRepo.listCases();
