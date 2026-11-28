@@ -180,6 +180,12 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
   const isInvoiceCompleted = (inv: any) =>
     inv.status === 'Paid' && Number(inv.totalAmount) > 0;
 
+  const getBatchInfo = (inv: any): { key: string; settledDate: string } | null => {
+    const m = String(inv?.notes || '').match(/SETTLED_(\d+)_(\d{4}-\d{2}-\d{2})/);
+    if (!m) return null;
+    return { key: `SETTLED_${m[1]}_${m[2]}`, settledDate: m[2] };
+  };
+
   const pendingInvoices = invoices
     .filter(inv => !isInvoiceCompleted(inv))
     .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
@@ -494,10 +500,17 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
                       </td>
                       <td className="px-4 py-2.5">
                         {isCompleted ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-[#DDF5E9] border border-[#16A36A]/20 text-[#124B38]">
-                            <CheckCircle2 className="w-3 h-3 text-[#16A36A]" />
-                            Completed
-                          </span>
+                          <div>
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-[#DDF5E9] border border-[#16A36A]/20 text-[#124B38]">
+                              <CheckCircle2 className="w-3 h-3 text-[#16A36A]" />
+                              Completed
+                            </span>
+                            {getBatchInfo(inv) && (
+                              <span className="block text-[9.5px] text-[#77827B] mt-0.5">
+                                Paid: {getBatchInfo(inv)!.settledDate}
+                              </span>
+                            )}
+                          </div>
                         ) : (
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-[#FEF3C7] border border-[#F59E0B]/30 text-[#92400E]">
                             <Clock className="w-3 h-3 text-[#D97706]" />
@@ -508,16 +521,20 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
                       <td className="px-4 py-2.5 text-right">
                         {isCompleted ? (
                           <button
-                            onClick={() =>
+                            onClick={() => {
+                              const batch = getBatchInfo(inv);
+                              const batchInvoices = batch
+                                ? invoices.filter(x => getBatchInfo(x)?.key === batch.key)
+                                : [inv];
                               DirectReportPrinter.printMilkSettlementReport({
                                 farmName,
                                 customerName: inv.customerName,
-                                settlementDate: inv.date,
-                                invoices: [inv],
-                              })
-                            }
+                                settlementDate: batch ? batch.settledDate : inv.date,
+                                invoices: batchInvoices,
+                              });
+                            }}
                             className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-[#124B38] bg-[#DDF5E9]/70 hover:bg-[#DDF5E9] rounded-lg cursor-pointer transition-colors"
-                            title="Print Report"
+                            title={getBatchInfo(inv) ? 'Print Full Settlement Report' : 'Print Report'}
                           >
                             <Printer className="w-3.5 h-3.5" />
                             <span>Report</span>

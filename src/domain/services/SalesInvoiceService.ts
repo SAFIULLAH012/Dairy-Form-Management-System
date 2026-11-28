@@ -198,6 +198,7 @@ export class SalesInvoiceService {
     user?: string;
   }): Promise<DeliveryInvoice[]> {
     const now = new Date().toISOString();
+    const batchTag = `SETTLED_${Date.now()}_${params.date}`;
     const settled: DeliveryInvoice[] = [];
 
     for (const item of params.items) {
@@ -232,6 +233,7 @@ export class SalesInvoiceService {
         paidAmount: newTotal,
         remainingBalance: 0,
         status: 'Paid',
+        notes: invoice.notes ? `${invoice.notes} | ${batchTag}` : batchTag,
         updatedAt: now,
       };
       const saved = await this.deliveryRepo.saveInvoice(updatedInv);
