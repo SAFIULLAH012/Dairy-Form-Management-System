@@ -59,16 +59,18 @@ export function calculateAge(dobString: string, referenceDateString?: string): F
 /**
  * Converts Maund to KG.
  * Domain Rule: 1 Maund = 40 KG exactly.
+ * Guard: negative values clamped to 0.
  */
 export function maundToKg(maund: number): number {
-  return Number((Number(maund || 0) * 40).toFixed(4));
+  return Number((Math.max(0, Number(maund || 0)) * 40).toFixed(4));
 }
 
 /**
  * Converts KG to Maund.
+ * Guard: negative values clamped to 0.
  */
 export function kgToMaund(kg: number): number {
-  return Number((Number(kg || 0) / 40).toFixed(4));
+  return Number((Math.max(0, Number(kg || 0)) / 40).toFixed(4));
 }
 
 /**

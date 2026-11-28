@@ -1,0 +1,71 @@
+ID,Cow Number,Tag 1,Tag 2,Sex,DOB,Breed,Group Name,Stage,Lactation #,Repro Status,Milk Status,Notes
+A-001,001,A-001,EAR-001,Female,2019-03-15,Friesian Cross,High,Adult,4,Pregnant,Milking,High producer - 25L/day avg
+A-002,002,A-002,EAR-002,Female,2018-07-22,Friesian Cross,High,Adult,5,Pregnant,Milking,Top cow - inseminated Sep 2026
+A-003,003,A-003,EAR-003,Female,2020-01-10,Jersey Cross,High,Adult,3,Milking,Milking,Jersey cross - high fat 4.5%
+A-004,004,A-004,EAR-004,Female,2019-11-05,Friesian Cross,High,Adult,4,Milking,Milking,Consistent 22L daily
+A-005,005,A-005,EAR-005,Female,2021-02-18,Friesian Cross,High,Adult,2,Milking,Milking,Second lactation - good progress
+A-006,006,A-006,EAR-006,Female,2018-05-30,Sahiwal Cross,High,Adult,6,Pregnant,Milking,Sahiwal cross - heat tolerant
+A-007,007,A-007,EAR-007,Female,2020-09-12,Friesian Cross,High,Adult,3,Milking,Milking,Avg 20L per day
+A-008,008,A-008,EAR-008,Female,2019-06-25,Friesian Cross,High,Adult,4,Milking,Milking,Purchased 2022 Lahore mandi
+A-009,009,A-009,EAR-009,Female,2021-04-08,Jersey Cross,High,Adult,2,Pregnant,Milking,Jersey - high SNF 9.2%
+A-010,010,A-010,EAR-010,Female,2017-12-01,Friesian Cross,High,Adult,7,Milking,Milking,Oldest cow - still productive
+A-011,011,A-011,EAR-011,Female,2020-07-14,Friesian Cross,Medium,Adult,3,Milking,Milking,Medium producer 16L avg
+A-012,012,A-012,EAR-012,Female,2021-08-20,Friesian Cross,Medium,Adult,2,Milking,Milking,Second lactation started March 2026
+A-013,013,A-013,EAR-013,Female,2019-02-28,Sahiwal Cross,Medium,Adult,4,Milking,Milking,Sahiwal - very calm temperament
+A-014,014,A-014,EAR-014,Female,2020-11-11,Friesian Cross,Medium,Adult,3,Milking,Milking,15-18L daily consistent
+A-015,015,A-015,EAR-015,Female,2021-01-25,Jersey Cross,Medium,Adult,2,Pregnant,Milking,Pregnant - inseminated Oct 2026
+A-016,016,A-016,EAR-016,Female,2018-09-17,Friesian Cross,Medium,Adult,5,Milking,Milking,5th lactation - moderate output
+A-017,017,A-017,EAR-017,Female,2020-04-03,Friesian Cross,Medium,Adult,3,Milking,Milking,Recovered from mastitis May 2026
+A-018,018,A-018,EAR-018,Female,2019-10-19,Sahiwal Cross,Medium,Adult,4,Milking,Milking,Good for summer months
+A-019,019,A-019,EAR-019,Female,2022-03-07,Friesian Cross,Medium,Adult,1,Milking,Milking,First lactation - promising
+A-020,020,A-020,EAR-020,Female,2021-06-30,Friesian Cross,Medium,Adult,2,Pregnant,Milking,2nd lactation - stable
+A-021,021,A-021,EAR-021,Female,2019-08-14,Friesian Cross,Low,Adult,4,Milking,Milking,Low group - 10-12L avg
+A-022,022,A-022,EAR-022,Female,2017-04-22,Friesian Cross,Low,Adult,7,Milking,Milking,Old cow - reduced output
+A-023,023,A-023,EAR-023,Female,2020-12-05,Jersey Cross,Low,Adult,3,Milking,Milking,Jersey in low group temporarily
+A-024,024,A-024,EAR-024,Female,2021-10-10,Friesian Cross,Low,Adult,2,Milking,Milking,Recovering from foot issue
+A-025,025,A-025,EAR-025,Female,2018-01-30,Sahiwal Cross,Low,Adult,5,Milking,Milking,Dropped output after illness
+A-026,026,A-026,EAR-026,Female,2022-05-15,Friesian Cross,Low,Adult,1,Milking,Milking,First calf - still adjusting
+A-027,027,A-027,EAR-027,Female,2020-08-22,Friesian Cross,Low,Adult,3,Milking,Milking,Switched from High - health issue
+A-028,028,A-028,EAR-028,Female,2019-07-04,Friesian Cross,Low,Adult,4,Milking,Milking,Avg 9L - will reassess Dec
+A-029,029,A-029,EAR-029,Female,2017-11-28,Friesian Cross,Low,Adult,7,Milking,Milking,Very old - 7th lactation
+A-030,030,A-030,EAR-030,Female,2021-09-01,Jersey Cross,Low,Adult,2,Milking,Milking,Jersey - 10L but very high fat
+A-031,031,A-031,EAR-031,Female,2019-04-16,Friesian Cross,Dry,Adult,4,Pregnant,Dry,Dry period - calving Feb 2027
+A-032,032,A-032,EAR-032,Female,2020-02-09,Friesian Cross,Dry,Adult,3,Pregnant,Dry,Dried off Nov 15 - calving Feb 2027
+A-033,033,A-033,EAR-033,Female,2018-06-21,Sahiwal Cross,Dry,Adult,5,Pregnant,Dry,Pregnant - expected delivery Jan 2027
+A-034,034,A-034,EAR-034,Female,2021-11-30,Friesian Cross,Dry,Adult,2,Pregnant,Dry,2nd pregnancy - dried off Oct
+A-035,035,A-035,EAR-035,Female,2019-12-12,Friesian Cross,Dry,Adult,4,Pregnant,Dry,60-day dry period started
+A-036,036,A-036,EAR-036,Female,2020-05-18,Jersey Cross,Dry,Adult,3,Pregnant,Dry,Jersey - due date March 2027
+A-037,037,A-037,EAR-037,Female,2018-03-25,Friesian Cross,Dry,Adult,5,Not Pregnant,Dry,Not confirmed pregnant - recheck
+A-038,038,A-038,EAR-038,Female,2022-01-14,Friesian Cross,Dry,Adult,1,Pregnant,Dry,First pregnancy - nervous heifer
+A-039,039,A-039,EAR-039,Female,2019-09-07,Sahiwal Cross,Dry,Adult,4,Pregnant,Dry,Due January 2027
+A-040,040,A-040,EAR-040,Female,2021-07-20,Friesian Cross,Dry,Adult,2,Pregnant,Dry,Dried off - second pregnancy
+A-041,041,A-041,EAR-041,Female,2023-05-10,Friesian Cross,Heifer,0,Heifer,0,Pending,Not Milking,Ready for insemination - 18 months
+A-042,042,A-042,EAR-042,Female,2023-07-22,Friesian Cross,Heifer,0,Heifer,0,Pending,Not Milking,Growing well - 16 months
+A-043,043,A-043,EAR-043,Female,2024-01-15,Friesian Cross,Heifer,0,Heifer,0,Pending,Not Milking,13 months - almost ready
+A-044,044,A-044,EAR-044,Female,2023-09-05,Jersey Cross,Heifer,0,Heifer,0,Pending,Not Milking,Jersey heifer - good frame
+A-045,045,A-045,EAR-045,Female,2023-11-28,Friesian Cross,Heifer,0,Heifer,0,Pending,Not Milking,12 months - just promoted from calf
+A-046,046,A-046,EAR-046,Female,2024-02-14,Friesian Cross,Heifer,0,Heifer,0,Pending,Not Milking,10 months - still growing
+A-047,047,A-047,EAR-047,Female,2023-06-18,Sahiwal Cross,Heifer,0,Heifer,0,Pending,Not Milking,Sahiwal heifer - heat tolerant
+A-048,048,A-048,EAR-048,Female,2024-03-22,Friesian Cross,Heifer,0,Heifer,0,Pending,Not Milking,8 months - promoted from calf group
+A-049,049,A-049,EAR-049,Female,2024-04-10,Friesian Cross,Heifer,0,Heifer,0,Pending,Not Milking,Healthy heifer - good weight
+A-050,050,A-050,EAR-050,Female,2024-05-01,Friesian Cross,Heifer,0,Heifer,0,Pending,Not Milking,7 months - promoted early - big frame
+C-051,051,C-051,,Female,2025-01-15,Friesian Cross,Calf,0,Calf,0,Pending,Not Milking,Female calf - born Jan 2025
+C-052,052,C-052,,Female,2025-03-08,Friesian Cross,Calf,0,Calf,0,Pending,Not Milking,Female calf - healthy birth
+C-053,053,C-053,,Female,2025-05-20,Friesian Cross,Calf,0,Calf,0,Pending,Not Milking,Female calf - Jersey cross dam
+C-054,054,C-054,,Female,2025-07-14,Jersey Cross,Calf,0,Calf,0,Pending,Not Milking,Jersey female calf
+C-055,055,C-055,,Female,2025-09-02,Friesian Cross,Calf,0,Calf,0,Pending,Not Milking,Female calf - born September
+C-056,056,C-056,,Female,2025-10-18,Sahiwal Cross,Calf,0,Calf,0,Pending,Not Milking,Sahiwal female calf - small but strong
+C-057,057,C-057,,Female,2025-11-05,Friesian Cross,Calf,0,Calf,0,Pending,Not Milking,Female calf - latest birth
+C-058,058,C-058,,Male,2025-02-22,Friesian Cross,Calf,0,Male,0,N/A,Not Milking,Male calf - for sale
+C-059,059,C-059,,Male,2025-04-11,Friesian Cross,Calf,0,Male,0,N/A,Not Milking,Male calf - Qurbani candidate
+C-060,060,C-060,,Male,2025-06-30,Jersey Cross,Calf,0,Male,0,N/A,Not Milking,Male Jersey calf - for sale
+C-061,061,C-061,,Male,2025-08-17,Friesian Cross,Calf,0,Male,0,N/A,Not Milking,Male calf - born August
+C-062,062,C-062,,Male,2025-11-20,Friesian Cross,Calf,0,Male,0,N/A,Not Milking,Newest male calf - born Nov 20
+B-063,063,B-063,EAR-063,Male,2020-04-01,Friesian,Bulls,Adult,0,Active,Not Milking,Primary breeding bull - Friesian pure
+B-064,064,B-064,EAR-064,Male,2021-08-15,Jersey,Bulls,Adult,0,Active,Not Milking,Jersey bull - used for Jersey cross
+B-065,065,B-065,EAR-065,Male,2022-01-10,Sahiwal,Bulls,Adult,0,Active,Not Milking,Sahiwal bull - good genetics
+A-066,066,A-066,EAR-066,Female,2016-11-14,Friesian Cross,Low,Adult,8,Not Pregnant,Milking,Oldest cow - 8th lactation - retiring soon
+A-067,067,A-067,EAR-067,Female,2022-09-28,Friesian Cross,High,Adult,1,Milking,Milking,First lactation - surprisingly 24L
+A-068,068,A-068,EAR-068,Female,2020-06-05,Friesian Cross,Medium,Adult,3,Pregnant,Milking,Pregnant while milking
+A-069,069,A-069,EAR-069,Female,2021-12-20,Friesian Cross,High,Adult,2,Milking,Milking,High output 2nd lactation
+A-070,070,A-070,EAR-070,Female,2023-01-08,Friesian Cross,Heifer,0,Heifer,0,Pending,Not Milking,Heifer - almost 24 months - inseminate soon

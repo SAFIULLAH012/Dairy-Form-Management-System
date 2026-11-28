@@ -57,6 +57,8 @@ export class FeedInventoryService {
         notes: params.notes ? (existing.notes ? `${existing.notes}; ${params.notes}` : params.notes) : existing.notes,
       };
 
+      // UPDATE: feedRepo.createTransaction uses INSERT OR REPLACE, so passing updatedTx
+      // with the same existing.id correctly replaces the row in-place (upsert by PK).
       saved = await this.feedRepo.createTransaction(updatedTx);
 
       await this.auditRepo.log({
