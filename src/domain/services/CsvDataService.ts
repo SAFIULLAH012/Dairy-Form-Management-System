@@ -305,11 +305,6 @@ export class CsvDataService {
               a.updatedAt,
             ]
           );
-
-          this.db.run(
-            `INSERT OR REPLACE INTO animal_identifiers (id, animal_id, type, value) VALUES (?, ?, ?, ?)`,
-            [`${a.id}_PRIMARY`, a.id, 'COW_NUMBER', a.id]
-          );
         }
       } else if (preview.module === 'MILK') {
         for (const m of preview.validRows) {
@@ -356,20 +351,24 @@ export class CsvDataService {
         }
       }
 
-      // Log the CSV import in audit
-      this.db.run(
-        `INSERT INTO csv_import_logs (id, module, filename, rows_imported, rows_skipped, imported_by, timestamp)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [
-          `CSV_LOG_${Date.now()}`,
-          preview.module,
-          `${preview.module.toLowerCase()}_import.csv`,
-          preview.validRows.length,
-          preview.invalidRows.length,
-          user,
-          now,
-        ]
-      );
+      // Log the CSV import in audit (safe if csv_import_logs table was removed in cleanup migration)
+      try {
+        this.db.run(
+          `INSERT INTO csv_import_logs (id, module, filename, rows_imported, rows_skipped, imported_by, timestamp)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [
+            `CSV_LOG_${Date.now()}`,
+            preview.module,
+            `${preview.module.toLowerCase()}_import.csv`,
+            preview.validRows.length,
+            preview.invalidRows.length,
+            user,
+            now,
+          ]
+        );
+      } catch {
+        // Optional log table may not exist
+      }
 
       return { success: true, count: preview.validRows.length };
     });

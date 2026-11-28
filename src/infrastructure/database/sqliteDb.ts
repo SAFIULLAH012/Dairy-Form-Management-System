@@ -108,13 +108,25 @@ export class SQLiteDatabase implements IDatabaseAdapter {
   }
 
   transaction<T>(fn: () => T): T {
-    this.exec('BEGIN TRANSACTION;');
+    const wasBatch = this.isBatch;
+    this.isBatch = true;
+    const db = this.getDb();
+    db.exec('BEGIN TRANSACTION;');
     try {
       const res = fn();
-      this.exec('COMMIT;');
+      db.exec('COMMIT;');
+      this.isBatch = wasBatch;
+      if (!wasBatch) {
+        this.save();
+      }
       return res;
     } catch (e) {
-      this.exec('ROLLBACK;');
+      try {
+        db.exec('ROLLBACK;');
+      } catch {
+        // Ignore if no transaction is active
+      }
+      this.isBatch = wasBatch;
       throw e;
     }
   }
