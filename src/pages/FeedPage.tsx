@@ -15,11 +15,7 @@ export const FeedPage: React.FC<FeedPageProps> = ({ autoOpenNonce }) => {
   const [inventoryItems, setInventoryItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [groupFilter, setGroupFilter] = useState('');
-  const [fromDate, setFromDate] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() - 29);
-    return d.toISOString().slice(0, 10);
-  });
+  const [fromDate, setFromDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [toDate, setToDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [showAddModal, setShowAddModal] = useState(false);
   const [cowCountInGroup, setCowCountInGroup] = useState<number>(0);
