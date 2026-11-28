@@ -277,13 +277,12 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
                 <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Exp. Calving (283d)</th>
                 <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Dry-off (-60d)</th>
                 <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Next Heat (~21d)</th>
-                <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Growth</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E7ECE8]">
               {records.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="p-12 text-center">
+                  <td colSpan={9} className="p-12 text-center">
                     <div className="flex flex-col items-center gap-2">
                       <div className="w-10 h-10 rounded-full bg-[#F5F7F6] flex items-center justify-center">
                         <GitBranch className="w-5 h-5 text-[#77827B]" />
@@ -350,15 +349,6 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
                       </td>
                       <td className="p-3 font-medium text-[#77827B]">{r.recommendedDryOffDate || '—'}</td>
                       <td className="p-3 font-medium text-[#77827B]">{r.expectedNextHeatDate || '—'}</td>
-                      <td className="p-3">
-                        <button
-                          onClick={() => handleOpenGrowth(r)}
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-[#124B38] hover:underline cursor-pointer"
-                        >
-                          <TrendingUp className="w-3.5 h-3.5" />
-                          Growth Log
-                        </button>
-                      </td>
                     </tr>
                   );
                 })
@@ -732,27 +722,14 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Calf Breed</label>
-              <input
-                type="text"
-                value={calvingForm.calfBreed}
-                onChange={e => setCalvingForm({ ...calvingForm, calfBreed: e.target.value })}
-                className={inputCls}
-              />
-            </div>
-            <div>
-              <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Birth Weight (KG)</label>
-              <input
-                type="number"
-                step="0.1"
-                placeholder="e.g. 38"
-                value={calvingForm.birthWeight}
-                onChange={e => setCalvingForm({ ...calvingForm, birthWeight: e.target.value })}
-                className={inputCls}
-              />
-            </div>
+          <div>
+            <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Calf Breed</label>
+            <input
+              type="text"
+              value={calvingForm.calfBreed}
+              onChange={e => setCalvingForm({ ...calvingForm, calfBreed: e.target.value })}
+              className={inputCls}
+            />
           </div>
 
           <div>
@@ -774,78 +751,6 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
               onChange={e => setCalvingForm({ ...calvingForm, notes: e.target.value })}
               className={`${inputCls} resize-none`}
             />
-          </div>
-        </div>
-      </Modal>
-
-      {/* Growth History Modal */}
-      <Modal
-        title="Weight & Growth Log"
-        subtitle={showGrowthModal?.animalId || ''}
-        isOpen={Boolean(showGrowthModal)}
-        onClose={() => setShowGrowthModal(null)}
-        maxWidth="lg"
-      >
-        <div className="space-y-4 text-xs">
-          {/* Add measurement */}
-          <div className="p-3 bg-[#F5F7F6] border border-[#E7ECE8] rounded-[14px] space-y-2">
-            <span className="font-bold text-[#202923] block">Add Weighing Measurement</span>
-            <div className="grid grid-cols-3 gap-2">
-              <input
-                type="date"
-                value={growthForm.date}
-                onChange={e => setGrowthForm({ ...growthForm, date: e.target.value })}
-                className="px-3 py-2 bg-white border border-[#E7ECE8] rounded-[12px] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38]/20 outline-none text-xs text-[#202923]"
-              />
-              <input
-                type="number"
-                step="0.1"
-                placeholder="Weight (KG) e.g. 65"
-                value={growthForm.weightKg}
-                onChange={e => setGrowthForm({ ...growthForm, weightKg: e.target.value })}
-                className="px-3 py-2 bg-white border border-[#E7ECE8] rounded-[12px] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38]/20 outline-none text-xs text-[#202923] font-bold"
-              />
-              <button
-                onClick={handleSaveGrowth}
-                className="px-3 py-2 font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-[12px] cursor-pointer text-xs transition-colors"
-              >
-                Record Weight
-              </button>
-            </div>
-          </div>
-
-          {/* Growth Table */}
-          <div className="border border-[#E7ECE8] rounded-[14px] overflow-hidden">
-            <table className="w-full text-left text-[11px]">
-              <thead className="bg-[#F5F7F6] border-b border-[#E7ECE8]">
-                <tr>
-                  <th className="p-2.5 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Date</th>
-                  <th className="p-2.5 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Weight (KG)</th>
-                  <th className="p-2.5 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Age at Weighing</th>
-                  <th className="p-2.5 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">ADG (kg/day)</th>
-                  <th className="p-2.5 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Notes</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E7ECE8]">
-                {growthList.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="p-6 text-center text-[#77827B]">No weight measurements recorded yet.</td>
-                  </tr>
-                ) : (
-                  growthList.map(g => (
-                    <tr key={g.id} className="hover:bg-[#F1FAF5] transition-colors">
-                      <td className="p-2.5 font-medium text-[#202923]">{g.date}</td>
-                      <td className="p-2.5 font-extrabold text-[#124B38]">{g.weightKg} KG</td>
-                      <td className="p-2.5 text-[#77827B]">{g.ageDaysAtWeighing} days</td>
-                      <td className="p-2.5 font-bold text-[#16A36A]">
-                        {g.averageDailyGain ? `${g.averageDailyGain} kg/day` : '—'}
-                      </td>
-                      <td className="p-2.5 text-[#77827B]">{g.notes || '-'}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
           </div>
         </div>
       </Modal>
