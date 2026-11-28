@@ -192,7 +192,7 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
 
   const pendingCustomers = Array.from(new Set(pendingInvoices.map(i => i.customerName)));
 
-  const openClearanceModal = (customerName: string = 'ALL', range: 'all' | '6' | '7' | '8' = '7') => {
+  const openClearanceModal = (customerName: string = 'ALL', range: 'all' | '6' | '7' | '8' = 'all') => {
     setClearanceCustomer(customerName);
     setClearanceRange(range);
     setBulkRate('');
@@ -382,11 +382,11 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
 
           {pendingInvoices.length > 0 && (
             <button
-              onClick={() => openClearanceModal('ALL', '7')}
+              onClick={() => openClearanceModal('ALL', 'all')}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#92400E] bg-[#FEF3C7] hover:bg-[#FDE68A] border border-[#F59E0B]/40 rounded-xl transition-colors cursor-pointer"
             >
               <FileCheck2 className="w-4 h-4 text-[#B45309]" />
-              <span>Clear Pending ({pendingInvoices.length}) &amp; Report</span>
+              <span>Clear Pending</span>
             </button>
           )}
 
@@ -541,9 +541,9 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
                           </button>
                         ) : (
                           <button
-                            onClick={() => openClearanceModal(inv.customerName, '7')}
+                            onClick={() => openClearanceModal(inv.customerName, 'all')}
                             className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-[#92400E] bg-[#FEF3C7] hover:bg-[#FDE68A] rounded-lg cursor-pointer transition-colors"
-                            title="Clear Pending & Print Report"
+                            title="Clear Pending"
                           >
                             <span>Clear</span>
                           </button>
