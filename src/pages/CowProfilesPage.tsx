@@ -270,11 +270,29 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
   }
 
   // Quick Action Handlers
+  const handleSetMilkStatus = async (newMilkStatus: string) => {
+    setUpdatingRepro(true);
+    try {
+      await api.updateAnimal(curAnimal.id, { milkStatus: newMilkStatus });
+      setCurAnimal((prev: any) => ({ ...prev, milkStatus: newMilkStatus }));
+      const anim = await api.getAnimal(curAnimal.id);
+      if (anim) setCurAnimal(anim);
+      if (onAnimalUpdated) onAnimalUpdated();
+    } catch (err: any) {
+      alert(err.message || 'Failed to update milk status');
+    } finally {
+      setUpdatingRepro(false);
+    }
+  };
+
   const handleSetReproStatus = async (newRepro: string) => {
     setUpdatingRepro(true);
     try {
-      await api.updateAnimal(curAnimal.id, { reproStatus: newRepro });
-      setCurAnimal((prev: any) => ({ ...prev, reproStatus: newRepro }));
+      const updates: any = { reproStatus: newRepro };
+      if (newRepro === 'Milking') updates.milkStatus = 'Milking';
+      else if (newRepro === 'Dry') updates.milkStatus = 'Dry';
+      await api.updateAnimal(curAnimal.id, updates);
+      setCurAnimal((prev: any) => ({ ...prev, ...updates }));
       if (newRepro === 'Pregnant' && latestInsemination?.id) {
         await api.updateBreedingRecord(latestInsemination.id, { status: 'Confirmed Pregnant' });
       } else if (newRepro === 'Open' && latestInsemination?.id) {
@@ -389,22 +407,37 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
                   )}
                 </div>
 
-                {/* Direct Repro Status Modifier */}
+                {/* Direct Milk & Repro Status Modifiers */}
                 {curAnimal.sex === 'Female' && (
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-bold text-stone-600">Change Status:</span>
-                    <select
-                      value={curAnimal.reproStatus || 'Milking'}
-                      disabled={updatingRepro}
-                      onChange={e => handleSetReproStatus(e.target.value)}
-                      className="text-xs bg-white border border-stone-300 rounded-lg px-2.5 py-1 font-semibold text-stone-800 shadow-xs focus:outline-none focus:border-emerald-600 cursor-pointer disabled:opacity-50"
-                    >
-                      <option value="Milking">Milking</option>
-                      <option value="Pregnant">Pregnant</option>
-                      <option value="Dry">Dry</option>
-                      <option value="Open">Open</option>
-                      <option value="Heifer">Heifer</option>
-                    </select>
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-bold text-stone-600">Milk:</span>
+                      <select
+                        value={curAnimal.milkStatus || 'Milking'}
+                        disabled={updatingRepro}
+                        onChange={e => handleSetMilkStatus(e.target.value)}
+                        className="text-xs bg-white border border-sky-300 rounded-lg px-2.5 py-1 font-semibold text-sky-900 shadow-xs focus:outline-none focus:border-sky-600 cursor-pointer disabled:opacity-50"
+                      >
+                        <option value="Milking">Milking</option>
+                        <option value="Dry">Dry</option>
+                        <option value="Not Milking">Not Milking</option>
+                      </select>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-bold text-stone-600">Repro:</span>
+                      <select
+                        value={curAnimal.reproStatus || 'Milking'}
+                        disabled={updatingRepro}
+                        onChange={e => handleSetReproStatus(e.target.value)}
+                        className="text-xs bg-white border border-stone-300 rounded-lg px-2.5 py-1 font-semibold text-stone-800 shadow-xs focus:outline-none focus:border-emerald-600 cursor-pointer disabled:opacity-50"
+                      >
+                        <option value="Milking">Milking</option>
+                        <option value="Pregnant">Pregnant</option>
+                        <option value="Dry">Dry</option>
+                        <option value="Open">Open</option>
+                        <option value="Heifer">Heifer</option>
+                      </select>
+                    </div>
                   </div>
                 )}
               </div>
