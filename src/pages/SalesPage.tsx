@@ -686,7 +686,7 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
         subtitle="Select 6, 7, or 8 pending days, set/verify Rate per Litre, and mark Completed with full printed report"
         isOpen={showClearanceModal}
         onClose={() => setShowClearanceModal(false)}
-        maxWidth="2xl"
+        maxWidth="xl"
         footer={
           <div className="flex items-center justify-between w-full">
             <div className="text-xs font-bold text-[#202923]">
