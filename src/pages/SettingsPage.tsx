@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/api.ts';
+import { getPlatformAdapters } from '../infrastructure/platform/index.ts';
 import { Modal } from '../components/Modal.tsx';
 import {
   Settings,
@@ -258,16 +259,8 @@ export const SettingsPage: React.FC = () => {
       setLoading(true);
       const backupData = await api.exportBackup();
       const jsonStr = JSON.stringify(backupData, null, 2);
-      const blob = new Blob([jsonStr], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
       const now = new Date().toISOString().slice(0, 10);
-      a.href = url;
-      a.download = `dairy_farm_backup_${now}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      await getPlatformAdapters().backup.exportBackup(jsonStr, `dairy_farm_backup_${now}.json`);
     } catch (err: any) {
       alert('Failed to generate backup: ' + (err.message || err));
     } finally {
@@ -322,8 +315,8 @@ export const SettingsPage: React.FC = () => {
     try {
       setLoading(true);
       await (api as any).resetAllData();
-      try { localStorage.clear(); } catch {}
-      try { sessionStorage.clear(); } catch {}
+      try { localStorage.clear(); } catch { }
+      try { sessionStorage.clear(); } catch { }
       setShowResetModal(false);
       setResetConfirmText('');
       alert('✅ All farm data has been wiped clean. The system is ready for a fresh start.\n\nThe page will now reload.');
@@ -347,7 +340,7 @@ export const SettingsPage: React.FC = () => {
   ];
 
   return (
-    <div className="h-full flex flex-col overflow-hidden gap-2.5 animate-in fade-in duration-150">
+    <div className="min-h-full lg:h-full flex flex-col overflow-y-auto overflow-x-hidden lg:overflow-hidden gap-2.5 animate-in fade-in duration-150">
       {/* Tab Bar */}
       <div className="shrink-0 bg-white p-1.5 rounded-[18px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center gap-1 overflow-x-auto">
         {TABS.map(tab => {
@@ -358,15 +351,14 @@ export const SettingsPage: React.FC = () => {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id as any)}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-[12px] text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                isActive
-                  ? isDanger
-                    ? 'bg-[#DC5362] text-white shadow-sm font-bold'
-                    : 'bg-[#124B38] text-white shadow-sm font-bold'
-                  : isDanger
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-[12px] text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${isActive
+                ? isDanger
+                  ? 'bg-[#DC5362] text-white shadow-sm font-bold'
+                  : 'bg-[#124B38] text-white shadow-sm font-bold'
+                : isDanger
                   ? 'text-[#DC5362] hover:bg-rose-50'
                   : 'text-[#77827B] hover:bg-[#F5F7F6] hover:text-[#202923]'
-              }`}
+                }`}
             >
               <Icon className="w-3.5 h-3.5" />
               <span>{tab.label}</span>
@@ -520,11 +512,10 @@ export const SettingsPage: React.FC = () => {
                       type="button"
                       key={g}
                       onClick={() => loadAnimalsForGroup(g)}
-                      className={`p-3 rounded-[14px] border flex items-center justify-between transition-colors cursor-pointer text-left ${
-                        isSel
-                          ? 'bg-[#DDF5E9] border-[#124B38] shadow-xs'
-                          : 'bg-[#F5F7F6] border-[#E7ECE8] hover:border-[#124B38]/30 hover:bg-[#DDF5E9]/60'
-                      }`}
+                      className={`p-3 rounded-[14px] border flex items-center justify-between transition-colors cursor-pointer text-left ${isSel
+                        ? 'bg-[#DDF5E9] border-[#124B38] shadow-xs'
+                        : 'bg-[#F5F7F6] border-[#E7ECE8] hover:border-[#124B38]/30 hover:bg-[#DDF5E9]/60'
+                        }`}
                     >
                       <span className="font-extrabold text-xs text-[#202923]">{g}</span>
                       <span className="text-[10px] text-[#16A36A] font-bold bg-[#DDF5E9] px-1.5 py-0.5 rounded-full">
@@ -715,11 +706,10 @@ export const SettingsPage: React.FC = () => {
                 </div>
               </div>
               <span
-                className={`px-3 py-1 rounded-full text-xs font-bold ${
-                  healthData.integrity.status === 'HEALTHY'
-                    ? 'bg-[#DDF5E9] text-[#16A36A]'
-                    : 'bg-[#FEF3C7] text-[#E9A23B]'
-                }`}
+                className={`px-3 py-1 rounded-full text-xs font-bold ${healthData.integrity.status === 'HEALTHY'
+                  ? 'bg-[#DDF5E9] text-[#16A36A]'
+                  : 'bg-[#FEF3C7] text-[#E9A23B]'
+                  }`}
               >
                 {healthData.integrity.status}
               </span>
@@ -1088,11 +1078,10 @@ export const SettingsPage: React.FC = () => {
             <button
               onClick={handleFactoryReset}
               disabled={resetConfirmText !== RESET_PHRASE}
-              className={`px-4 py-2.5 text-xs font-bold rounded-xl cursor-pointer transition-colors ${
-                resetConfirmText === RESET_PHRASE
-                  ? 'bg-[#DC5362] hover:bg-red-700 text-white shadow-sm'
-                  : 'bg-rose-200 text-rose-400 cursor-not-allowed'
-              }`}
+              className={`px-4 py-2.5 text-xs font-bold rounded-xl cursor-pointer transition-colors ${resetConfirmText === RESET_PHRASE
+                ? 'bg-[#DC5362] hover:bg-red-700 text-white shadow-sm'
+                : 'bg-rose-200 text-rose-400 cursor-not-allowed'
+                }`}
             >
               Permanently Delete All Data
             </button>
@@ -1119,11 +1108,10 @@ export const SettingsPage: React.FC = () => {
               value={resetConfirmText}
               onChange={e => setResetConfirmText(e.target.value)}
               placeholder={RESET_PHRASE}
-              className={`w-full px-3.5 py-2.5 border-2 rounded-[14px] font-mono font-bold text-sm outline-none ${
-                resetConfirmText === RESET_PHRASE
-                  ? 'border-[#DC5362] bg-rose-50 text-[#DC5362]'
-                  : 'border-[#E7ECE8] bg-white text-[#202923] focus:border-[#DC5362]'
-              }`}
+              className={`w-full px-3.5 py-2.5 border-2 rounded-[14px] font-mono font-bold text-sm outline-none ${resetConfirmText === RESET_PHRASE
+                ? 'border-[#DC5362] bg-rose-50 text-[#DC5362]'
+                : 'border-[#E7ECE8] bg-white text-[#202923] focus:border-[#DC5362]'
+                }`}
             />
           </div>
         </div>

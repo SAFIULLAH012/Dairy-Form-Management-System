@@ -67,5 +67,5 @@ export interface PlatformAdapters {
   backup: IBackupAdapter;
   share: IShareAdapter;
   isNative: boolean;
-  platform: 'desktop' | 'web';
+  platform: 'desktop' | 'web' | 'android';
 }

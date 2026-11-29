@@ -350,7 +350,7 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
     : 0;
 
   return (
-    <div className="h-full flex flex-col space-y-3.5 animate-in fade-in duration-150 overflow-hidden">
+    <div className="min-h-full lg:h-full flex flex-col space-y-3.5 animate-in fade-in duration-150 overflow-y-auto overflow-x-hidden lg:overflow-hidden">
       {/* Top action toolbar */}
       <div className="bg-white rounded-[18px] p-3.5 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3">

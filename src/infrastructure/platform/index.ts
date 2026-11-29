@@ -3,6 +3,7 @@
  * Tailored for Windows Laptop / Desktop (Electron) and Web environment.
  */
 
+import { Capacitor } from '@capacitor/core';
 import { PlatformAdapters } from './interfaces.ts';
 import {
   WebDatabaseAdapter,
@@ -20,22 +21,23 @@ export function getPlatformAdapters(): PlatformAdapters {
     return activeAdapters;
   }
 
-  // Detect whether running in Electron desktop environment or standard browser
+  const isNative = Capacitor.isNativePlatform();
   const isElectron =
     typeof window !== 'undefined' &&
     (window.navigator.userAgent.toLowerCase().includes('electron') ||
       (window as any).process?.versions?.electron !== undefined);
 
-  activeAdapters = {
+  const adapters: PlatformAdapters = {
     db: new WebDatabaseAdapter(),
     notifications: new WebNotificationAdapter(),
     storage: new WebFileStorageAdapter(),
     camera: new WebCameraAdapter(),
     backup: new WebBackupAdapter(),
     share: new WebShareAdapter(),
-    isNative: false,
-    platform: isElectron ? 'desktop' : 'web',
+    isNative,
+    platform: isNative ? 'android' : isElectron ? 'desktop' : 'web',
   };
 
-  return activeAdapters;
+  activeAdapters = adapters;
+  return adapters;
 }

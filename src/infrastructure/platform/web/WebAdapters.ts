@@ -4,6 +4,8 @@
  */
 
 import initSqlJs, { Database } from 'sql.js';
+import { Capacitor } from '@capacitor/core';
+import { Share } from '@capacitor/share';
 import {
   IDatabaseAdapter,
   INotificationAdapter,
@@ -15,9 +17,58 @@ import {
 } from '../interfaces.ts';
 import { MigrationRunner } from '../../database/migrations.ts';
 
+const IDB_NAME = 'ba_farm_db_idb';
+const IDB_STORE = 'sqlite_store';
+const IDB_KEY = 'dairy_farm_db_wasm';
+
+function openIdb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(IDB_STORE)) {
+        db.createObjectStore(IDB_STORE);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function idbGetBytes(): Promise<Uint8Array | null> {
+  if (typeof indexedDB === 'undefined') return null;
+  try {
+    const idb = await openIdb();
+    return await new Promise((resolve, reject) => {
+      const tx = idb.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).get(IDB_KEY);
+      req.onsuccess = () => resolve(req.result ? new Uint8Array(req.result) : null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function idbPutBytes(data: Uint8Array): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  try {
+    const idb = await openIdb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = idb.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put(data, IDB_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch (e) {
+    console.warn('IndexedDB save warning:', e);
+  }
+}
+
 export class WebDatabaseAdapter implements IDatabaseAdapter {
   protected db: Database | null = null;
   private storageKey = 'dairy_farm_db_wasm';
+  private isBatch = false;
 
   async init(): Promise<void> {
     let SQL: any;
@@ -49,10 +100,10 @@ export class WebDatabaseAdapter implements IDatabaseAdapter {
       }
     }
 
-    let savedData: Uint8Array | null = null;
+    let savedData: Uint8Array | null = await idbGetBytes();
 
-    // In browser environment, check IndexedDB or localStorage
-    if (typeof window !== 'undefined' && window.localStorage) {
+    // One-time migration from legacy localStorage if IndexedDB is empty
+    if (!savedData && typeof window !== 'undefined' && window.localStorage) {
       const b64 = localStorage.getItem(this.storageKey);
       if (b64) {
         try {
@@ -62,6 +113,8 @@ export class WebDatabaseAdapter implements IDatabaseAdapter {
             bytes[i] = binary.charCodeAt(i);
           }
           savedData = bytes;
+          await idbPutBytes(bytes);
+          localStorage.removeItem(this.storageKey);
         } catch {
           // ignore corrupted storage
         }
@@ -97,7 +150,9 @@ export class WebDatabaseAdapter implements IDatabaseAdapter {
   run(sql: string, params: any[] = []): void {
     const db = this.getDb();
     db.run(sql, this.sanitizeParams(params));
-    this.save();
+    if (!this.isBatch) {
+      this.save();
+    }
   }
 
   all<T = any>(sql: string, params: any[] = []): T[] {
@@ -123,31 +178,41 @@ export class WebDatabaseAdapter implements IDatabaseAdapter {
   exec(sql: string): void {
     const db = this.getDb();
     db.exec(sql);
-    this.save();
+    if (!this.isBatch) {
+      this.save();
+    }
   }
 
   save(): void {
-    if (!this.db || typeof window === 'undefined' || !window.localStorage) return;
+    if (!this.db || typeof window === 'undefined') return;
     try {
       const data = this.db.export();
-      let binary = '';
-      for (let i = 0; i < data.length; i++) {
-        binary += String.fromCharCode(data[i]);
-      }
-      localStorage.setItem(this.storageKey, btoa(binary));
+      void idbPutBytes(data);
     } catch (e) {
-      console.warn('LocalStorage database save warning:', e);
+      console.warn('Database save warning:', e);
     }
   }
 
   transaction<T>(fn: () => T): T {
-    this.exec('BEGIN TRANSACTION;');
+    const wasBatch = this.isBatch;
+    this.isBatch = true;
+    const db = this.getDb();
+    db.exec('BEGIN TRANSACTION;');
     try {
       const result = fn();
-      this.exec('COMMIT;');
+      db.exec('COMMIT;');
+      this.isBatch = wasBatch;
+      if (!wasBatch) {
+        this.save();
+      }
       return result;
     } catch (err) {
-      this.exec('ROLLBACK;');
+      try {
+        db.exec('ROLLBACK;');
+      } catch {
+        // Ignore if no transaction active
+      }
+      this.isBatch = wasBatch;
       throw err;
     }
   }
@@ -315,6 +380,18 @@ export class WebCameraAdapter implements ICameraAdapter {
 
 export class WebBackupAdapter implements IBackupAdapter {
   async exportBackup(content: string, filename: string): Promise<void> {
+    if (Capacitor.isNativePlatform()) {
+      try {
+        await Share.share({
+          title: filename,
+          text: content,
+          dialogTitle: 'Save or Share Farm Backup',
+        });
+        return;
+      } catch (e) {
+        console.warn('Native backup share failed, falling back to browser download:', e);
+      }
+    }
     const blob = new Blob([content], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

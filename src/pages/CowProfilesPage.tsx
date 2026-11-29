@@ -1534,7 +1534,7 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
   });
 
   return (
-    <div className="h-full flex flex-col overflow-hidden gap-3 animate-in fade-in duration-150">
+    <div className="min-h-full lg:h-full flex flex-col overflow-y-auto overflow-x-hidden lg:overflow-hidden gap-3 animate-in fade-in duration-150">
       {/* Toolbar */}
       <div className="shrink-0 bg-white border border-[#E7ECE8] rounded-[16px] p-3 shadow-2xs flex flex-wrap items-center gap-2.5">
         <div className="relative flex-1 min-w-[200px] max-w-sm">

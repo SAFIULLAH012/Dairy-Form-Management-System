@@ -152,7 +152,7 @@ export default function App() {
   };
 
   return (
-    <div className="h-screen max-h-screen w-screen overflow-hidden bg-[#f3f6f4] text-stone-900 flex font-sans antialiased">
+    <div className="h-[100dvh] max-h-[100dvh] w-full max-w-screen overflow-hidden bg-[#f3f6f4] text-stone-900 flex font-sans antialiased">
       {/* Automated Milking Shift Alert Banner */}
       {activeShiftAlert && (
         <div className="fixed top-4 right-4 z-50 animate-in slide-in-from-top-4 duration-300">
@@ -203,7 +203,7 @@ export default function App() {
       />
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 lg:pl-64 h-screen max-h-screen overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 lg:pl-64 h-[100dvh] max-h-[100dvh] overflow-hidden">
         {/* Top Header */}
         <Header
           title={pageTitles[currentTab] || 'Farm Management'}
@@ -216,8 +216,8 @@ export default function App() {
           pendingCount={pendingCount}
         />
 
-        {/* Content body - Zero-scrolling 100vh viewport */}
-        <main className="flex-1 p-2.5 lg:p-3 overflow-hidden flex flex-col min-h-0">
+        {/* Content body - Zero-scrolling on desktop, smooth vertical scroll & horizontal-only table scroll on mobile */}
+        <main className="flex-1 p-2 sm:p-2.5 lg:p-3 overflow-y-auto overflow-x-hidden lg:overflow-hidden flex flex-col min-h-0">
           <ErrorBoundary>
             {currentTab === 'dashboard' && (
               <DashboardPage

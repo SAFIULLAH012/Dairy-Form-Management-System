@@ -115,7 +115,7 @@ export const RemindersPage: React.FC<RemindersPageProps> = ({ onNavigateToModule
   const inputCls = 'w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38]/20 outline-none text-xs text-[#202923]';
 
   return (
-    <div className="h-full flex flex-col overflow-hidden gap-2.5 animate-in fade-in duration-150">
+    <div className="min-h-full lg:h-full flex flex-col overflow-y-auto overflow-x-hidden lg:overflow-hidden gap-2.5 animate-in fade-in duration-150">
       {/* Toolbar */}
       <div className="shrink-0 bg-white p-3.5 rounded-[18px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
