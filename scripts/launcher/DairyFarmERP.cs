@@ -139,10 +139,20 @@ namespace DairyFarmERP
                 return false;
             }
 
+            string serverCjs = Path.Combine(baseDir, "server.cjs");
             string serverScript = Path.Combine(baseDir, "node_modules", "tsx", "dist", "cli.mjs");
             string serverTs = Path.Combine(baseDir, "server.ts");
 
-            if (!File.Exists(serverScript) || !File.Exists(serverTs))
+            string launchArgs;
+            if (File.Exists(serverCjs))
+            {
+                launchArgs = "\"" + serverCjs + "\"";
+            }
+            else if (File.Exists(serverScript) && File.Exists(serverTs))
+            {
+                launchArgs = "\"" + serverScript + "\" \"" + serverTs + "\"";
+            }
+            else
             {
                 MessageBox.Show(
                     "Application files are missing from:\n" + baseDir,
@@ -156,7 +166,7 @@ namespace DairyFarmERP
             ProcessStartInfo psi = new ProcessStartInfo
             {
                 FileName = nodePath,
-                Arguments = "\"" + serverScript + "\" \"" + serverTs + "\"",
+                Arguments = launchArgs,
                 WorkingDirectory = baseDir,
                 CreateNoWindow = true,
                 UseShellExecute = false,
@@ -164,6 +174,7 @@ namespace DairyFarmERP
             };
             psi.EnvironmentVariables["PORT"] = PORT.ToString();
             psi.EnvironmentVariables["NODE_ENV"] = "production";
+            psi.EnvironmentVariables["NODE_SKIP_PLATFORM_CHECK"] = "1";
 
             // Free port 3001 if occupied by an unresponsive or orphan process
             FreePortIfOccupied(PORT);

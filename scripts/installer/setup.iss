@@ -26,6 +26,8 @@ WizardStyle=modern
 PrivilegesRequired=lowest
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#MyAppIcon}
+; Support Windows 7 RTM (without SP1) and later
+MinVersion=6.1
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -36,9 +38,11 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 ; Primary executable and icons
 Source: "..\..\DairyFarmERP.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\DairyFarmERP.exe.config"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\ba-farm.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\app-icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\server.ts"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\server.cjs"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\package.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\USER_GUIDE.md"; DestDir: "{app}"; Flags: ignoreversion
@@ -58,8 +62,8 @@ Source: "..\..\src\*"; DestDir: "{app}\src"; Flags: ignoreversion recursesubdirs
 ; Scripts and utilities
 Source: "..\..\scripts\*"; DestDir: "{app}\scripts"; Flags: ignoreversion recursesubdirs createallsubdirs
 
-; Node modules dependencies
-Source: "..\..\node_modules\*"; DestDir: "{app}\node_modules"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Node modules dependencies (exclude Android Gradle build transforms & Vite dev cache to avoid MAX_PATH)
+Source: "..\..\node_modules\*"; DestDir: "{app}\node_modules"; Excludes: "@capacitor\android\capacitor\build\*,\@capacitor\share\android\build\*,\.vite\*,\.vite-temp\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppIcon}"

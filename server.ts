@@ -6,8 +6,8 @@ import { AppContainer } from './src/server/container.ts';
 import { createApp } from './src/server/app.ts';
 import { logger } from './src/server/logger.ts';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const _filename = typeof __filename !== 'undefined' ? __filename : fileURLToPath(import.meta.url);
+const _dirname = typeof __dirname !== 'undefined' ? __dirname : path.dirname(_filename);
 
 export async function startServer() {
   const PORT = Number(process.env.PORT) || 3001;
@@ -23,9 +23,9 @@ export async function startServer() {
   // Explicitly serve sql-wasm.wasm with correct binary MIME type
   app.get('/sql-wasm.wasm', (_req, res) => {
     const wasmPaths = [
-      path.resolve(__dirname, 'public', 'sql-wasm.wasm'),
-      path.resolve(__dirname, 'dist', 'sql-wasm.wasm'),
-      path.resolve(__dirname, 'node_modules', 'sql.js', 'dist', 'sql-wasm.wasm'),
+      path.resolve(_dirname, 'public', 'sql-wasm.wasm'),
+      path.resolve(_dirname, 'dist', 'sql-wasm.wasm'),
+      path.resolve(_dirname, 'node_modules', 'sql.js', 'dist', 'sql-wasm.wasm'),
     ];
     for (const p of wasmPaths) {
       if (fs.existsSync(p)) {
@@ -37,7 +37,7 @@ export async function startServer() {
   });
 
   // 3. Mount Static Assets / Vite Middleware
-  const distPath = path.resolve(__dirname, 'dist');
+  const distPath = path.resolve(_dirname, 'dist');
   const hasDist = fs.existsSync(path.resolve(distPath, 'index.html'));
   const isViteDev = process.env.VITE_DEV === 'true' || (process.env.NODE_ENV === 'development' && !hasDist);
 
@@ -51,7 +51,7 @@ export async function startServer() {
     app.use('*', async (req, res, next) => {
       try {
         const url = req.originalUrl;
-        let template = fs.readFileSync(path.resolve(__dirname, 'index.html'), 'utf-8');
+        let template = fs.readFileSync(path.resolve(_dirname, 'index.html'), 'utf-8');
         template = await vite.transformIndexHtml(url, template);
         res.status(200).set({ 'Content-Type': 'text/html' }).end(template);
       } catch (e) {
@@ -88,7 +88,7 @@ export async function startServer() {
 }
 
 // Direct execution entry (when launched as script)
-const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === __filename;
+const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === _filename;
 if (isDirectRun || !process.argv[1]) {
   startServer().catch((err) => {
     logger.error('Fatal error starting Dairy Farm ERP server:', err);

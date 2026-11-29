@@ -23,10 +23,13 @@ if (-not (Test-Path $runtimeNode)) {
     Write-Host "1. Bundled portable node.exe verified." -ForegroundColor Green
 }
 
-# 2. Build Frontend Production Assets
+# 2. Build Frontend Production Assets & Bundle Backend for Win7/10/11
 Write-Host "2. Building Vite production bundle..." -ForegroundColor Yellow
 Set-Location $baseDir
 npm run build
+
+Write-Host "2b. Bundling backend server.cjs with esbuild..." -ForegroundColor Yellow
+npx esbuild server.ts --bundle --platform=node --format=cjs --outfile=server.cjs --external:sql.js --external:express --external:vite
 
 # 3. Compile Native Windows Launcher
 Write-Host "3. Compiling DairyFarmERP.exe with embedded circular cow icon..." -ForegroundColor Yellow
