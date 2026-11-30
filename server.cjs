@@ -4513,6 +4513,42 @@ var AuditBackupService = class {
             errors.push(`milkTotal ${item.id}: ${e.message}`);
           }
         }
+        const byDate = {};
+        for (const item of data.milkTotals) {
+          const d = item.date;
+          if (!byDate[d]) byDate[d] = { morning: 0, evening: 0, other: 0, fat: [], snf: [], count: 0 };
+          const litres = item.totalLitres ?? 0;
+          const shift = (item.shift || "").toLowerCase();
+          if (shift === "morning" || shift === "am") byDate[d].morning += litres;
+          else if (shift === "evening" || shift === "pm") byDate[d].evening += litres;
+          else byDate[d].other += litres;
+          if (item.fatPercent != null) byDate[d].fat.push(item.fatPercent);
+          if (item.snfPercent != null) byDate[d].snf.push(item.snfPercent);
+          byDate[d].count++;
+        }
+        for (const [date, agg] of Object.entries(byDate)) {
+          const existing = await this.milkRepo.findDailyTotal(date).catch(() => null);
+          if (existing) continue;
+          const totalLitres = agg.morning + agg.evening + agg.other;
+          const avgFat = agg.fat.length ? agg.fat.reduce((a, b) => a + b, 0) / agg.fat.length : null;
+          const avgSnf = agg.snf.length ? agg.snf.reduce((a, b) => a + b, 0) / agg.snf.length : null;
+          try {
+            await this.milkRepo.upsertDailyTotal({
+              date,
+              totalLitres,
+              morningLitres: agg.morning,
+              eveningLitres: agg.evening,
+              otherLitres: agg.other,
+              avgFatPercent: avgFat ?? void 0,
+              avgSnfPercent: avgSnf ?? void 0,
+              milkingCows: 0,
+              mode: "total",
+              updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+            });
+          } catch (e) {
+            errors.push(`milkTotalMigrate ${date}: ${e.message}`);
+          }
+        }
       }
       if (Array.isArray(data.milkIndividuals)) {
         const grouped = {};
@@ -4527,6 +4563,40 @@ var AuditBackupService = class {
             await this.milkRepo.saveIndividualEntries(date, shift, items);
           } catch (e) {
             errors.push(`milkIndividuals ${key}: ${e.message}`);
+          }
+        }
+        const byAnimalDate = {};
+        for (const item of data.milkIndividuals) {
+          const key2 = `${item.date}__${item.animalId || item.animal_id || ""}`;
+          if (!byAnimalDate[key2]) byAnimalDate[key2] = { morning: 0, evening: 0, other: 0 };
+          const litres = item.litres ?? item.totalLitres ?? 0;
+          const shift = (item.shift || "").toLowerCase();
+          if (shift === "morning" || shift === "am") byAnimalDate[key2].morning += litres;
+          else if (shift === "evening" || shift === "pm") byAnimalDate[key2].evening += litres;
+          else byAnimalDate[key2].other += litres;
+        }
+        const indivGrouped = {};
+        for (const [k, agg] of Object.entries(byAnimalDate)) {
+          const [date2, animalId2] = k.split("__");
+          if (!animalId2) continue;
+          if (!indivGrouped[date2]) indivGrouped[date2] = [];
+          indivGrouped[date2].push({
+            date: date2,
+            animalId: animalId2,
+            morningLitres: agg.morning,
+            eveningLitres: agg.evening,
+            otherLitres: agg.other,
+            totalLitres: agg.morning + agg.evening + agg.other,
+            updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+          });
+        }
+        for (const [date2, entries2] of Object.entries(indivGrouped)) {
+          try {
+            const existingIndiv = await this.milkRepo.listIndividualDaily(date2);
+            if (existingIndiv.length > 0) continue;
+            await this.milkRepo.upsertIndividualDailyBatch(date2, entries2);
+          } catch (e) {
+            errors.push(`milkIndivMigrate ${date2}: ${e.message}`);
           }
         }
       }
