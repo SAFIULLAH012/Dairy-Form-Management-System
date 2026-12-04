@@ -95,6 +95,16 @@ export const api = {
     }
   },
 
+  async deleteAnimal(id: string) {
+    try {
+      return await fetchJson<any>(`/api/animals/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+    } catch {
+      return getLocalApp().deleteAnimal(id);
+    }
+  },
+
   async markSold(id: string, data: { saleDate: string; buyer: string; salePrice: number; notes?: string }) {
     try {
       return await fetchJson<any>(`/api/animals/${encodeURIComponent(id)}/sold`, {
@@ -201,6 +211,28 @@ export const api = {
     }
   },
 
+  async updateDailyMilk(date: string, data: any) {
+    try {
+      return await fetchJson<any>(`/api/milk/daily/${encodeURIComponent(date)}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      });
+    } catch {
+      return getLocalApp().updateDailyMilk(date, data);
+    }
+  },
+
+  async updateIndividualDailyMilk(date: string, animalId: string, data: { morningLitres: number; eveningLitres: number; otherLitres: number }) {
+    try {
+      return await fetchJson<any>('/api/milk/individual-daily', {
+        method: 'PUT',
+        body: JSON.stringify({ date, animalId, ...data }),
+      });
+    } catch {
+      return getLocalApp().updateIndividualDailyMilk(date, animalId, data);
+    }
+  },
+
   async unlockMilkShift(date: string, shift: string, reason: string) {
     // No-op in daily-grain architecture
     try {
@@ -232,14 +264,23 @@ export const api = {
     }
   },
 
-  async saveMilkIndividual(date: string, shift: string, entries: any[], fatPercent?: number, snfPercent?: number) {
+  async saveMilkIndividual(
+    date: string,
+    shift: string,
+    entries: any[],
+    fatPercent?: number,
+    snfPercent?: number,
+    lr?: number,
+    calculatedRate?: number,
+    calculatedAmount?: number
+  ) {
     try {
       return await fetchJson<any>('/api/milk/individual', {
         method: 'POST',
-        body: JSON.stringify({ date, shift, entries, fatPercent, snfPercent }),
+        body: JSON.stringify({ date, shift, entries, fatPercent, lr, snfPercent, calculatedRate, calculatedAmount }),
       });
     } catch {
-      return getLocalApp().saveMilkIndividual(date, shift, entries, fatPercent, snfPercent);
+      return getLocalApp().saveMilkIndividual(date, shift, entries, fatPercent, snfPercent, lr, calculatedRate, calculatedAmount);
     }
   },
 
@@ -799,14 +840,14 @@ export const api = {
     }
   },
 
-  async restoreBackup(payload: any) {
+  async restoreBackup(payload: any, mode: 'merge' | 'replace' = 'merge') {
     try {
       return await fetchJson<any>('/api/backup/restore', {
         method: 'POST',
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ payload, mode }),
       });
     } catch {
-      return getLocalApp().restoreBackup(payload);
+      return getLocalApp().restoreBackup(payload, mode);
     }
   },
 

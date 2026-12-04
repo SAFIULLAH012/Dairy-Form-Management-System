@@ -166,7 +166,7 @@ export const RemindersPage: React.FC<RemindersPageProps> = ({ onNavigateToModule
       </div>
 
       {/* KPI Cards */}
-      <div className="shrink-0 grid grid-cols-4 gap-2.5">
+      <div className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         {[
           {
             label: 'Pending Tasks',

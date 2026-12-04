@@ -18,9 +18,11 @@ export interface AnimalIdentifier {
 
 export interface Animal {
   id: string; // Internal unique ID (e.g., C-001)
+  name?: string; // Optional cow name
   cowNumber?: string;
   tag1?: string;
   tag2?: string;
+  origin?: 'Purchased' | 'Farm Born';
   sex: Gender;
   dob: string; // YYYY-MM-DD (Authoritative for age calculation)
   breed: string;
@@ -83,7 +85,10 @@ export interface MilkDailyTotal {
   otherLitres: number;      // any extra shift
   shiftBreakdown?: Record<string, number>; // dynamic shift-by-name totals
   avgFatPercent?: number;   // weighted average across all shift litres
+  avgLr?: number;           // weighted average Lactometer Reading
   avgSnfPercent?: number;
+  calculatedRate?: number;  // effective rate per liter from active formula
+  calculatedAmount?: number; // total calculated milk value
   milkingCows: number;      // active milking cow count that day
   mode: 'total' | 'individual';
   notes?: string;
@@ -102,7 +107,10 @@ export interface MilkIndividualDaily {
   otherLitres: number;
   shiftBreakdown?: Record<string, number>; // dynamic shift-by-name totals
   avgFatPercent?: number;
+  avgLr?: number;
   avgSnfPercent?: number;
+  calculatedRate?: number;
+  calculatedAmount?: number;
   reason?: string;           // last recorded reason (Sick, Dry, etc.)
   notes?: string;
   updatedAt: string;
@@ -132,7 +140,10 @@ export interface MilkTotalEntry {
   shift: string; // Morning, Afternoon, Evening
   totalLitres: number;
   fatPercent?: number;
+  lr?: number;
   snfPercent?: number;
+  calculatedRate?: number;
+  calculatedAmount?: number;
   mode: 'total' | 'individual';
   locked: boolean;
   notes?: string;
@@ -156,7 +167,10 @@ export interface MilkIndividualEntry {
   animalId: string;
   litres: number;
   fatPercent?: number;
+  lr?: number;
   snfPercent?: number;
+  calculatedRate?: number;
+  calculatedAmount?: number;
   reason: MilkZeroReason;
   notes?: string;
   createdAt: string;
@@ -444,6 +458,16 @@ export interface FarmSettings {
   defaultMilkShifts: string[];
   reminderMinutes: number;
   lowStockHorizonDays: number;
+  // Configurable SNF & Milk Price Formulas
+  snfLrDivisor?: number;              // default 4
+  snfFatMultiplier?: number;          // default 0.21
+  snfConstant?: number;               // default 0.36
+  milkPriceFormulaType?: 'base_only' | 'fat_snf_multiplier' | 'ts_rate' | 'custom';
+  milkPriceBaseRate?: number;         // default 150
+  milkPriceFatMultiplier?: number;    // per 1% fat
+  milkPriceSnfMultiplier?: number;    // per 1% snf
+  milkPriceTsRate?: number;           // rate per TS% (Fat + SNF)
+  milkPriceCustomExpression?: string; // e.g. "({base_rate} + ({fat} * 10) + ({snf} * 5)) * {liters}"
   updatedAt: string;
 }
 

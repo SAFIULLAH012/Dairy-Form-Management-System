@@ -51,9 +51,11 @@ import {
 function mapAnimalRow(r: any): Animal {
   return {
     id: r.id,
+    name: r.name ?? undefined,
     cowNumber: r.cow_number,
     tag1: r.tag1,
     tag2: r.tag2,
+    origin: r.origin ?? (r.purchase_price || r.purchase_date || r.supplier ? 'Purchased' : 'Farm Born'),
     sex: r.sex,
     dob: r.dob,
     breed: r.breed,
@@ -149,16 +151,18 @@ export class SQLiteAnimalRepository implements IAnimalRepository {
     const status = a.status || 'Active';
     this.db.run(
       `INSERT INTO animals (
-        id, cow_number, tag1, tag2, sex, dob, breed, group_name, stage, repro_status,
+        id, name, cow_number, tag1, tag2, origin, sex, dob, breed, group_name, stage, repro_status,
         milk_status, status, purchase_date, purchase_price, supplier, notes, photo_url,
         dam_id, sire_id, birth_weight, weaning_date, sale_date, sale_price, buyer,
         death_date, death_reason, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         a.id,
+        a.name ?? null,
         a.cowNumber,
         a.tag1,
         a.tag2,
+        a.origin ?? (a.purchasePrice || a.purchaseDate || a.supplier ? 'Purchased' : 'Farm Born'),
         a.sex,
         a.dob,
         a.breed,
@@ -192,16 +196,18 @@ export class SQLiteAnimalRepository implements IAnimalRepository {
     this.assertUniqueTag(a.id, a.tag1, a.cowNumber, a.id);
     this.db.run(
       `UPDATE animals SET
-        cow_number = ?, tag1 = ?, tag2 = ?, sex = ?, dob = ?, breed = ?, group_name = ?,
+        name = ?, cow_number = ?, tag1 = ?, tag2 = ?, origin = ?, sex = ?, dob = ?, breed = ?, group_name = ?,
         stage = ?, repro_status = ?, milk_status = ?, status = ?, purchase_date = ?,
         purchase_price = ?, supplier = ?, notes = ?, photo_url = ?, dam_id = ?, sire_id = ?,
         birth_weight = ?, weaning_date = ?, sale_date = ?, sale_price = ?, buyer = ?,
         death_date = ?, death_reason = ?, updated_at = ?
        WHERE id = ?`,
       [
+        a.name ?? null,
         a.cowNumber,
         a.tag1,
         a.tag2,
+        a.origin ?? null,
         a.sex,
         a.dob,
         a.breed,
@@ -314,20 +320,23 @@ export class SQLiteMilkRepository implements IMilkRepository {
     this.db.run(
       `INSERT INTO milk_daily_totals
          (date, total_litres, morning_litres, evening_litres, other_litres, shift_breakdown,
-          avg_fat_percent, avg_snf_percent, milking_cows, mode, notes, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          avg_fat_percent, avg_lr, avg_snf_percent, calculated_rate, calculated_amount, milking_cows, mode, notes, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(date) DO UPDATE SET
-         total_litres    = excluded.total_litres,
-         morning_litres  = excluded.morning_litres,
-         evening_litres  = excluded.evening_litres,
-         other_litres    = excluded.other_litres,
-         shift_breakdown = excluded.shift_breakdown,
-         avg_fat_percent = excluded.avg_fat_percent,
-         avg_snf_percent = excluded.avg_snf_percent,
-         milking_cows    = excluded.milking_cows,
-         mode            = excluded.mode,
-         notes           = excluded.notes,
-         updated_at      = excluded.updated_at`,
+         total_litres      = excluded.total_litres,
+         morning_litres    = excluded.morning_litres,
+         evening_litres    = excluded.evening_litres,
+         other_litres      = excluded.other_litres,
+         shift_breakdown   = excluded.shift_breakdown,
+         avg_fat_percent   = excluded.avg_fat_percent,
+         avg_lr            = excluded.avg_lr,
+         avg_snf_percent   = excluded.avg_snf_percent,
+         calculated_rate   = excluded.calculated_rate,
+         calculated_amount = excluded.calculated_amount,
+         milking_cows      = excluded.milking_cows,
+         mode              = excluded.mode,
+         notes             = excluded.notes,
+         updated_at        = excluded.updated_at`,
       [
         daily.date,
         daily.totalLitres,
@@ -336,7 +345,10 @@ export class SQLiteMilkRepository implements IMilkRepository {
         daily.otherLitres,
         breakdownJson,
         daily.avgFatPercent ?? null,
+        daily.avgLr ?? null,
         daily.avgSnfPercent ?? null,
+        daily.calculatedRate ?? null,
+        daily.calculatedAmount ?? null,
         daily.milkingCows,
         daily.mode,
         daily.notes ?? null,
@@ -363,19 +375,22 @@ export class SQLiteMilkRepository implements IMilkRepository {
       this.db.run(
         `INSERT INTO milk_individual_daily
            (date, animal_id, total_litres, morning_litres, evening_litres, other_litres, shift_breakdown,
-            avg_fat_percent, avg_snf_percent, reason, notes, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            avg_fat_percent, avg_lr, avg_snf_percent, calculated_rate, calculated_amount, reason, notes, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(date, animal_id) DO UPDATE SET
-           total_litres    = excluded.total_litres,
-           morning_litres  = excluded.morning_litres,
-           evening_litres  = excluded.evening_litres,
-           other_litres    = excluded.other_litres,
-           shift_breakdown = excluded.shift_breakdown,
-           avg_fat_percent = excluded.avg_fat_percent,
-           avg_snf_percent = excluded.avg_snf_percent,
-           reason          = excluded.reason,
-           notes           = excluded.notes,
-           updated_at      = excluded.updated_at`,
+           total_litres      = excluded.total_litres,
+           morning_litres    = excluded.morning_litres,
+           evening_litres    = excluded.evening_litres,
+           other_litres      = excluded.other_litres,
+           shift_breakdown   = excluded.shift_breakdown,
+           avg_fat_percent   = excluded.avg_fat_percent,
+           avg_lr            = excluded.avg_lr,
+           avg_snf_percent   = excluded.avg_snf_percent,
+           calculated_rate   = excluded.calculated_rate,
+           calculated_amount = excluded.calculated_amount,
+           reason            = excluded.reason,
+           notes             = excluded.notes,
+           updated_at        = excluded.updated_at`,
         [
           date,
           e.animalId,
@@ -385,7 +400,10 @@ export class SQLiteMilkRepository implements IMilkRepository {
           e.otherLitres,
           breakdownJson,
           e.avgFatPercent ?? null,
+          e.avgLr ?? null,
           e.avgSnfPercent ?? null,
+          e.calculatedRate ?? null,
+          e.calculatedAmount ?? null,
           e.reason ?? null,
           e.notes ?? null,
           updatedAt,
@@ -440,35 +458,41 @@ export class SQLiteMilkRepository implements IMilkRepository {
 
   private _mapDailyTotalRow(r: any): MilkDailyTotal {
     return {
-      date:           r.date,
-      totalLitres:    r.total_litres,
-      morningLitres:  r.morning_litres,
-      eveningLitres:  r.evening_litres,
-      otherLitres:    r.other_litres,
-      shiftBreakdown: this._parseBreakdown(r.shift_breakdown),
-      avgFatPercent:  r.avg_fat_percent ?? undefined,
-      avgSnfPercent:  r.avg_snf_percent ?? undefined,
-      milkingCows:    r.milking_cows ?? 0,
-      mode:           r.mode ?? 'total',
-      notes:          r.notes ?? undefined,
-      updatedAt:      r.updated_at,
+      date:             r.date,
+      totalLitres:      r.total_litres,
+      morningLitres:    r.morning_litres,
+      eveningLitres:    r.evening_litres,
+      otherLitres:      r.other_litres,
+      shiftBreakdown:   this._parseBreakdown(r.shift_breakdown),
+      avgFatPercent:    r.avg_fat_percent ?? undefined,
+      avgLr:            r.avg_lr ?? undefined,
+      avgSnfPercent:    r.avg_snf_percent ?? undefined,
+      calculatedRate:   r.calculated_rate ?? undefined,
+      calculatedAmount: r.calculated_amount ?? undefined,
+      milkingCows:      r.milking_cows ?? 0,
+      mode:             r.mode ?? 'total',
+      notes:            r.notes ?? undefined,
+      updatedAt:        r.updated_at,
     };
   }
 
   private _mapIndividualDailyRow(r: any): MilkIndividualDaily {
     return {
-      date:           r.date,
-      animalId:       r.animal_id,
-      totalLitres:    r.total_litres,
-      morningLitres:  r.morning_litres,
-      eveningLitres:  r.evening_litres,
-      otherLitres:    r.other_litres,
-      shiftBreakdown: this._parseBreakdown(r.shift_breakdown),
-      avgFatPercent:  r.avg_fat_percent ?? undefined,
-      avgSnfPercent:  r.avg_snf_percent ?? undefined,
-      reason:         r.reason ?? undefined,
-      notes:          r.notes ?? undefined,
-      updatedAt:      r.updated_at,
+      date:             r.date,
+      animalId:         r.animal_id,
+      totalLitres:      r.total_litres,
+      morningLitres:    r.morning_litres,
+      eveningLitres:    r.evening_litres,
+      otherLitres:      r.other_litres,
+      shiftBreakdown:   this._parseBreakdown(r.shift_breakdown),
+      avgFatPercent:    r.avg_fat_percent ?? undefined,
+      avgLr:            r.avg_lr ?? undefined,
+      avgSnfPercent:    r.avg_snf_percent ?? undefined,
+      calculatedRate:   r.calculated_rate ?? undefined,
+      calculatedAmount: r.calculated_amount ?? undefined,
+      reason:           r.reason ?? undefined,
+      notes:            r.notes ?? undefined,
+      updatedAt:        r.updated_at,
     };
   }
 
@@ -1653,6 +1677,14 @@ export class SQLiteSettingsRepository implements ISettingsRepository {
     if (!r) {
       throw new Error('Farm settings not initialized');
     }
+    let formulas: Record<string, any> = {};
+    if (r.milk_formulas_json) {
+      try {
+        formulas = JSON.parse(r.milk_formulas_json) || {};
+      } catch {
+        formulas = {};
+      }
+    }
     return {
       id: r.id,
       farmName: r.farm_name,
@@ -1671,17 +1703,37 @@ export class SQLiteSettingsRepository implements ISettingsRepository {
       defaultMilkShifts: JSON.parse(r.default_milk_shifts || '[]'),
       reminderMinutes: r.reminder_minutes,
       lowStockHorizonDays: r.low_stock_horizon_days,
+      snfLrDivisor: formulas.snfLrDivisor ?? 4,
+      snfFatMultiplier: formulas.snfFatMultiplier ?? 0.21,
+      snfConstant: formulas.snfConstant ?? 0.36,
+      milkPriceFormulaType: formulas.milkPriceFormulaType ?? 'base_only',
+      milkPriceBaseRate: formulas.milkPriceBaseRate ?? 150,
+      milkPriceFatMultiplier: formulas.milkPriceFatMultiplier ?? 0,
+      milkPriceSnfMultiplier: formulas.milkPriceSnfMultiplier ?? 0,
+      milkPriceTsRate: formulas.milkPriceTsRate ?? 0,
+      milkPriceCustomExpression: formulas.milkPriceCustomExpression ?? '{base_rate} * {liters}',
       updatedAt: r.updated_at,
     };
   }
 
   async saveSettings(s: FarmSettings): Promise<FarmSettings> {
+    const formulasJson = JSON.stringify({
+      snfLrDivisor: s.snfLrDivisor ?? 4,
+      snfFatMultiplier: s.snfFatMultiplier ?? 0.21,
+      snfConstant: s.snfConstant ?? 0.36,
+      milkPriceFormulaType: s.milkPriceFormulaType ?? 'base_only',
+      milkPriceBaseRate: s.milkPriceBaseRate ?? 150,
+      milkPriceFatMultiplier: s.milkPriceFatMultiplier ?? 0,
+      milkPriceSnfMultiplier: s.milkPriceSnfMultiplier ?? 0,
+      milkPriceTsRate: s.milkPriceTsRate ?? 0,
+      milkPriceCustomExpression: s.milkPriceCustomExpression ?? '{base_rate} * {liters}',
+    });
     this.db.run(
       `INSERT OR REPLACE INTO farm_settings (
         id, farm_name, farm_address, phone, email, logo_url, currency, date_format, time_format,
         weight_unit, milk_unit, feed_unit, timezone, default_payment_terms_days,
-        default_milk_shifts, reminder_minutes, low_stock_horizon_days, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        default_milk_shifts, reminder_minutes, low_stock_horizon_days, milk_formulas_json, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         s.id || 'default',
         s.farmName || 'BA Dairy Farm',
@@ -1700,6 +1752,7 @@ export class SQLiteSettingsRepository implements ISettingsRepository {
         JSON.stringify(s.defaultMilkShifts || ['Morning', 'Evening']),
         s.reminderMinutes ?? 15,
         s.lowStockHorizonDays ?? 7,
+        formulasJson,
         s.updatedAt || new Date().toISOString(),
       ]
     );

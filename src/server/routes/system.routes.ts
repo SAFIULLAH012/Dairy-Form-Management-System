@@ -51,14 +51,16 @@ export function createSystemRoutes(container: AppContainer): Router {
 
   router.post('/backup/restore', async (req: Request, res: Response) => {
     try {
-      const validation = auditBackupService.validateBackupFile(req.body);
+      const payload = req.body?.payload ?? req.body;
+      const mode = req.body?.mode === 'replace' ? 'replace' : 'merge';
+      const validation = auditBackupService.validateBackupFile(payload);
       if (!validation.isValid) {
         return res.status(400).json({
           error: 'Backup file validation failed.',
           details: validation.errors,
         });
       }
-      const result = await auditBackupService.restoreFromBackup(req.body);
+      const result = await auditBackupService.restoreFromBackup(payload, { mode });
       res.json({
         success: true,
         message: 'Backup restored successfully.',

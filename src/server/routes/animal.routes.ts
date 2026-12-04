@@ -50,6 +50,15 @@ export function createAnimalRoutes(container: AppContainer): Router {
     }
   });
 
+  router.delete('/:id', async (req: Request, res: Response) => {
+    try {
+      await container.repos.animal.purgeAnimalCompletely(req.params.id);
+      res.json({ success: true, id: req.params.id });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
   router.post('/:id/sold', async (req: Request, res: Response) => {
     try {
       const { saleDate, buyer, salePrice, notes } = req.body;

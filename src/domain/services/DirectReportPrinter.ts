@@ -5,6 +5,9 @@
  */
 import { api } from '../../api/api.ts';
 import { calculateAge, addDays } from '../calculations.ts';
+import { Capacitor } from '@capacitor/core';
+import { jsPDF } from 'jspdf';
+import { Share } from '@capacitor/share';
 
 function fmt(n: number, dec = 0) {
   return n?.toLocaleString('en-PK', { minimumFractionDigits: dec, maximumFractionDigits: dec }) ?? '0';
@@ -13,7 +16,101 @@ function fmtRs(n: number) {
   return 'Rs. ' + fmt(n, 0);
 }
 
-function printHtmlViaIframe(html: string) {
+function generatePdfFromHtml(html: string): jsPDF {
+  const parser = new DOMParser();
+  const parsed = parser.parseFromString(html, 'text/html');
+  const title = parsed.querySelector('title')?.textContent?.trim() || 'BA Farm Report';
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+  let y = 14;
+  const pageHeight = 282;
+  const ensureSpace = (needed = 8) => {
+    if (y + needed > pageHeight) {
+      doc.addPage();
+      y = 14;
+    }
+  };
+
+  doc.setFillColor(16, 59, 42);
+  doc.rect(10, 10, 190, 14, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(13);
+  doc.text(title.slice(0, 75), 14, 19);
+  y = 30;
+  doc.setTextColor(30, 30, 30);
+
+  // Extract KPI cards if any
+  const cards = Array.from(parsed.querySelectorAll('.card'));
+  if (cards.length > 0) {
+    doc.setFontSize(9);
+    const summaryText = cards
+      .map(c => {
+        const lbl = c.querySelector('.lbl')?.textContent?.trim() || '';
+        const val = c.querySelector('.val')?.textContent?.trim() || '';
+        return lbl && val ? `${lbl}: ${val}` : '';
+      })
+      .filter(Boolean)
+      .join('  |  ');
+    if (summaryText) {
+      const lines = doc.splitTextToSize(summaryText, 186);
+      ensureSpace(lines.length * 5 + 4);
+      doc.text(lines, 12, y);
+      y += lines.length * 5 + 4;
+    }
+  }
+
+  // Extract tables cleanly
+  const tables = Array.from(parsed.querySelectorAll('table'));
+  for (const tbl of tables) {
+    const rows = Array.from(tbl.querySelectorAll('tr'));
+    for (let rIdx = 0; rIdx < rows.length; rIdx++) {
+      const cells = Array.from(rows[rIdx].querySelectorAll('th, td')).map(
+        td => (td.textContent || '').replace(/\s+/g, ' ').trim()
+      );
+      if (cells.length === 0) continue;
+      const isHeader = rows[rIdx].querySelectorAll('th').length > 0;
+      doc.setFontSize(isHeader ? 8.5 : 8);
+      const rowText = cells.join('  |  ');
+      const wrapped = doc.splitTextToSize(rowText, 186);
+      ensureSpace(wrapped.length * 4.5 + 2);
+      if (isHeader) {
+        doc.setFillColor(240, 245, 242);
+        doc.rect(10, y - 3.5, 190, wrapped.length * 4.5 + 1.5, 'F');
+      }
+      doc.text(wrapped, 12, y);
+      y += wrapped.length * 4.5 + 1.5;
+    }
+    y += 4;
+  }
+
+  return doc;
+}
+
+async function printHtmlViaIframe(html: string) {
+  const isAndroid = Capacitor.isNativePlatform() || /Android/i.test(navigator.userAgent);
+  if (isAndroid) {
+    try {
+      const pdf = generatePdfFromHtml(html);
+      const filename = `BA_Farm_Report_${new Date().toISOString().slice(0, 10)}.pdf`;
+      pdf.save(filename);
+      if (Capacitor.isNativePlatform()) {
+        const textSummary = new DOMParser()
+          .parseFromString(html, 'text/html')
+          .body.textContent?.replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 1500);
+        await Share.share({
+          title: 'BA Farm Report',
+          text: textSummary || 'BA Farm Report generated.',
+          dialogTitle: 'Share / Print Farm Report',
+        }).catch(() => {});
+      }
+      return;
+    } catch (err) {
+      console.warn('Android PDF export fallback failed, trying window.print:', err);
+    }
+  }
+
   let frame = document.getElementById('direct-print-frame') as HTMLIFrameElement | null;
   if (!frame) {
     frame = document.createElement('iframe');

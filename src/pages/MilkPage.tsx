@@ -3,6 +3,7 @@ import { api } from '../api/api.ts';
 import { Modal } from '../components/Modal.tsx';
 import { IndividualMilkModal } from '../components/IndividualMilkModal.tsx';
 import { DirectReportPrinter } from '../domain/services/DirectReportPrinter.ts';
+import { calculateSnfFromLrAndFat, calculateMilkPrice } from '../domain/calculations.ts';
 import {
   Milk,
   Plus,
@@ -17,6 +18,7 @@ import {
   Sun,
   Moon,
   Printer,
+  Pencil,
 } from 'lucide-react';
 
 interface MilkPageProps {
@@ -26,6 +28,7 @@ interface MilkPageProps {
 export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
   const [totalEntries, setTotalEntries] = useState<any[]>([]);
   const [shifts, setShifts] = useState<any[]>([]);
+  const [settings, setSettings] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [fromDate, setFromDate] = useState(
     new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)
@@ -37,6 +40,21 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
   const [showIndividualModal, setShowIndividualModal] = useState(false);
   const [showDetailsModal, setShowDetailsModal] = useState<any | null>(null);
   const [detailRows, setDetailRows] = useState<any[]>([]);
+  const [editingDaily, setEditingDaily] = useState<any | null>(null);
+  const [editDailyForm, setEditDailyForm] = useState({
+    morningLitres: '',
+    eveningLitres: '',
+    otherLitres: '',
+    fatPercent: '',
+    lr: '',
+    notes: '',
+  });
+  const [editingCowRow, setEditingCowRow] = useState<any | null>(null);
+  const [editCowForm, setEditCowForm] = useState({
+    morningLitres: '',
+    eveningLitres: '',
+    otherLitres: '',
+  });
 
   // Total Form
   const [totalForm, setTotalForm] = useState({
@@ -44,19 +62,21 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
     shift: '',
     totalLitres: '',
     fatPercent: '',
-    snfPercent: '',
+    lr: '',
     notes: '',
   });
 
   const loadData = async () => {
     try {
       setLoading(true);
-      const [totals, shiftList] = await Promise.all([
+      const [totals, shiftList, appSettings] = await Promise.all([
         api.getMilkTotals(fromDate, toDate),
         api.getMilkShifts(),
+        api.getSettings().catch(() => null),
       ]);
       setTotalEntries(totals);
       setShifts(shiftList);
+      setSettings(appSettings);
       const active = (shiftList || []).filter((s: any) => s.active !== false);
       if (active.length > 0 && (!totalForm.shift || !active.some((s: any) => s.name === totalForm.shift))) {
         setTotalForm(prev => ({ ...prev, shift: active[0].name }));
@@ -78,6 +98,18 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
     }
   }, [autoOpenNonce]);
 
+  const totalFormLitres = parseFloat(totalForm.totalLitres) || 0;
+  const totalFormFat = parseFloat(totalForm.fatPercent) || 0;
+  const totalFormLr = parseFloat(totalForm.lr) || 0;
+  const totalFormSnf =
+    totalForm.fatPercent !== '' || totalForm.lr !== ''
+      ? calculateSnfFromLrAndFat(totalFormLr, totalFormFat, settings)
+      : 0;
+  const totalFormPrice = calculateMilkPrice(
+    { fat: totalFormFat, lr: totalFormLr, snf: totalFormSnf, liters: totalFormLitres },
+    settings
+  );
+
   const handleSaveTotal = async () => {
     if (!totalForm.totalLitres || parseFloat(totalForm.totalLitres) <= 0) {
       alert('Total litres is required.');
@@ -85,12 +117,16 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
     }
 
     try {
+      const hasQuality = totalForm.fatPercent !== '' || totalForm.lr !== '';
       await api.saveMilkTotal({
         date: totalForm.date,
         shift: totalForm.shift,
         totalLitres: parseFloat(totalForm.totalLitres),
         fatPercent: totalForm.fatPercent ? parseFloat(totalForm.fatPercent) : undefined,
-        snfPercent: totalForm.snfPercent ? parseFloat(totalForm.snfPercent) : undefined,
+        lr: totalForm.lr ? parseFloat(totalForm.lr) : undefined,
+        snfPercent: hasQuality ? totalFormSnf : undefined,
+        calculatedRate: totalFormPrice.ratePerLiter,
+        calculatedAmount: totalFormPrice.totalAmount,
         notes: totalForm.notes,
       });
 
@@ -100,7 +136,7 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
         shift: activeShifts[0]?.name || '',
         totalLitres: '',
         fatPercent: '',
-        snfPercent: '',
+        lr: '',
         notes: '',
       });
       loadData();
@@ -135,6 +171,11 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
   const weightedSnfSum    = snfEntries.reduce((s, e) => s + e.avgSnfPercent * e.totalLitres, 0);
   const weightedSnfVol    = snfEntries.reduce((s, e) => s + e.totalLitres, 0);
   const avgSnf = weightedSnfVol > 0 ? (weightedSnfSum / weightedSnfVol).toFixed(2) : null;
+
+  const lrEntries = totalEntries.filter(e => e.avgLr && e.totalLitres);
+  const weightedLrSum     = lrEntries.reduce((s, e) => s + e.avgLr * e.totalLitres, 0);
+  const weightedLrVol     = lrEntries.reduce((s, e) => s + e.totalLitres, 0);
+  const avgLr = weightedLrVol > 0 ? (weightedLrSum / weightedLrVol).toFixed(1) : null;
 
   // ── Active Shifts (dynamic columns by user-configured shift names) ─────────
   const activeShifts: { id: string; name: string }[] =
@@ -217,7 +258,7 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 shrink-0">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 shrink-0">
         <div className="bg-white rounded-[18px] p-3 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between">
           <div>
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] block">Period Milk Yield</span>
@@ -256,7 +297,17 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
 
         <div className="bg-white rounded-[18px] p-3 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between">
           <div>
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] block">Weighted SNF</span>
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] block">Weighted LR</span>
+            <span className="text-xl font-black text-[#202923] tracking-tight">{avgLr ? avgLr : '—'}</span>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-[#F1FAF5] flex items-center justify-center text-[#124B38] shrink-0">
+            <Sparkles className="w-4 h-4" />
+          </div>
+        </div>
+
+        <div className="bg-white rounded-[18px] p-3 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between col-span-2 sm:col-span-1">
+          <div>
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] block">Auto SNF %</span>
             <span className="text-xl font-black text-[#202923] tracking-tight">{avgSnf ? `${avgSnf}%` : '—'}</span>
           </div>
           <div className="w-9 h-9 rounded-xl bg-[#F0F5FF] flex items-center justify-center text-[#4686D9] shrink-0">
@@ -277,8 +328,8 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
           </span>
         </div>
 
-        <div className="flex-1 overflow-y-auto overflow-x-hidden">
-          <table className={`w-full table-fixed text-left ${tableTextCls} text-[#202923]`}>
+        <div className="flex-1 overflow-y-auto overflow-x-auto">
+          <table className={`w-full min-w-[680px] text-left ${tableTextCls} text-[#202923]`}>
             <thead className={`bg-[#F5F7F6] ${headTextCls} font-extrabold uppercase tracking-wider text-[#77827B] border-b border-[#E7ECE8] sticky top-0 z-10 shadow-2xs`}>
               <tr>
                 <th className={cellPad}>Date</th>
@@ -295,6 +346,10 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
                     </th>
                   );
                 })}
+                <th className={cellPad}>Fat %</th>
+                <th className={cellPad}>LR</th>
+                <th className={cellPad}>SNF %</th>
+                <th className={cellPad}>Value</th>
                 <th className={cellPad}>
                   <span className="flex items-center gap-1"><Users className="w-3 h-3" /> Cows</span>
                 </th>
@@ -305,11 +360,11 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
             <tbody className="divide-y divide-[#E7ECE8]">
               {loading ? (
                 <tr>
-                  <td colSpan={5 + activeShifts.length} className="p-8 text-center text-[#77827B]">Loading…</td>
+                  <td colSpan={9 + activeShifts.length} className="p-8 text-center text-[#77827B]">Loading…</td>
                 </tr>
               ) : totalEntries.length === 0 ? (
                 <tr>
-                  <td colSpan={5 + activeShifts.length} className="p-8 text-center text-[#77827B]">
+                  <td colSpan={9 + activeShifts.length} className="p-8 text-center text-[#77827B]">
                     No milk records found for selected period. Click "Enter Quick Total" or "Individual Cow Milking Grid" to record milk.
                   </td>
                 </tr>
@@ -334,6 +389,20 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
                         </td>
                       );
                     })}
+                    <td className={`${cellPad} font-semibold text-[#202923] whitespace-nowrap`}>
+                      {entry.avgFatPercent != null ? `${Number(entry.avgFatPercent).toFixed(2)}%` : '—'}
+                    </td>
+                    <td className={`${cellPad} font-semibold text-[#202923] whitespace-nowrap`}>
+                      {entry.avgLr != null ? Number(entry.avgLr).toFixed(1) : '—'}
+                    </td>
+                    <td className={`${cellPad} font-semibold text-[#124B38] whitespace-nowrap`}>
+                      {entry.avgSnfPercent != null ? `${Number(entry.avgSnfPercent).toFixed(2)}%` : '—'}
+                    </td>
+                    <td className={`${cellPad} font-bold text-[#124B38] whitespace-nowrap`}>
+                      {entry.calculatedAmount != null
+                        ? `${settings?.currency || 'PKR'} ${Number(entry.calculatedAmount).toLocaleString('en-PK', { maximumFractionDigits: 0 })}`
+                        : '—'}
+                    </td>
                     <td className={`${cellPad} text-[#77827B] font-semibold`}>
                       {entry.milkingCows > 0 ? entry.milkingCows : '—'}
                     </td>
@@ -348,7 +417,24 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
                         {entry.mode === 'individual' ? 'Cow Grid' : 'Quick Batch'}
                       </span>
                     </td>
-                    <td className={`${cellPad} text-right`}>
+                    <td className={`${cellPad} text-right whitespace-nowrap`}>
+                      <button
+                        onClick={() => {
+                          setEditingDaily(entry);
+                          setEditDailyForm({
+                            morningLitres: String(entry.morningLitres ?? 0),
+                            eveningLitres: String(entry.eveningLitres ?? 0),
+                            otherLitres: String(entry.otherLitres ?? 0),
+                            fatPercent: entry.avgFatPercent != null ? String(entry.avgFatPercent) : '',
+                            lr: entry.avgLr != null ? String(entry.avgLr) : '',
+                            notes: entry.notes || '',
+                          });
+                        }}
+                        className="p-1.5 text-[#77827B] hover:text-[#124B38] hover:bg-[#DDF5E9]/50 rounded-lg transition-colors cursor-pointer mr-1"
+                        title="Edit / Correct Daily Milk"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
                       <button
                         onClick={() => handleOpenDetails(entry)}
                         className="p-1.5 text-[#77827B] hover:text-[#124B38] hover:bg-[#DDF5E9]/50 rounded-lg transition-colors cursor-pointer"
@@ -432,7 +518,7 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <div>
               <label className="block text-xs font-bold text-[#202923] mb-1.5">Fat % (Optional)</label>
               <input
@@ -446,18 +532,38 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#202923] mb-1.5">SNF % (Optional)</label>
+              <label className="block text-xs font-bold text-[#202923] mb-1.5">LR (Lactometer)</label>
               <input
                 type="number"
-                step="0.01"
+                step="0.1"
                 min="0"
-                placeholder="e.g. 8.50"
-                value={totalForm.snfPercent}
-                onChange={e => setTotalForm({ ...totalForm, snfPercent: e.target.value })}
+                placeholder="e.g. 28.0"
+                value={totalForm.lr}
+                onChange={e => setTotalForm({ ...totalForm, lr: e.target.value })}
                 className="w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] text-xs font-medium text-[#202923] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38] outline-none"
               />
             </div>
+            <div>
+              <label className="block text-xs font-bold text-[#124B38] mb-1.5">Auto SNF % (Read-Only)</label>
+              <input
+                type="text"
+                readOnly
+                value={totalForm.fatPercent !== '' || totalForm.lr !== '' ? `${totalFormSnf.toFixed(2)}%` : 'Auto'}
+                className="w-full px-3.5 py-2.5 bg-[#F1FAF5] border border-[#DDF5E9] rounded-[14px] text-xs font-black text-[#124B38] outline-none cursor-not-allowed"
+              />
+            </div>
           </div>
+
+          {totalFormLitres > 0 && (
+            <div className="p-3 rounded-[14px] bg-[#F1FAF5] border border-[#DDF5E9] flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[11px] font-bold text-[#124B38]">
+                Calculated Rate: <span className="font-black">{settings?.currency || 'PKR'} {totalFormPrice.ratePerLiter.toFixed(2)} / L</span>
+              </div>
+              <div className="text-xs font-black text-[#124B38]">
+                Total Value: {settings?.currency || 'PKR'} {totalFormPrice.totalAmount.toLocaleString('en-PK', { maximumFractionDigits: 2 })}
+              </div>
+            </div>
+          )}
 
           <div>
             <label className="block text-xs font-bold text-[#202923] mb-1.5">Notes</label>
@@ -525,6 +631,7 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
                         {activeShifts.map(sh => (
                           <th key={sh.id || sh.name} className="px-3 py-2">{sh.name}</th>
                         ))}
+                        <th className="px-3 py-2 text-right">Edit</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#E7ECE8]">
@@ -544,6 +651,22 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
                               </td>
                             );
                           })}
+                          <td className="px-3 py-2 text-right">
+                            <button
+                              onClick={() => {
+                                setEditingCowRow(r);
+                                setEditCowForm({
+                                  morningLitres: String(r.morningLitres ?? 0),
+                                  eveningLitres: String(r.eveningLitres ?? 0),
+                                  otherLitres: String(r.otherLitres ?? 0),
+                                });
+                              }}
+                              className="p-1 text-[#77827B] hover:text-[#124B38] rounded cursor-pointer"
+                              title="Edit Cow Milk"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -565,6 +688,220 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
         onClose={() => setShowIndividualModal(false)}
         onSuccess={loadData}
       />
+
+      {/* Edit / Correct Daily Milk Modal */}
+      <Modal
+        title={`Edit Daily Milk (${editingDaily?.date || ''})`}
+        subtitle="Correct morning, evening, other litres, Fat %, or LR if entered by mistake"
+        isOpen={Boolean(editingDaily)}
+        onClose={() => setEditingDaily(null)}
+        maxWidth="md"
+        footer={
+          <>
+            <button
+              onClick={() => setEditingDaily(null)}
+              className="px-4 py-2 text-xs font-bold text-[#77827B] hover:bg-[#E7ECE8] rounded-xl cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={async () => {
+                if (!editingDaily) return;
+                try {
+                  const m = parseFloat(editDailyForm.morningLitres) || 0;
+                  const ev = parseFloat(editDailyForm.eveningLitres) || 0;
+                  const ot = parseFloat(editDailyForm.otherLitres) || 0;
+                  const tot = m + ev + ot;
+                  const fat = editDailyForm.fatPercent !== '' ? parseFloat(editDailyForm.fatPercent) : undefined;
+                  const lr = editDailyForm.lr !== '' ? parseFloat(editDailyForm.lr) : undefined;
+                  const snf =
+                    fat != null || lr != null
+                      ? calculateSnfFromLrAndFat(lr || 0, fat || 0, settings)
+                      : editingDaily.avgSnfPercent;
+                  const price = calculateMilkPrice(
+                    { fat: fat || 0, lr: lr || 0, snf: snf || 0, liters: tot },
+                    settings
+                  );
+                  await api.updateDailyMilk(editingDaily.date, {
+                    morningLitres: m,
+                    eveningLitres: ev,
+                    otherLitres: ot,
+                    avgFatPercent: fat,
+                    avgLr: lr,
+                    avgSnfPercent: snf,
+                    calculatedRate: price.ratePerLiter,
+                    calculatedAmount: price.totalAmount,
+                    notes: editDailyForm.notes,
+                  });
+                  setEditingDaily(null);
+                  await loadData();
+                } catch (err: any) {
+                  alert(err.message || 'Failed to update daily milk');
+                }
+              }}
+              className="px-5 py-2 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl cursor-pointer"
+            >
+              Save Correction
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block font-bold text-[#202923] mb-1">Morning (L)</label>
+              <input
+                type="number"
+                step="0.1"
+                min="0"
+                value={editDailyForm.morningLitres}
+                onChange={e => setEditDailyForm({ ...editDailyForm, morningLitres: e.target.value })}
+                className="w-full px-3 py-2 border border-[#E7ECE8] rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-[#202923] mb-1">Evening (L)</label>
+              <input
+                type="number"
+                step="0.1"
+                min="0"
+                value={editDailyForm.eveningLitres}
+                onChange={e => setEditDailyForm({ ...editDailyForm, eveningLitres: e.target.value })}
+                className="w-full px-3 py-2 border border-[#E7ECE8] rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-[#202923] mb-1">Other (L)</label>
+              <input
+                type="number"
+                step="0.1"
+                min="0"
+                value={editDailyForm.otherLitres}
+                onChange={e => setEditDailyForm({ ...editDailyForm, otherLitres: e.target.value })}
+                className="w-full px-3 py-2 border border-[#E7ECE8] rounded-xl"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block font-bold text-[#202923] mb-1">Fat %</label>
+              <input
+                type="number"
+                step="0.01"
+                value={editDailyForm.fatPercent}
+                onChange={e => setEditDailyForm({ ...editDailyForm, fatPercent: e.target.value })}
+                className="w-full px-3 py-2 border border-[#E7ECE8] rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-[#202923] mb-1">LR</label>
+              <input
+                type="number"
+                step="0.1"
+                value={editDailyForm.lr}
+                onChange={e => setEditDailyForm({ ...editDailyForm, lr: e.target.value })}
+                className="w-full px-3 py-2 border border-[#E7ECE8] rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-[#124B38] mb-1">Auto SNF %</label>
+              <input
+                type="text"
+                readOnly
+                value={
+                  editDailyForm.fatPercent !== '' || editDailyForm.lr !== ''
+                    ? `${calculateSnfFromLrAndFat(parseFloat(editDailyForm.lr) || 0, parseFloat(editDailyForm.fatPercent) || 0, settings).toFixed(2)}%`
+                    : 'Auto'
+                }
+                className="w-full px-3 py-2 bg-[#F1FAF5] border border-[#DDF5E9] rounded-xl font-bold text-[#124B38]"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block font-bold text-[#202923] mb-1">Notes</label>
+            <input
+              type="text"
+              value={editDailyForm.notes}
+              onChange={e => setEditDailyForm({ ...editDailyForm, notes: e.target.value })}
+              className="w-full px-3 py-2 border border-[#E7ECE8] rounded-xl"
+            />
+          </div>
+        </div>
+      </Modal>
+
+      {/* Edit Individual Cow Daily Milk Modal */}
+      <Modal
+        title={`Edit Cow Milk: ${editingCowRow?.animalId || ''} (${showDetailsModal?.date || ''})`}
+        isOpen={Boolean(editingCowRow)}
+        onClose={() => setEditingCowRow(null)}
+        maxWidth="sm"
+        footer={
+          <>
+            <button
+              onClick={() => setEditingCowRow(null)}
+              className="px-4 py-2 text-xs font-bold text-[#77827B] hover:bg-[#E7ECE8] rounded-xl cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={async () => {
+                if (!editingCowRow || !showDetailsModal) return;
+                try {
+                  await api.updateIndividualDailyMilk(showDetailsModal.date, editingCowRow.animalId, {
+                    morningLitres: parseFloat(editCowForm.morningLitres) || 0,
+                    eveningLitres: parseFloat(editCowForm.eveningLitres) || 0,
+                    otherLitres: parseFloat(editCowForm.otherLitres) || 0,
+                  });
+                  setEditingCowRow(null);
+                  const rows = await api.getMilkIndividual(showDetailsModal.date, '');
+                  setDetailRows(rows);
+                } catch (err: any) {
+                  alert(err.message || 'Failed to update cow milk');
+                }
+              }}
+              className="px-5 py-2 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl cursor-pointer"
+            >
+              Save Cow Milk
+            </button>
+          </>
+        }
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div>
+            <label className="block font-bold text-[#202923] mb-1">Morning (L)</label>
+            <input
+              type="number"
+              step="0.1"
+              min="0"
+              value={editCowForm.morningLitres}
+              onChange={e => setEditCowForm({ ...editCowForm, morningLitres: e.target.value })}
+              className="w-full px-3 py-2 border border-[#E7ECE8] rounded-xl"
+            />
+          </div>
+          <div>
+            <label className="block font-bold text-[#202923] mb-1">Evening (L)</label>
+            <input
+              type="number"
+              step="0.1"
+              min="0"
+              value={editCowForm.eveningLitres}
+              onChange={e => setEditCowForm({ ...editCowForm, eveningLitres: e.target.value })}
+              className="w-full px-3 py-2 border border-[#E7ECE8] rounded-xl"
+            />
+          </div>
+          <div>
+            <label className="block font-bold text-[#202923] mb-1">Other (L)</label>
+            <input
+              type="number"
+              step="0.1"
+              min="0"
+              value={editCowForm.otherLitres}
+              onChange={e => setEditCowForm({ ...editCowForm, otherLitres: e.target.value })}
+              className="w-full px-3 py-2 border border-[#E7ECE8] rounded-xl"
+            />
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

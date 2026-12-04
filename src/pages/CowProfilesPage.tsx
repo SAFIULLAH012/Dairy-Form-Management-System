@@ -30,6 +30,8 @@ import {
   Printer,
   Pencil,
   FileSpreadsheet,
+  Trash2,
+  ShieldAlert,
 } from 'lucide-react';
 
 // ─── Mini bar chart using canvas-free SVG ───────────────────────────────────
@@ -96,7 +98,7 @@ const CowCard: React.FC<{ animal: any; onClick: () => void }> = ({ animal, onCli
         ) : (
           <div className="flex flex-col items-center gap-1.5 text-[#77827B]">
             <div className="w-12 h-12 rounded-2xl bg-[#E7ECE8] text-[#124B38] font-bold text-sm flex items-center justify-center shadow-2xs font-mono">
-              {(animal.id || 'COW').slice(-3)}
+              {(animal.cowNumber || animal.tag1 || animal.id || 'COW').slice(-3)}
             </div>
             <span className="text-[10px] text-[#77827B] font-medium tracking-wide">No Photo</span>
           </div>
@@ -113,13 +115,12 @@ const CowCard: React.FC<{ animal: any; onClick: () => void }> = ({ animal, onCli
       <div className="p-3.5 space-y-2.5 flex-1 flex flex-col justify-between">
         <div>
           <div className="font-extrabold text-[#202923] text-sm truncate group-hover:text-[#124B38] transition-colors tracking-tight">
-            {animal.id}
+            {animal.name ? `${animal.name}` : (animal.cowNumber || animal.tag1 || animal.id)}
           </div>
-          {animal.tag1 && animal.tag1 !== animal.id && (
-            <div className="text-[10.5px] text-[#77827B] flex items-center gap-1 mt-0.5 font-medium">
-              <Tag className="w-2.5 h-2.5 text-[#124B38]" /> {animal.tag1}
-            </div>
-          )}
+          <div className="text-[10.5px] text-[#77827B] flex items-center gap-1 mt-0.5 font-medium truncate">
+            <Tag className="w-2.5 h-2.5 text-[#124B38] shrink-0" />
+            <span>{animal.cowNumber || animal.tag1 || animal.id}</span>
+          </div>
           <div className="text-[11px] text-[#77827B] font-medium mt-0.5 truncate">{animal.breed || '–'}</div>
         </div>
 
@@ -167,6 +168,38 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
   const [savingStats, setSavingStats] = useState(false);
   const [loading, setLoading] = useState(true);
   const [updatingRepro, setUpdatingRepro] = useState(false);
+
+  // Full Edit, Lifecycle Status & Delete Modals
+  const [showFullEditModal, setShowFullEditModal] = useState(false);
+  const [editProfileForm, setEditProfileForm] = useState<any>({
+    name: initialAnimal.name || '',
+    cowNumber: initialAnimal.cowNumber || initialAnimal.tag1 || initialAnimal.id,
+    origin: initialAnimal.origin || (initialAnimal.purchasePrice ? 'Purchased' : 'Farm Born'),
+    purchasePrice: initialAnimal.purchasePrice ?? '',
+    purchaseDate: initialAnimal.purchaseDate || '',
+    supplier: initialAnimal.supplier || '',
+    breed: initialAnimal.breed || '',
+    dob: initialAnimal.dob || '',
+    group: initialAnimal.group || 'High',
+    notes: initialAnimal.notes || '',
+  });
+  const [savingFullEdit, setSavingFullEdit] = useState(false);
+
+  const [showLifecycleModal, setShowLifecycleModal] = useState(false);
+  const [lifecycleForm, setLifecycleForm] = useState({
+    status: initialAnimal.status || 'Active',
+    saleDate: initialAnimal.saleDate || new Date().toISOString().slice(0, 10),
+    salePrice: initialAnimal.salePrice ?? '',
+    buyer: initialAnimal.buyer || '',
+    deathDate: initialAnimal.deathDate || new Date().toISOString().slice(0, 10),
+    deathReason: initialAnimal.deathReason || '',
+    notes: '',
+  });
+  const [savingLifecycle, setSavingLifecycle] = useState(false);
+
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deletingAnimal, setDeletingAnimal] = useState(false);
+  const [timelineFilter, setTimelineFilter] = useState<'all' | 'breeding' | 'clinical' | 'medicines'>('all');
 
   // Custom Date Filters for Cow Dossier
   const [milkDateFrom, setMilkDateFrom] = useState(() => {
@@ -310,8 +343,10 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
       setCurAnimal((prev: any) => ({ ...prev, ...updates }));
       if (newRepro === 'Pregnant' && latestInsemination?.id) {
         await api.updateBreedingRecord(latestInsemination.id, { status: 'Confirmed Pregnant' });
-      } else if (newRepro === 'Open' && latestInsemination?.id) {
-        await api.updateBreedingRecord(latestInsemination.id, { status: 'Failed / Open' });
+      } else if (newRepro !== 'Pregnant' && latestInsemination?.id && ['Confirmed Pregnant', 'Pregnant'].includes(latestInsemination?.status || '')) {
+        await api.updateBreedingRecord(latestInsemination.id, {
+          status: newRepro === 'Pending' ? 'Pending Check' : 'Failed / Open',
+        });
       }
       const [recs, anim] = await Promise.all([
         api.getBreedingRecords(curAnimal.id),
@@ -364,16 +399,79 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="sticky top-0 z-10 bg-gradient-to-r from-[#103b2a] to-[#1a5c40] text-white p-5 flex items-start gap-4">
+        <div className="sticky top-0 z-10 bg-gradient-to-r from-[#103b2a] to-[#1a5c40] text-white p-4 sm:p-5 flex flex-wrap items-start gap-3">
           <button onClick={onClose} className="mt-0.5 p-1.5 rounded-lg hover:bg-white/20 transition-colors cursor-pointer">
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div className="flex-1 min-w-0">
-            <div className="text-xl font-black truncate">{curAnimal.id}</div>
-            <div className="text-emerald-200 text-sm">{curAnimal.breed} · {curAnimal.sex}</div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xl font-black truncate">{curAnimal.cowNumber || curAnimal.tag1 || curAnimal.id}</span>
+              {curAnimal.name && (
+                <span className="text-sm font-bold text-emerald-100 truncate">({curAnimal.name})</span>
+              )}
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusColor(curAnimal.status || 'Active')}`}>
+                {curAnimal.status || 'Active'}
+              </span>
+            </div>
+            <div className="text-emerald-200 text-xs sm:text-sm">
+              ID: {curAnimal.id} · {curAnimal.breed} · {curAnimal.sex}
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setEditProfileForm({
+                  name: curAnimal.name || '',
+                  cowNumber: curAnimal.cowNumber || curAnimal.tag1 || curAnimal.id,
+                  origin: curAnimal.origin || (curAnimal.purchasePrice ? 'Purchased' : 'Farm Born'),
+                  purchasePrice: curAnimal.purchasePrice ?? '',
+                  purchaseDate: curAnimal.purchaseDate || '',
+                  supplier: curAnimal.supplier || '',
+                  breed: curAnimal.breed || '',
+                  dob: curAnimal.dob || '',
+                  group: curAnimal.group || 'High',
+                  notes: curAnimal.notes || '',
+                });
+                setShowFullEditModal(true);
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold cursor-pointer"
+              title="Edit Full Profile"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Edit</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setLifecycleForm({
+                  status: curAnimal.status || 'Active',
+                  saleDate: curAnimal.saleDate || new Date().toISOString().slice(0, 10),
+                  salePrice: curAnimal.salePrice ?? '',
+                  buyer: curAnimal.buyer || '',
+                  deathDate: curAnimal.deathDate || new Date().toISOString().slice(0, 10),
+                  deathReason: curAnimal.deathReason || '',
+                  notes: '',
+                });
+                setShowLifecycleModal(true);
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold cursor-pointer"
+              title="Change Status (Active / Sold / Deceased)"
+            >
+              <ShieldAlert className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Status</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowDeleteModal(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/80 hover:bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
+              title="Delete Animal"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
           </div>
           {curAnimal.photoUrl && (
-            <img src={curAnimal.photoUrl} alt="" className="w-14 h-14 rounded-full object-cover border-2 border-white/50 shadow shrink-0" />
+            <img src={curAnimal.photoUrl} alt="" className="w-12 h-12 rounded-full object-cover border-2 border-white/50 shadow shrink-0 hidden sm:block" />
           )}
         </div>
 
@@ -552,8 +650,10 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
                       >
                         <option value="Milking">Milking</option>
                         <option value="Pregnant">Pregnant</option>
-                        <option value="Dry">Dry</option>
+                        <option value="Pending">Pending Check</option>
                         <option value="Open">Open</option>
+                        <option value="Repeat">Repeat</option>
+                        <option value="Dry">Dry</option>
                         <option value="Heifer">Heifer</option>
                       </select>
                     </div>
@@ -571,9 +671,20 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
                     <span className="font-bold text-stone-800 text-sm">Breeding & Pregnancy Status</span>
                   </div>
                   {isPregnant ? (
-                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300 flex items-center gap-1">
-                      <Sparkles className="w-3 h-3 text-amber-600" /> Pregnant
-                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300 flex items-center gap-1">
+                        <Sparkles className="w-3 h-3 text-amber-600" /> Pregnant
+                      </span>
+                      <button
+                        type="button"
+                        disabled={updatingRepro}
+                        onClick={() => handleSetReproStatus('Pending')}
+                        className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-stone-100 hover:bg-rose-50 text-stone-700 hover:text-rose-700 border border-stone-200 cursor-pointer disabled:opacity-50"
+                        title="Revert accidental pregnancy confirmation"
+                      >
+                        Undo / Not Confirmed
+                      </button>
+                    </div>
                   ) : (
                     <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-stone-100 text-stone-700">
                       {curAnimal.reproStatus || 'Not Pregnant'}
@@ -1263,42 +1374,167 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
               )}
             </div>
 
-            {/* Timeline */}
-            {timeline.length > 0 && (
-              <div className="bg-white border border-stone-200 rounded-xl p-4">
-                <div className="flex items-center gap-2 mb-3">
-                  <Activity className="w-4 h-4 text-blue-500" />
-                  <span className="font-bold text-stone-800 text-sm">Activity Timeline</span>
-                </div>
-                <div className="space-y-2 max-h-48 overflow-y-auto">
-                  {timeline.slice(0, 10).map((t: any, i) => (
-                    <div key={i} className="flex gap-3 text-xs">
-                      <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
-                      <div>
-                        <span className="font-medium text-stone-700">{t.changeType || t.eventType || 'Event'}</span>
-                        {t.newValue && <span className="text-stone-500"> → {t.newValue}</span>}
-                        <div className="text-stone-400">{t.date || t.createdAt || ''}</div>
-                      </div>
+            {/* Unified Activity, Breeding, Clinical & Medicine Timeline */}
+            {(() => {
+              const unifiedEvents: Array<{
+                id: string;
+                category: 'breeding' | 'clinical' | 'medicines';
+                date: string;
+                title: string;
+                detail: string;
+                badge: string;
+                badgeCls: string;
+              }> = [];
+
+              for (const b of breedingRecords) {
+                const dt = b.date || b.breedingDate || b.createdAt || '';
+                unifiedEvents.push({
+                  id: `br_${b.id || dt}_${Math.random()}`,
+                  category: 'breeding',
+                  date: String(dt).slice(0, 10),
+                  title: b.event || b.method || 'Breeding Event',
+                  detail: [b.sireBreedOrId ? `Sire: ${b.sireBreedOrId}` : '', b.status || '', b.notes || ''].filter(Boolean).join(' · '),
+                  badge: 'Breeding',
+                  badgeCls: 'bg-purple-50 text-purple-700 border-purple-200',
+                });
+              }
+
+              for (const h of healthCases) {
+                const dt = h.date || h.reportedDate || h.createdAt || '';
+                unifiedEvents.push({
+                  id: `hc_${h.id || dt}_${Math.random()}`,
+                  category: 'clinical',
+                  date: String(dt).slice(0, 10),
+                  title: h.diagnosis || h.issue || h.symptoms || 'Clinical Case',
+                  detail: [h.status || '', h.vetName ? `Vet: ${h.vetName}` : '', h.notes || ''].filter(Boolean).join(' · '),
+                  badge: 'Clinical',
+                  badgeCls: 'bg-rose-50 text-rose-700 border-rose-200',
+                });
+                if (h.treatment || h.medicine) {
+                  unifiedEvents.push({
+                    id: `med_${h.id || dt}_${Math.random()}`,
+                    category: 'medicines',
+                    date: String(dt).slice(0, 10),
+                    title: `Treatment: ${h.medicine || h.treatment}`,
+                    detail: [
+                      h.dosage ? `Dosage: ${h.dosage}` : '',
+                      h.withdrawalDays ? `Withdrawal: ${h.withdrawalDays}d` : '',
+                    ].filter(Boolean).join(' · ') || 'Administered for clinical case',
+                    badge: 'Medicine',
+                    badgeCls: 'bg-amber-50 text-amber-800 border-amber-200',
+                  });
+                }
+              }
+
+              for (const v of vaccinations) {
+                const dt = v.date || v.administeredDate || v.nextDueDate || '';
+                unifiedEvents.push({
+                  id: `vac_${v.id || dt}_${Math.random()}`,
+                  category: 'medicines',
+                  date: String(dt).slice(0, 10),
+                  title: `Vaccine / Dose: ${v.vaccineName || v.medicine || 'Immunization'}`,
+                  detail: [v.dosage || '', v.nextDueDate ? `Next due: ${v.nextDueDate}` : '', v.notes || ''].filter(Boolean).join(' · '),
+                  badge: 'Vaccine',
+                  badgeCls: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+                });
+              }
+
+              for (const t of timeline) {
+                const dt = t.date || t.createdAt || '';
+                unifiedEvents.push({
+                  id: `tl_${t.id || dt}_${Math.random()}`,
+                  category: 'clinical',
+                  date: String(dt).slice(0, 10),
+                  title: t.changeType || t.eventType || 'Status Update',
+                  detail: [t.oldValue && t.newValue ? `${t.oldValue} → ${t.newValue}` : t.newValue || '', t.reason || ''].filter(Boolean).join(' · '),
+                  badge: 'Status',
+                  badgeCls: 'bg-blue-50 text-blue-700 border-blue-200',
+                });
+              }
+
+              unifiedEvents.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+              const filtered = timelineFilter === 'all'
+                ? unifiedEvents
+                : unifiedEvents.filter(ev => ev.category === timelineFilter);
+
+              return (
+                <div className="bg-white border border-stone-200 rounded-xl p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Activity className="w-4 h-4 text-emerald-700" />
+                      <span className="font-bold text-stone-800 text-sm">
+                        Unified Activity &amp; Health Timeline ({filtered.length})
+                      </span>
                     </div>
-                  ))}
+                    <div className="flex flex-wrap gap-1">
+                      {(['all', 'breeding', 'clinical', 'medicines'] as const).map(cat => (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setTimelineFilter(cat)}
+                          className={`px-2 py-0.5 rounded-lg text-[10px] font-bold capitalize cursor-pointer border ${
+                            timelineFilter === cat
+                              ? 'bg-[#124B38] text-white border-[#124B38]'
+                              : 'bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100'
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {filtered.length === 0 ? (
+                    <p className="text-xs text-stone-400 py-2">No events recorded in this category yet.</p>
+                  ) : (
+                    <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+                      {filtered.map(ev => (
+                        <div key={ev.id} className="flex items-start gap-2.5 text-xs p-2 rounded-lg bg-stone-50/70 border border-stone-100">
+                          <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border shrink-0 ${ev.badgeCls}`}>
+                            {ev.badge}
+                          </span>
+                          <div className="flex-1 min-w-0">
+                            <div className="font-bold text-stone-800">{ev.title}</div>
+                            {ev.detail && <div className="text-stone-500 text-[11px]">{ev.detail}</div>}
+                          </div>
+                          <div className="text-[10px] font-semibold text-stone-400 whitespace-nowrap shrink-0">{ev.date || '—'}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* Basic info */}
             <div className="bg-stone-50 border border-stone-200 rounded-xl p-4">
               <div className="font-bold text-stone-700 text-xs mb-3 uppercase tracking-wide">Animal Details</div>
-              <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-xs">
                 {[
-                  ['Ear Tag / ID', curAnimal.id],
+                  ['Ear Tag / ID', curAnimal.cowNumber || curAnimal.tag1 || curAnimal.id],
+                  ['Name', curAnimal.name || '–'],
+                  ['Status', curAnimal.status || 'Active'],
                   ['DOB', curAnimal.dob || '–'],
                   ['Breed', curAnimal.breed || '–'],
                   ['Group', curAnimal.group || '–'],
                   ['Stage', curAnimal.stage || '–'],
-                  ['Origin', curAnimal.originType || (curAnimal.purchasePrice ? 'Purchased' : 'Farm Born')],
+                  ['Origin', curAnimal.origin || (curAnimal.purchasePrice ? 'Purchased' : 'Farm Born')],
                   ['Supplier', curAnimal.supplier || '–'],
                   ['Purchase Date', curAnimal.purchaseDate || '–'],
-                  ['Purchase Price', curAnimal.purchasePrice ? `₨${curAnimal.purchasePrice.toLocaleString()}` : '–'],
+                  ['Purchase Price', curAnimal.purchasePrice ? `₨${Number(curAnimal.purchasePrice).toLocaleString()}` : '–'],
+                  ...(curAnimal.status === 'Sold'
+                    ? [
+                        ['Sale Date', curAnimal.saleDate || '–'],
+                        ['Sale Price', curAnimal.salePrice ? `₨${Number(curAnimal.salePrice).toLocaleString()}` : '–'],
+                        ['Buyer', curAnimal.buyer || '–'],
+                      ]
+                    : []),
+                  ...(curAnimal.status === 'Deceased'
+                    ? [
+                        ['Date of Death', curAnimal.deathDate || '–'],
+                        ['Cause of Death', curAnimal.deathReason || '–'],
+                      ]
+                    : []),
                   ['Notes', curAnimal.notes || '–'],
                 ].map(([k, v]) => (
                   <div key={k}>
@@ -1323,6 +1559,334 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
           </div>
         )}
       </div>
+
+      {/* Full Profile Edit Modal (wrapped to prevent backdrop click bubbling) */}
+      <div onClick={e => e.stopPropagation()}>
+      <Modal
+        title={`Edit Animal Profile (${curAnimal.id})`}
+        subtitle="Updating Tag Number or Name syncs across all linked records without breaking history"
+        isOpen={showFullEditModal}
+        onClose={() => setShowFullEditModal(false)}
+        maxWidth="md"
+        footer={
+          <>
+            <button
+              onClick={() => setShowFullEditModal(false)}
+              className="px-4 py-2 text-xs font-bold text-stone-500 hover:bg-stone-100 rounded-xl cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              disabled={savingFullEdit}
+              onClick={async () => {
+                setSavingFullEdit(true);
+                try {
+                  const updated = await api.updateAnimal(curAnimal.id, {
+                    name: editProfileForm.name.trim() || undefined,
+                    cowNumber: editProfileForm.cowNumber.trim() || curAnimal.id,
+                    tag1: editProfileForm.cowNumber.trim() || curAnimal.id,
+                    origin: editProfileForm.origin,
+                    purchasePrice:
+                      editProfileForm.origin === 'Purchased' && editProfileForm.purchasePrice !== ''
+                        ? Number(editProfileForm.purchasePrice)
+                        : null,
+                    purchaseDate: editProfileForm.origin === 'Purchased' ? editProfileForm.purchaseDate || null : null,
+                    supplier: editProfileForm.origin === 'Purchased' ? editProfileForm.supplier || null : null,
+                    breed: editProfileForm.breed,
+                    dob: editProfileForm.dob,
+                    group: editProfileForm.group,
+                    notes: editProfileForm.notes,
+                    reason: 'Full Profile Edit',
+                  });
+                  setCurAnimal(updated);
+                  setShowFullEditModal(false);
+                  if (onAnimalUpdated) onAnimalUpdated();
+                } catch (err: any) {
+                  alert(err.message || 'Failed to update profile');
+                } finally {
+                  setSavingFullEdit(false);
+                }
+              }}
+              className="px-5 py-2 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl cursor-pointer disabled:opacity-50"
+            >
+              {savingFullEdit ? 'Saving...' : 'Save Changes'}
+            </button>
+          </>
+        }
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div>
+            <label className="block font-bold text-stone-600 mb-1">Tag Number</label>
+            <input
+              type="text"
+              value={editProfileForm.cowNumber}
+              onChange={e => setEditProfileForm({ ...editProfileForm, cowNumber: e.target.value })}
+              className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+            />
+          </div>
+          <div>
+            <label className="block font-bold text-stone-600 mb-1">Cow Name (Optional)</label>
+            <input
+              type="text"
+              value={editProfileForm.name}
+              onChange={e => setEditProfileForm({ ...editProfileForm, name: e.target.value })}
+              placeholder="e.g. Rani, Noor"
+              className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+            />
+          </div>
+          <div>
+            <label className="block font-bold text-stone-600 mb-1">Origin</label>
+            <select
+              value={editProfileForm.origin}
+              onChange={e => setEditProfileForm({ ...editProfileForm, origin: e.target.value })}
+              className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+            >
+              <option value="Farm Born">Farm Born</option>
+              <option value="Purchased">Purchased</option>
+            </select>
+          </div>
+          <div>
+            <label className="block font-bold text-stone-600 mb-1">Breed</label>
+            <input
+              type="text"
+              value={editProfileForm.breed}
+              onChange={e => setEditProfileForm({ ...editProfileForm, breed: e.target.value })}
+              className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+            />
+          </div>
+          <div>
+            <label className="block font-bold text-stone-600 mb-1">Date of Birth</label>
+            <input
+              type="date"
+              value={editProfileForm.dob}
+              onChange={e => setEditProfileForm({ ...editProfileForm, dob: e.target.value })}
+              className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+            />
+          </div>
+          <div>
+            <label className="block font-bold text-stone-600 mb-1">Group</label>
+            <select
+              value={editProfileForm.group}
+              onChange={e => setEditProfileForm({ ...editProfileForm, group: e.target.value })}
+              className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+            >
+              {availableGroups.map(g => (
+                <option key={g} value={g}>{g}</option>
+              ))}
+            </select>
+          </div>
+          {editProfileForm.origin === 'Purchased' && (
+            <>
+              <div>
+                <label className="block font-bold text-stone-600 mb-1">Purchase Rate / Price</label>
+                <input
+                  type="number"
+                  value={editProfileForm.purchasePrice}
+                  onChange={e => setEditProfileForm({ ...editProfileForm, purchasePrice: e.target.value })}
+                  className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-stone-600 mb-1">Purchase Date</label>
+                <input
+                  type="date"
+                  value={editProfileForm.purchaseDate}
+                  onChange={e => setEditProfileForm({ ...editProfileForm, purchaseDate: e.target.value })}
+                  className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-bold text-stone-600 mb-1">Supplier</label>
+                <input
+                  type="text"
+                  value={editProfileForm.supplier}
+                  onChange={e => setEditProfileForm({ ...editProfileForm, supplier: e.target.value })}
+                  className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+                />
+              </div>
+            </>
+          )}
+          <div className="sm:col-span-2">
+            <label className="block font-bold text-stone-600 mb-1">Notes</label>
+            <textarea
+              rows={2}
+              value={editProfileForm.notes}
+              onChange={e => setEditProfileForm({ ...editProfileForm, notes: e.target.value })}
+              className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+            />
+          </div>
+        </div>
+      </Modal>
+
+      {/* Lifecycle Status Modal (Active / Sold / Deceased) */}
+      <Modal
+        title={`Lifecycle Status (${curAnimal.id})`}
+        subtitle="Sold & Deceased animals are excluded from active milking/breeding dropdowns while remaining in reports"
+        isOpen={showLifecycleModal}
+        onClose={() => setShowLifecycleModal(false)}
+        maxWidth="sm"
+        footer={
+          <>
+            <button
+              onClick={() => setShowLifecycleModal(false)}
+              className="px-4 py-2 text-xs font-bold text-stone-500 hover:bg-stone-100 rounded-xl cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              disabled={savingLifecycle}
+              onClick={async () => {
+                setSavingLifecycle(true);
+                try {
+                  let updated: any;
+                  if (lifecycleForm.status === 'Sold') {
+                    updated = await api.markSold(curAnimal.id, {
+                      saleDate: lifecycleForm.saleDate,
+                      salePrice: Number(lifecycleForm.salePrice || 0),
+                      buyer: lifecycleForm.buyer,
+                      notes: lifecycleForm.notes,
+                    });
+                  } else if (lifecycleForm.status === 'Deceased') {
+                    updated = await api.markDeceased(curAnimal.id, {
+                      deathDate: lifecycleForm.deathDate,
+                      deathReason: lifecycleForm.deathReason,
+                      notes: lifecycleForm.notes,
+                    });
+                  } else {
+                    updated = await api.updateAnimal(curAnimal.id, { status: 'Active', reason: 'Reactivated' });
+                  }
+                  setCurAnimal(updated);
+                  setShowLifecycleModal(false);
+                  if (onAnimalUpdated) onAnimalUpdated();
+                } catch (err: any) {
+                  alert(err.message || 'Failed to update status');
+                } finally {
+                  setSavingLifecycle(false);
+                }
+              }}
+              className="px-5 py-2 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl cursor-pointer disabled:opacity-50"
+            >
+              {savingLifecycle ? 'Updating...' : 'Update Status'}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          <div>
+            <label className="block font-bold text-stone-600 mb-1">Status</label>
+            <select
+              value={lifecycleForm.status}
+              onChange={e => setLifecycleForm({ ...lifecycleForm, status: e.target.value })}
+              className="w-full px-3 py-2 border border-stone-200 rounded-xl font-bold"
+            >
+              <option value="Active">Active</option>
+              <option value="Sold">Sold</option>
+              <option value="Deceased">Deceased (Died)</option>
+            </select>
+          </div>
+          {lifecycleForm.status === 'Sold' && (
+            <>
+              <div>
+                <label className="block font-bold text-stone-600 mb-1">Sale Date</label>
+                <input
+                  type="date"
+                  value={lifecycleForm.saleDate}
+                  onChange={e => setLifecycleForm({ ...lifecycleForm, saleDate: e.target.value })}
+                  className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-stone-600 mb-1">Sale Price / Rate</label>
+                <input
+                  type="number"
+                  value={lifecycleForm.salePrice}
+                  onChange={e => setLifecycleForm({ ...lifecycleForm, salePrice: e.target.value })}
+                  className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-stone-600 mb-1">Buyer / Notes</label>
+                <input
+                  type="text"
+                  value={lifecycleForm.buyer}
+                  onChange={e => setLifecycleForm({ ...lifecycleForm, buyer: e.target.value })}
+                  className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+                />
+              </div>
+            </>
+          )}
+          {lifecycleForm.status === 'Deceased' && (
+            <>
+              <div>
+                <label className="block font-bold text-stone-600 mb-1">Date of Death</label>
+                <input
+                  type="date"
+                  value={lifecycleForm.deathDate}
+                  onChange={e => setLifecycleForm({ ...lifecycleForm, deathDate: e.target.value })}
+                  className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-stone-600 mb-1">Cause / Notes</label>
+                <textarea
+                  rows={2}
+                  value={lifecycleForm.deathReason}
+                  onChange={e => setLifecycleForm({ ...lifecycleForm, deathReason: e.target.value })}
+                  className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+                />
+              </div>
+            </>
+          )}
+        </div>
+      </Modal>
+
+      {/* Safe Delete Confirmation Modal */}
+      <Modal
+        title={`Delete Animal (${curAnimal.id})?`}
+        subtitle="This action permanently removes this animal from the herd"
+        isOpen={showDeleteModal}
+        onClose={() => setShowDeleteModal(false)}
+        maxWidth="sm"
+        footer={
+          <>
+            <button
+              onClick={() => setShowDeleteModal(false)}
+              className="px-4 py-2 text-xs font-bold text-stone-500 hover:bg-stone-100 rounded-xl cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              disabled={deletingAnimal}
+              onClick={async () => {
+                setDeletingAnimal(true);
+                try {
+                  await api.deleteAnimal(curAnimal.id);
+                  setShowDeleteModal(false);
+                  if (onAnimalUpdated) onAnimalUpdated();
+                  onClose();
+                } catch (err: any) {
+                  alert(err.message || 'Failed to delete animal');
+                } finally {
+                  setDeletingAnimal(false);
+                }
+              }}
+              className="px-5 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl cursor-pointer disabled:opacity-50"
+            >
+              {deletingAnimal ? 'Deleting...' : 'Confirm Delete'}
+            </button>
+          </>
+        }
+      >
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 space-y-1.5">
+          <p className="font-bold">What happens when you delete {curAnimal.cowNumber || curAnimal.id}:</p>
+          <ul className="list-disc pl-4 space-y-1">
+            <li>Individual milk logs, breeding, health, and vaccination records linked to this cow will be permanently removed.</li>
+            <li>Farm-wide daily milk totals and financial invoices remain intact.</li>
+            <li>If you want to keep historical records for reports, use <strong>Status → Sold / Deceased</strong> instead.</li>
+          </ul>
+        </div>
+      </Modal>
+      </div>
     </div>
   );
 };
@@ -1339,6 +1903,7 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
   const [searchTerm, setSearchTerm] = useState('');
   const [sexFilter, setSexFilter] = useState<'All' | 'Female' | 'Male'>('All');
   const [statusFilter, setStatusFilter] = useState('Active');
+  const [groupFilter, setGroupFilter] = useState('All');
   const [selectedAnimal, setSelectedAnimal] = useState<any | null>(null);
 
   // Add Animal State
@@ -1526,11 +2091,13 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
     const matchSearch =
       !q ||
       String(a.id || '').toLowerCase().includes(q) ||
+      String(a.name || '').toLowerCase().includes(q) ||
       String(a.tag1 || '').toLowerCase().includes(q) ||
       String(a.breed || '').toLowerCase().includes(q) ||
       String(a.cowNumber || '').toLowerCase().includes(q);
     const matchSex = sexFilter === 'All' || a.sex === sexFilter;
-    return matchSearch && matchSex;
+    const matchGroup = groupFilter === 'All' || a.group === groupFilter;
+    return matchSearch && matchSex && matchGroup;
   });
 
   return (
@@ -1578,6 +2145,18 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
           <option value="Sold">Sold</option>
           <option value="Deceased">Deceased</option>
           <option value="">All Statuses</option>
+        </select>
+
+        {/* Group filter */}
+        <select
+          value={groupFilter}
+          onChange={e => setGroupFilter(e.target.value)}
+          className="text-xs px-3 py-1.5 bg-[#F5F7F6] border border-[#E7ECE8] rounded-xl text-[#202923] font-semibold"
+        >
+          <option value="All">All Groups</option>
+          {groups.map(g => (
+            <option key={g} value={g}>{g}</option>
+          ))}
         </select>
 
         <span className="text-xs font-bold text-[#77827B] px-2">

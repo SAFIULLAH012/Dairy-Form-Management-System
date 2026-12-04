@@ -46,8 +46,9 @@ export const Modal: React.FC<ModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/45 backdrop-blur-xs transition-opacity"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-black/45 backdrop-blur-xs transition-opacity"
       onClick={e => {
+        e.stopPropagation();
         if (e.target === e.currentTarget) onClose();
       }}
     >

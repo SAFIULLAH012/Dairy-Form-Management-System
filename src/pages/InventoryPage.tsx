@@ -586,7 +586,7 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ autoOpenNonce }) =
               <div className="font-extrabold text-[#124B38] text-[11px] uppercase tracking-wider">
                 Weighted Average Cost (WAC) Impact
               </div>
-              <div className="grid grid-cols-3 gap-2.5 text-center">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-center">
                 <div className="bg-white rounded-xl p-2.5 border border-[#E7ECE8]">
                   <div className="text-[10px] text-[#77827B] font-bold">Incoming Value</div>
                   <div className="font-black text-[#202923]">₨ {inTotalValue.toFixed(2)}</div>

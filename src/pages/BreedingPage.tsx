@@ -238,7 +238,7 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
       </div>
 
       {/* KPI Cards */}
-      <div className="shrink-0 grid grid-cols-4 gap-2.5">
+      <div className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         {[
           { label: 'Total Records', value: records.length, Icon: GitBranch, bg: 'bg-[#DDF5E9]', ic: 'text-[#124B38]', vc: 'text-[#124B38]' },
           { label: 'Inseminations', value: inseminationsCount, Icon: Heart, bg: 'bg-[#DBEAFE]', ic: 'text-[#4686D9]', vc: 'text-[#4686D9]' },
@@ -595,7 +595,7 @@ export const BreedingPage: React.FC<BreedingPageProps> = ({ autoOpenNonce }) => 
           {/* Injection & Hormonal details (Optional / Protocol) */}
           <div className="p-3 bg-emerald-50/60 rounded-[14px] border border-emerald-100 space-y-2.5">
             <span className="font-bold text-emerald-950 block text-[11px]">💉 Injection / Medicine Administered (Optional / Protocol)</span>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div>
                 <label className="text-[10px] font-bold text-[#57534e] mb-1 block">Injection Name</label>
                 <input

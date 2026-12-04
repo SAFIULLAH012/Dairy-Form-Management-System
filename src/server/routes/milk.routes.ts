@@ -66,6 +66,62 @@ export function createMilkRoutes(container: AppContainer): Router {
     }
   });
 
+  router.put('/daily/:date', async (req: Request, res: Response) => {
+    try {
+      const date = req.params.date;
+      const existing = await milkRepo.findDailyTotal(date);
+      const morning = Number(req.body.morningLitres ?? existing?.morningLitres ?? 0);
+      const evening = Number(req.body.eveningLitres ?? existing?.eveningLitres ?? 0);
+      const other = Number(req.body.otherLitres ?? existing?.otherLitres ?? 0);
+      const total = Math.round((morning + evening + other) * 100) / 100;
+      const updated = await milkRepo.upsertDailyTotal({
+        date,
+        totalLitres: total,
+        morningLitres: morning,
+        eveningLitres: evening,
+        otherLitres: other,
+        shiftBreakdown: { Morning: morning, Evening: evening, ...(other > 0 ? { Other: other } : {}) },
+        avgFatPercent: req.body.avgFatPercent ?? existing?.avgFatPercent,
+        avgLr: req.body.avgLr ?? existing?.avgLr,
+        avgSnfPercent: req.body.avgSnfPercent ?? existing?.avgSnfPercent,
+        calculatedRate: req.body.calculatedRate ?? existing?.calculatedRate,
+        calculatedAmount: req.body.calculatedAmount ?? existing?.calculatedAmount,
+        milkingCows: existing?.milkingCows ?? 0,
+        mode: existing?.mode ?? 'total',
+        notes: req.body.notes ?? existing?.notes,
+        updatedAt: new Date().toISOString(),
+      });
+      res.json(updated);
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  router.put('/individual-daily', async (req: Request, res: Response) => {
+    try {
+      const { date, animalId, morningLitres, eveningLitres, otherLitres } = req.body;
+      const morning = Number(morningLitres || 0);
+      const evening = Number(eveningLitres || 0);
+      const other = Number(otherLitres || 0);
+      const total = Math.round((morning + evening + other) * 100) / 100;
+      await milkRepo.upsertIndividualDailyBatch(date, [
+        {
+          date,
+          animalId,
+          totalLitres: total,
+          morningLitres: morning,
+          eveningLitres: evening,
+          otherLitres: other,
+          shiftBreakdown: { Morning: morning, Evening: evening, ...(other > 0 ? { Other: other } : {}) },
+          updatedAt: new Date().toISOString(),
+        },
+      ]);
+      res.json({ success: true, date, animalId, totalLitres: total });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
   router.post('/unlock', async (req: Request, res: Response) => {
     try {
       const { date, shift, reason } = req.body;
@@ -99,8 +155,17 @@ export function createMilkRoutes(container: AppContainer): Router {
 
   router.post('/individual', async (req: Request, res: Response) => {
     try {
-      const { date, shift, entries, fatPercent, snfPercent } = req.body;
-      const result = await milkService.saveIndividualShift({ date, shift, entries, fatPercent, snfPercent });
+      const { date, shift, entries, fatPercent, lr, snfPercent, calculatedRate, calculatedAmount } = req.body;
+      const result = await milkService.saveIndividualShift({
+        date,
+        shift,
+        entries,
+        fatPercent,
+        lr,
+        snfPercent,
+        calculatedRate,
+        calculatedAmount,
+      });
       res.json(result);
     } catch (err: any) {
       res.status(400).json({ error: err.message });

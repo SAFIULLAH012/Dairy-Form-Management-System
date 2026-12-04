@@ -332,7 +332,7 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
       </div>
 
       {/* KPI Cards */}
-      <div className="shrink-0 grid grid-cols-4 gap-2.5">
+      <div className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         {[
           { label: 'Active Cases', value: activeCases, Icon: Stethoscope, bg: 'bg-[#FEF3C7]', ic: 'text-[#E9A23B]', vc: 'text-[#E9A23B]' },
           { label: 'Vaccinations Logged', value: vaccinations.length, Icon: Syringe, bg: 'bg-[#DDF5E9]', ic: 'text-[#124B38]', vc: 'text-[#124B38]' },

@@ -3,6 +3,9 @@ import { X } from 'lucide-react';
 
 interface Animal {
   id: string;
+  name?: string;
+  cowNumber?: string;
+  tag1?: string;
   breed?: string;
 }
 
@@ -47,6 +50,9 @@ export const AnimalSearchInput: React.FC<AnimalSearchInputProps> = ({
     return animals.filter(
       a =>
         a.id.toLowerCase().includes(lower) ||
+        (a.name && a.name.toLowerCase().includes(lower)) ||
+        (a.cowNumber && a.cowNumber.toLowerCase().includes(lower)) ||
+        (a.tag1 && a.tag1.toLowerCase().includes(lower)) ||
         (a.breed && a.breed.toLowerCase().includes(lower))
     );
   }, [search, animals]);
@@ -94,16 +100,23 @@ export const AnimalSearchInput: React.FC<AnimalSearchInputProps> = ({
       </div>
 
       {isOpen && filtered.length > 0 && (
-        <ul className="absolute z-30 left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-white border border-stone-200 rounded-lg shadow-lg text-xs divide-y divide-stone-100">
+        <ul className="absolute z-40 left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-white border border-stone-200 rounded-lg shadow-lg text-xs divide-y divide-stone-100">
           {filtered.slice(0, 50).map(a => (
             <li
               key={a.id}
+              onMouseDown={e => {
+                e.preventDefault();
+                handleSelect(a.id);
+              }}
               onClick={() => handleSelect(a.id)}
               className={`px-3 py-2 cursor-pointer hover:bg-emerald-50 transition-colors flex items-center justify-between ${
                 a.id === value ? 'bg-emerald-50/70 font-bold text-emerald-900' : 'text-stone-700'
               }`}
             >
-              <span>{a.id}</span>
+              <span className="font-semibold">
+                {a.cowNumber || a.tag1 || a.id}
+                {a.name ? ` (${a.name})` : ''}
+              </span>
               {a.breed && (
                 <span className="text-[10px] text-stone-400 font-normal">{a.breed}</span>
               )}

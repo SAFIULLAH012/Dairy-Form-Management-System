@@ -638,6 +638,34 @@ var migrations = [
       }
       console.log("[Migration 008] shift_breakdown JSON column added to daily milk tables.");
     }
+  },
+  {
+    version: 9,
+    name: "009_formulas_lr_animal_name",
+    up: (db) => {
+      const safeAlter = (sql) => {
+        try {
+          db.exec(sql);
+        } catch {
+        }
+      };
+      safeAlter("ALTER TABLE animals ADD COLUMN name TEXT;");
+      safeAlter("ALTER TABLE animals ADD COLUMN origin TEXT;");
+      safeAlter("ALTER TABLE farm_settings ADD COLUMN milk_formulas_json TEXT;");
+      safeAlter("ALTER TABLE milk_daily_totals ADD COLUMN avg_lr REAL;");
+      safeAlter("ALTER TABLE milk_daily_totals ADD COLUMN calculated_rate REAL;");
+      safeAlter("ALTER TABLE milk_daily_totals ADD COLUMN calculated_amount REAL;");
+      safeAlter("ALTER TABLE milk_individual_daily ADD COLUMN avg_lr REAL;");
+      safeAlter("ALTER TABLE milk_individual_daily ADD COLUMN calculated_rate REAL;");
+      safeAlter("ALTER TABLE milk_individual_daily ADD COLUMN calculated_amount REAL;");
+      safeAlter("ALTER TABLE milk_total_entries ADD COLUMN lr REAL;");
+      safeAlter("ALTER TABLE milk_total_entries ADD COLUMN calculated_rate REAL;");
+      safeAlter("ALTER TABLE milk_total_entries ADD COLUMN calculated_amount REAL;");
+      safeAlter("ALTER TABLE milk_individual_entries ADD COLUMN lr REAL;");
+      safeAlter("ALTER TABLE milk_individual_entries ADD COLUMN calculated_rate REAL;");
+      safeAlter("ALTER TABLE milk_individual_entries ADD COLUMN calculated_amount REAL;");
+      console.log("[Migration 009] Added animal name/origin, milk LR/rate/amount, and settings formula config.");
+    }
   }
 ];
 var MigrationRunner = class {
@@ -847,9 +875,11 @@ var SQLiteDatabase = class {
 function mapAnimalRow(r) {
   return {
     id: r.id,
+    name: r.name ?? void 0,
     cowNumber: r.cow_number,
     tag1: r.tag1,
     tag2: r.tag2,
+    origin: r.origin ?? (r.purchase_price || r.purchase_date || r.supplier ? "Purchased" : "Farm Born"),
     sex: r.sex,
     dob: r.dob,
     breed: r.breed,
@@ -937,16 +967,18 @@ var SQLiteAnimalRepository = class {
     const status = a.status || "Active";
     this.db.run(
       `INSERT INTO animals (
-        id, cow_number, tag1, tag2, sex, dob, breed, group_name, stage, repro_status,
+        id, name, cow_number, tag1, tag2, origin, sex, dob, breed, group_name, stage, repro_status,
         milk_status, status, purchase_date, purchase_price, supplier, notes, photo_url,
         dam_id, sire_id, birth_weight, weaning_date, sale_date, sale_price, buyer,
         death_date, death_reason, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         a.id,
+        a.name ?? null,
         a.cowNumber,
         a.tag1,
         a.tag2,
+        a.origin ?? (a.purchasePrice || a.purchaseDate || a.supplier ? "Purchased" : "Farm Born"),
         a.sex,
         a.dob,
         a.breed,
@@ -979,16 +1011,18 @@ var SQLiteAnimalRepository = class {
     this.assertUniqueTag(a.id, a.tag1, a.cowNumber, a.id);
     this.db.run(
       `UPDATE animals SET
-        cow_number = ?, tag1 = ?, tag2 = ?, sex = ?, dob = ?, breed = ?, group_name = ?,
+        name = ?, cow_number = ?, tag1 = ?, tag2 = ?, origin = ?, sex = ?, dob = ?, breed = ?, group_name = ?,
         stage = ?, repro_status = ?, milk_status = ?, status = ?, purchase_date = ?,
         purchase_price = ?, supplier = ?, notes = ?, photo_url = ?, dam_id = ?, sire_id = ?,
         birth_weight = ?, weaning_date = ?, sale_date = ?, sale_price = ?, buyer = ?,
         death_date = ?, death_reason = ?, updated_at = ?
        WHERE id = ?`,
       [
+        a.name ?? null,
         a.cowNumber,
         a.tag1,
         a.tag2,
+        a.origin ?? null,
         a.sex,
         a.dob,
         a.breed,
@@ -1091,20 +1125,23 @@ var SQLiteMilkRepository = class {
     this.db.run(
       `INSERT INTO milk_daily_totals
          (date, total_litres, morning_litres, evening_litres, other_litres, shift_breakdown,
-          avg_fat_percent, avg_snf_percent, milking_cows, mode, notes, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          avg_fat_percent, avg_lr, avg_snf_percent, calculated_rate, calculated_amount, milking_cows, mode, notes, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(date) DO UPDATE SET
-         total_litres    = excluded.total_litres,
-         morning_litres  = excluded.morning_litres,
-         evening_litres  = excluded.evening_litres,
-         other_litres    = excluded.other_litres,
-         shift_breakdown = excluded.shift_breakdown,
-         avg_fat_percent = excluded.avg_fat_percent,
-         avg_snf_percent = excluded.avg_snf_percent,
-         milking_cows    = excluded.milking_cows,
-         mode            = excluded.mode,
-         notes           = excluded.notes,
-         updated_at      = excluded.updated_at`,
+         total_litres      = excluded.total_litres,
+         morning_litres    = excluded.morning_litres,
+         evening_litres    = excluded.evening_litres,
+         other_litres      = excluded.other_litres,
+         shift_breakdown   = excluded.shift_breakdown,
+         avg_fat_percent   = excluded.avg_fat_percent,
+         avg_lr            = excluded.avg_lr,
+         avg_snf_percent   = excluded.avg_snf_percent,
+         calculated_rate   = excluded.calculated_rate,
+         calculated_amount = excluded.calculated_amount,
+         milking_cows      = excluded.milking_cows,
+         mode              = excluded.mode,
+         notes             = excluded.notes,
+         updated_at        = excluded.updated_at`,
       [
         daily.date,
         daily.totalLitres,
@@ -1113,7 +1150,10 @@ var SQLiteMilkRepository = class {
         daily.otherLitres,
         breakdownJson,
         daily.avgFatPercent ?? null,
+        daily.avgLr ?? null,
         daily.avgSnfPercent ?? null,
+        daily.calculatedRate ?? null,
+        daily.calculatedAmount ?? null,
         daily.milkingCows,
         daily.mode,
         daily.notes ?? null,
@@ -1144,19 +1184,22 @@ var SQLiteMilkRepository = class {
       this.db.run(
         `INSERT INTO milk_individual_daily
            (date, animal_id, total_litres, morning_litres, evening_litres, other_litres, shift_breakdown,
-            avg_fat_percent, avg_snf_percent, reason, notes, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            avg_fat_percent, avg_lr, avg_snf_percent, calculated_rate, calculated_amount, reason, notes, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(date, animal_id) DO UPDATE SET
-           total_litres    = excluded.total_litres,
-           morning_litres  = excluded.morning_litres,
-           evening_litres  = excluded.evening_litres,
-           other_litres    = excluded.other_litres,
-           shift_breakdown = excluded.shift_breakdown,
-           avg_fat_percent = excluded.avg_fat_percent,
-           avg_snf_percent = excluded.avg_snf_percent,
-           reason          = excluded.reason,
-           notes           = excluded.notes,
-           updated_at      = excluded.updated_at`,
+           total_litres      = excluded.total_litres,
+           morning_litres    = excluded.morning_litres,
+           evening_litres    = excluded.evening_litres,
+           other_litres      = excluded.other_litres,
+           shift_breakdown   = excluded.shift_breakdown,
+           avg_fat_percent   = excluded.avg_fat_percent,
+           avg_lr            = excluded.avg_lr,
+           avg_snf_percent   = excluded.avg_snf_percent,
+           calculated_rate   = excluded.calculated_rate,
+           calculated_amount = excluded.calculated_amount,
+           reason            = excluded.reason,
+           notes             = excluded.notes,
+           updated_at        = excluded.updated_at`,
         [
           date,
           e.animalId,
@@ -1166,7 +1209,10 @@ var SQLiteMilkRepository = class {
           e.otherLitres,
           breakdownJson,
           e.avgFatPercent ?? null,
+          e.avgLr ?? null,
           e.avgSnfPercent ?? null,
+          e.calculatedRate ?? null,
+          e.calculatedAmount ?? null,
           e.reason ?? null,
           e.notes ?? null,
           updatedAt
@@ -1242,7 +1288,10 @@ var SQLiteMilkRepository = class {
       otherLitres: r.other_litres,
       shiftBreakdown: this._parseBreakdown(r.shift_breakdown),
       avgFatPercent: r.avg_fat_percent ?? void 0,
+      avgLr: r.avg_lr ?? void 0,
       avgSnfPercent: r.avg_snf_percent ?? void 0,
+      calculatedRate: r.calculated_rate ?? void 0,
+      calculatedAmount: r.calculated_amount ?? void 0,
       milkingCows: r.milking_cows ?? 0,
       mode: r.mode ?? "total",
       notes: r.notes ?? void 0,
@@ -1259,7 +1308,10 @@ var SQLiteMilkRepository = class {
       otherLitres: r.other_litres,
       shiftBreakdown: this._parseBreakdown(r.shift_breakdown),
       avgFatPercent: r.avg_fat_percent ?? void 0,
+      avgLr: r.avg_lr ?? void 0,
       avgSnfPercent: r.avg_snf_percent ?? void 0,
+      calculatedRate: r.calculated_rate ?? void 0,
+      calculatedAmount: r.calculated_amount ?? void 0,
       reason: r.reason ?? void 0,
       notes: r.notes ?? void 0,
       updatedAt: r.updated_at
@@ -2397,6 +2449,14 @@ var SQLiteSettingsRepository = class {
     if (!r) {
       throw new Error("Farm settings not initialized");
     }
+    let formulas = {};
+    if (r.milk_formulas_json) {
+      try {
+        formulas = JSON.parse(r.milk_formulas_json) || {};
+      } catch {
+        formulas = {};
+      }
+    }
     return {
       id: r.id,
       farmName: r.farm_name,
@@ -2415,16 +2475,36 @@ var SQLiteSettingsRepository = class {
       defaultMilkShifts: JSON.parse(r.default_milk_shifts || "[]"),
       reminderMinutes: r.reminder_minutes,
       lowStockHorizonDays: r.low_stock_horizon_days,
+      snfLrDivisor: formulas.snfLrDivisor ?? 4,
+      snfFatMultiplier: formulas.snfFatMultiplier ?? 0.21,
+      snfConstant: formulas.snfConstant ?? 0.36,
+      milkPriceFormulaType: formulas.milkPriceFormulaType ?? "base_only",
+      milkPriceBaseRate: formulas.milkPriceBaseRate ?? 150,
+      milkPriceFatMultiplier: formulas.milkPriceFatMultiplier ?? 0,
+      milkPriceSnfMultiplier: formulas.milkPriceSnfMultiplier ?? 0,
+      milkPriceTsRate: formulas.milkPriceTsRate ?? 0,
+      milkPriceCustomExpression: formulas.milkPriceCustomExpression ?? "{base_rate} * {liters}",
       updatedAt: r.updated_at
     };
   }
   async saveSettings(s) {
+    const formulasJson = JSON.stringify({
+      snfLrDivisor: s.snfLrDivisor ?? 4,
+      snfFatMultiplier: s.snfFatMultiplier ?? 0.21,
+      snfConstant: s.snfConstant ?? 0.36,
+      milkPriceFormulaType: s.milkPriceFormulaType ?? "base_only",
+      milkPriceBaseRate: s.milkPriceBaseRate ?? 150,
+      milkPriceFatMultiplier: s.milkPriceFatMultiplier ?? 0,
+      milkPriceSnfMultiplier: s.milkPriceSnfMultiplier ?? 0,
+      milkPriceTsRate: s.milkPriceTsRate ?? 0,
+      milkPriceCustomExpression: s.milkPriceCustomExpression ?? "{base_rate} * {liters}"
+    });
     this.db.run(
       `INSERT OR REPLACE INTO farm_settings (
         id, farm_name, farm_address, phone, email, logo_url, currency, date_format, time_format,
         weight_unit, milk_unit, feed_unit, timezone, default_payment_terms_days,
-        default_milk_shifts, reminder_minutes, low_stock_horizon_days, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        default_milk_shifts, reminder_minutes, low_stock_horizon_days, milk_formulas_json, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         s.id || "default",
         s.farmName || "BA Dairy Farm",
@@ -2443,6 +2523,7 @@ var SQLiteSettingsRepository = class {
         JSON.stringify(s.defaultMilkShifts || ["Morning", "Evening"]),
         s.reminderMinutes ?? 15,
         s.lowStockHorizonDays ?? 7,
+        formulasJson,
         s.updatedAt || (/* @__PURE__ */ new Date()).toISOString()
       ]
     );
@@ -2937,7 +3018,10 @@ var MilkCalculationService = class {
       throw new Error("Milk litres must be greater than 0.");
     }
     const newFat = entry.fatPercent != null ? Number(entry.fatPercent) : void 0;
+    const newLr = entry.lr != null ? Number(entry.lr) : void 0;
     const newSnf = entry.snfPercent != null ? Number(entry.snfPercent) : void 0;
+    const newRate = entry.calculatedRate != null ? Number(entry.calculatedRate) : void 0;
+    const newAmount = entry.calculatedAmount != null ? Number(entry.calculatedAmount) : void 0;
     const bucket = classifyShift(entry.shift);
     const existing = await this.milkRepo.findDailyTotal(entry.date);
     const activeFemales = await this.animalRepo.listAll({ sex: "Female", status: "Active" });
@@ -2962,7 +3046,10 @@ var MilkCalculationService = class {
         addedLitres
       ),
       avgFatPercent: weightedAvg(existing?.avgFatPercent, prevTotal, newFat, addedLitres),
+      avgLr: weightedAvg(existing?.avgLr, prevTotal, newLr, addedLitres),
       avgSnfPercent: weightedAvg(existing?.avgSnfPercent, prevTotal, newSnf, addedLitres),
+      calculatedRate: weightedAvg(existing?.calculatedRate, prevTotal, newRate, addedLitres),
+      calculatedAmount: newAmount != null || existing?.calculatedAmount != null ? Math.round(((existing?.calculatedAmount || 0) + (newAmount || 0)) * 100) / 100 : void 0,
       milkingCows: milkingCows.length || existing?.milkingCows || 0,
       mode: existing?.mode === "individual" ? "individual" : "total",
       notes: entry.notes ? existing?.notes ? `${existing.notes}; ${entry.shift}: ${entry.notes}` : `${entry.shift}: ${entry.notes}` : existing?.notes,
@@ -3104,12 +3191,25 @@ var MilkCalculationService = class {
         params.fatPercent ?? metrics.weightedFat ?? void 0,
         addedLitres
       ),
+      avgLr: weightedAvg(
+        existingTotal?.avgLr,
+        prevTotal,
+        params.lr,
+        addedLitres
+      ),
       avgSnfPercent: weightedAvg(
         existingTotal?.avgSnfPercent,
         prevTotal,
         params.snfPercent ?? metrics.weightedSnf ?? void 0,
         addedLitres
       ),
+      calculatedRate: weightedAvg(
+        existingTotal?.calculatedRate,
+        prevTotal,
+        params.calculatedRate,
+        addedLitres
+      ),
+      calculatedAmount: params.calculatedAmount != null || existingTotal?.calculatedAmount != null ? Math.round(((existingTotal?.calculatedAmount || 0) + (params.calculatedAmount || 0)) * 100) / 100 : void 0,
       milkingCows: requiredCows.length,
       mode: "individual",
       notes: `Individual grid (${params.shift}): ${params.entries.length} cows (${metrics.sickCount} sick)`,
@@ -4356,6 +4456,7 @@ var AuditBackupService = class {
     const reminders = await this.reminderRepo.listTasks();
     return {
       formatVersion: "1.0",
+      schemaVersion: 9,
       exportedAt: (/* @__PURE__ */ new Date()).toISOString(),
       appVersion: "1.0.0",
       data: {
@@ -4433,16 +4534,54 @@ var AuditBackupService = class {
       counts
     };
   }
-  async restoreFromBackup(payload) {
+  async restoreFromBackup(payload, options) {
     const validation = this.validateBackupFile(payload);
     if (!validation.isValid) {
       throw new Error(`Backup validation failed: ${validation.errors.join("; ")}`);
     }
     const { data } = payload;
+    const mode = options?.mode === "replace" ? "replace" : "merge";
     const errors = [];
     const db = this.animalRepo.db;
     db?.beginBatch?.();
+    let inTx = false;
     try {
+      db?.run?.("BEGIN TRANSACTION");
+      inTx = true;
+    } catch {
+      inTx = false;
+    }
+    try {
+      if (mode === "replace" && db?.run) {
+        const tablesToClear = [
+          "milk_individual_daily",
+          "milk_daily_totals",
+          "milk_individual_entries",
+          "milk_total_entries",
+          "daily_entry_audit",
+          "feed_transactions",
+          "inventory_transactions",
+          "inventory_items",
+          "health_cases",
+          "vaccination_records",
+          "breeding_records",
+          "growth_measurements",
+          "payments",
+          "delivery_invoices",
+          "customers",
+          "worker_transactions",
+          "workers",
+          "expenses",
+          "farm_tasks",
+          "animals"
+        ];
+        for (const tbl of tablesToClear) {
+          try {
+            db.run(`DELETE FROM ${tbl}`);
+          } catch {
+          }
+        }
+      }
       if (Array.isArray(data.animals)) {
         for (const item of data.animals) {
           try {
@@ -4740,7 +4879,21 @@ var AuditBackupService = class {
       if (errors.length > 0) {
         console.warn(`[Restore] Completed with ${errors.length} skipped record(s):`, errors.slice(0, 20));
       }
+      if (inTx) {
+        try {
+          db?.run?.("COMMIT");
+        } catch {
+        }
+      }
       return { success: true, restoredCounts: validation.counts };
+    } catch (err) {
+      if (inTx) {
+        try {
+          db?.run?.("ROLLBACK");
+        } catch {
+        }
+      }
+      throw err;
     } finally {
       db?.endBatch?.();
     }
@@ -5485,6 +5638,14 @@ function createAnimalRoutes(container) {
       res.status(400).json({ error: err.message });
     }
   });
+  router.delete("/:id", async (req, res) => {
+    try {
+      await container.repos.animal.purgeAnimalCompletely(req.params.id);
+      res.json({ success: true, id: req.params.id });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
   router.post("/:id/sold", async (req, res) => {
     try {
       const { saleDate, buyer, salePrice, notes } = req.body;
@@ -5583,6 +5744,60 @@ function createMilkRoutes(container) {
       res.status(400).json({ error: err.message });
     }
   });
+  router.put("/daily/:date", async (req, res) => {
+    try {
+      const date = req.params.date;
+      const existing = await milkRepo.findDailyTotal(date);
+      const morning = Number(req.body.morningLitres ?? existing?.morningLitres ?? 0);
+      const evening = Number(req.body.eveningLitres ?? existing?.eveningLitres ?? 0);
+      const other = Number(req.body.otherLitres ?? existing?.otherLitres ?? 0);
+      const total = Math.round((morning + evening + other) * 100) / 100;
+      const updated = await milkRepo.upsertDailyTotal({
+        date,
+        totalLitres: total,
+        morningLitres: morning,
+        eveningLitres: evening,
+        otherLitres: other,
+        shiftBreakdown: { Morning: morning, Evening: evening, ...other > 0 ? { Other: other } : {} },
+        avgFatPercent: req.body.avgFatPercent ?? existing?.avgFatPercent,
+        avgLr: req.body.avgLr ?? existing?.avgLr,
+        avgSnfPercent: req.body.avgSnfPercent ?? existing?.avgSnfPercent,
+        calculatedRate: req.body.calculatedRate ?? existing?.calculatedRate,
+        calculatedAmount: req.body.calculatedAmount ?? existing?.calculatedAmount,
+        milkingCows: existing?.milkingCows ?? 0,
+        mode: existing?.mode ?? "total",
+        notes: req.body.notes ?? existing?.notes,
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      });
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+  router.put("/individual-daily", async (req, res) => {
+    try {
+      const { date, animalId, morningLitres, eveningLitres, otherLitres } = req.body;
+      const morning = Number(morningLitres || 0);
+      const evening = Number(eveningLitres || 0);
+      const other = Number(otherLitres || 0);
+      const total = Math.round((morning + evening + other) * 100) / 100;
+      await milkRepo.upsertIndividualDailyBatch(date, [
+        {
+          date,
+          animalId,
+          totalLitres: total,
+          morningLitres: morning,
+          eveningLitres: evening,
+          otherLitres: other,
+          shiftBreakdown: { Morning: morning, Evening: evening, ...other > 0 ? { Other: other } : {} },
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+        }
+      ]);
+      res.json({ success: true, date, animalId, totalLitres: total });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
   router.post("/unlock", async (req, res) => {
     try {
       const { date, shift, reason } = req.body;
@@ -5613,8 +5828,17 @@ function createMilkRoutes(container) {
   });
   router.post("/individual", async (req, res) => {
     try {
-      const { date, shift, entries, fatPercent, snfPercent } = req.body;
-      const result = await milkService.saveIndividualShift({ date, shift, entries, fatPercent, snfPercent });
+      const { date, shift, entries, fatPercent, lr, snfPercent, calculatedRate, calculatedAmount } = req.body;
+      const result = await milkService.saveIndividualShift({
+        date,
+        shift,
+        entries,
+        fatPercent,
+        lr,
+        snfPercent,
+        calculatedRate,
+        calculatedAmount
+      });
       res.json(result);
     } catch (err) {
       res.status(400).json({ error: err.message });
@@ -6248,14 +6472,16 @@ function createSystemRoutes(container) {
   });
   router.post("/backup/restore", async (req, res) => {
     try {
-      const validation = auditBackupService.validateBackupFile(req.body);
+      const payload = req.body?.payload ?? req.body;
+      const mode = req.body?.mode === "replace" ? "replace" : "merge";
+      const validation = auditBackupService.validateBackupFile(payload);
       if (!validation.isValid) {
         return res.status(400).json({
           error: "Backup file validation failed.",
           details: validation.errors
         });
       }
-      const result = await auditBackupService.restoreFromBackup(req.body);
+      const result = await auditBackupService.restoreFromBackup(payload, { mode });
       res.json({
         success: true,
         message: "Backup restored successfully.",

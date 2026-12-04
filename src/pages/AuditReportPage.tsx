@@ -283,7 +283,7 @@ export const AuditReportPage: React.FC = () => {
                 <div className="bg-emerald-50 px-3 py-2 text-xs font-black text-emerald-900 uppercase tracking-wide border-b border-emerald-200">
                   🐄 Herd Overview
                 </div>
-                <div className="grid grid-cols-3 divide-x divide-stone-100">
+                <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-stone-100">
                   {[
                     { label: 'Total Herd', value: report.herd.totalHerd, color: 'text-stone-900' },
                     { label: 'Female', value: report.herd.female, color: 'text-pink-700' },

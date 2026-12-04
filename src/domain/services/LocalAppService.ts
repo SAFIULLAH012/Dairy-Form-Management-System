@@ -207,6 +207,12 @@ export class LocalAppService {
     return this.animalService.updateAnimal(id, data, data.reason);
   }
 
+  async deleteAnimal(id: string) {
+    await this.ensureInit();
+    await this.animalRepo.purgeAnimalCompletely(id);
+    return { success: true, id };
+  }
+
   async markSold(id: string, data: { saleDate: string; buyer: string; salePrice: number; notes?: string }) {
     await this.ensureInit();
     return this.animalService.markSold(id, data.saleDate, data.buyer, data.salePrice, data.notes);
@@ -259,6 +265,57 @@ export class LocalAppService {
     return this.milkService.saveTotalMilk(data);
   }
 
+  async updateDailyMilk(date: string, data: any) {
+    await this.ensureInit();
+    const existing = await this.milkRepo.findDailyTotal(date);
+    const morning = Number(data.morningLitres ?? existing?.morningLitres ?? 0);
+    const evening = Number(data.eveningLitres ?? existing?.eveningLitres ?? 0);
+    const other = Number(data.otherLitres ?? existing?.otherLitres ?? 0);
+    const total = Math.round((morning + evening + other) * 100) / 100;
+    return this.milkRepo.upsertDailyTotal({
+      date,
+      totalLitres: total,
+      morningLitres: morning,
+      eveningLitres: evening,
+      otherLitres: other,
+      shiftBreakdown: { Morning: morning, Evening: evening, ...(other > 0 ? { Other: other } : {}) },
+      avgFatPercent: data.avgFatPercent ?? existing?.avgFatPercent,
+      avgLr: data.avgLr ?? existing?.avgLr,
+      avgSnfPercent: data.avgSnfPercent ?? existing?.avgSnfPercent,
+      calculatedRate: data.calculatedRate ?? existing?.calculatedRate,
+      calculatedAmount: data.calculatedAmount ?? existing?.calculatedAmount,
+      milkingCows: existing?.milkingCows ?? 0,
+      mode: existing?.mode ?? 'total',
+      notes: data.notes ?? existing?.notes,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  async updateIndividualDailyMilk(
+    date: string,
+    animalId: string,
+    data: { morningLitres: number; eveningLitres: number; otherLitres: number }
+  ) {
+    await this.ensureInit();
+    const morning = Number(data.morningLitres || 0);
+    const evening = Number(data.eveningLitres || 0);
+    const other = Number(data.otherLitres || 0);
+    const total = Math.round((morning + evening + other) * 100) / 100;
+    await this.milkRepo.upsertIndividualDailyBatch(date, [
+      {
+        date,
+        animalId,
+        totalLitres: total,
+        morningLitres: morning,
+        eveningLitres: evening,
+        otherLitres: other,
+        shiftBreakdown: { Morning: morning, Evening: evening, ...(other > 0 ? { Other: other } : {}) },
+        updatedAt: new Date().toISOString(),
+      },
+    ]);
+    return { success: true, date, animalId, totalLitres: total };
+  }
+
   async getMilkDailyTotals(fromDate?: string, toDate?: string) {
     await this.ensureInit();
     return this.milkRepo.listDailyTotals(fromDate, toDate);
@@ -297,9 +354,27 @@ export class LocalAppService {
     return this.milkRepo.listIndividualDaily(date);
   }
 
-  async saveMilkIndividual(date: string, shift: string, entries: any[], fatPercent?: number, snfPercent?: number) {
+  async saveMilkIndividual(
+    date: string,
+    shift: string,
+    entries: any[],
+    fatPercent?: number,
+    snfPercent?: number,
+    lr?: number,
+    calculatedRate?: number,
+    calculatedAmount?: number
+  ) {
     await this.ensureInit();
-    return this.milkService.saveIndividualShift({ date, shift, entries, fatPercent, snfPercent });
+    return this.milkService.saveIndividualShift({
+      date,
+      shift,
+      entries,
+      fatPercent,
+      lr,
+      snfPercent,
+      calculatedRate,
+      calculatedAmount,
+    });
   }
 
   async getAnimalMilkHistory(animalId: string) {
@@ -601,9 +676,9 @@ export class LocalAppService {
     return this.auditBackupService.generateFullBackup();
   }
 
-  async restoreBackup(payload: any) {
+  async restoreBackup(payload: any, mode: 'merge' | 'replace' = 'merge') {
     await this.ensureInit();
-    return this.auditBackupService.restoreFromBackup(payload);
+    return this.auditBackupService.restoreFromBackup(payload, { mode });
   }
 
   // --- ATTACHMENTS ---

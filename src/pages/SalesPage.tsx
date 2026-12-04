@@ -306,12 +306,12 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
   const clearFatRows = checkedPending.filter(i => i.fatPercent > 0 && i.litres > 0);
   const clearAvgFat = clearFatRows.length > 0
     ? (clearFatRows.reduce((s, i) => s + i.fatPercent * i.litres, 0) /
-       clearFatRows.reduce((s, i) => s + i.litres, 0)).toFixed(2)
+      clearFatRows.reduce((s, i) => s + i.litres, 0)).toFixed(2)
     : '—';
   const clearSnfRows = checkedPending.filter(i => i.snfPercent > 0 && i.litres > 0);
   const clearAvgSnf = clearSnfRows.length > 0
     ? (clearSnfRows.reduce((s, i) => s + i.snfPercent * i.litres, 0) /
-       clearSnfRows.reduce((s, i) => s + i.litres, 0)).toFixed(2)
+      clearSnfRows.reduce((s, i) => s + i.litres, 0)).toFixed(2)
     : '—';
 
   // Period & Table filtering
@@ -829,7 +829,7 @@ export const SalesPage: React.FC<SalesPageProps> = ({ autoOpenNonce }) => {
           </div>
 
           {/* Live Summary Strip */}
-          <div className="grid grid-cols-4 gap-2.5 p-3 bg-[#F1FAF5] border border-[#DDF5E9] rounded-[14px] text-center">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3 bg-[#F1FAF5] border border-[#DDF5E9] rounded-[14px] text-center">
             <div>
               <div className="text-[10px] text-[#77827B] font-bold uppercase">Total Milk</div>
               <div className="text-sm font-black text-[#124B38]">{clearTotalLitres.toFixed(1)} L</div>

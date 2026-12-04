@@ -604,6 +604,76 @@ export const migrations: Migration[] = [
       console.log('[Migration 008] shift_breakdown JSON column added to daily milk tables.');
     },
   },
+  {
+    version: 9,
+    name: '009_formulas_lr_animal_name',
+    up: (db: IDatabaseAdapter) => {
+      const safeAlter = (sql: string) => {
+        try {
+          db.exec(sql);
+        } catch {
+          // Column may already exist
+        }
+      };
+      safeAlter('ALTER TABLE animals ADD COLUMN name TEXT;');
+      safeAlter('ALTER TABLE animals ADD COLUMN origin TEXT;');
+      safeAlter('ALTER TABLE farm_settings ADD COLUMN milk_formulas_json TEXT;');
+      safeAlter('ALTER TABLE milk_daily_totals ADD COLUMN avg_lr REAL;');
+      safeAlter('ALTER TABLE milk_daily_totals ADD COLUMN calculated_rate REAL;');
+      safeAlter('ALTER TABLE milk_daily_totals ADD COLUMN calculated_amount REAL;');
+      safeAlter('ALTER TABLE milk_individual_daily ADD COLUMN avg_lr REAL;');
+      safeAlter('ALTER TABLE milk_individual_daily ADD COLUMN calculated_rate REAL;');
+      safeAlter('ALTER TABLE milk_individual_daily ADD COLUMN calculated_amount REAL;');
+      safeAlter('ALTER TABLE milk_total_entries ADD COLUMN lr REAL;');
+      safeAlter('ALTER TABLE milk_total_entries ADD COLUMN calculated_rate REAL;');
+      safeAlter('ALTER TABLE milk_total_entries ADD COLUMN calculated_amount REAL;');
+      safeAlter('ALTER TABLE milk_individual_entries ADD COLUMN lr REAL;');
+      safeAlter('ALTER TABLE milk_individual_entries ADD COLUMN calculated_rate REAL;');
+      safeAlter('ALTER TABLE milk_individual_entries ADD COLUMN calculated_amount REAL;');
+      console.log('[Migration 009] Added animal name/origin, milk LR/rate/amount, and settings formula config.');
+    },
+  },
+  {
+    version: 10,
+    name: '010_sync_system',
+    up: (db: IDatabaseAdapter) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS sync_meta (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS sync_conflicts (
+          id TEXT PRIMARY KEY,
+          entity_type TEXT NOT NULL,
+          entity_id TEXT NOT NULL,
+          field_summary TEXT,
+          local_value_json TEXT NOT NULL,
+          remote_value_json TEXT NOT NULL,
+          winner TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending',
+          reminder_id TEXT,
+          created_at TEXT NOT NULL,
+          resolved_at TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS sync_logs (
+          id TEXT PRIMARY KEY,
+          peer_name TEXT,
+          peer_url TEXT,
+          direction TEXT NOT NULL,
+          pushed_count INTEGER DEFAULT 0,
+          pulled_count INTEGER DEFAULT 0,
+          conflicts_count INTEGER DEFAULT 0,
+          checksum TEXT,
+          status TEXT NOT NULL,
+          error_message TEXT,
+          created_at TEXT NOT NULL
+        );
+      `);
+      console.log('[Migration 010] Created sync_meta, sync_conflicts, and sync_logs tables.');
+    },
+  },
 ];
 export class MigrationRunner {
   static runMigrations(db: IDatabaseAdapter): void {

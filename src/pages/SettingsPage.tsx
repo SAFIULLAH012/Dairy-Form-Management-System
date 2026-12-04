@@ -3,6 +3,11 @@ import { api } from '../api/api.ts';
 import { getPlatformAdapters } from '../infrastructure/platform/index.ts';
 import { Modal } from '../components/Modal.tsx';
 import {
+  calculateSnfFromLrAndFat,
+  calculateMilkPrice,
+  evaluateSafeMathExpression,
+} from '../domain/calculations.ts';
+import {
   Settings,
   ShieldCheck,
   Download,
@@ -22,10 +27,14 @@ import {
   FileSpreadsheet,
   Users,
   X,
+  Calculator,
 } from 'lucide-react';
 
 export const SettingsPage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'farm' | 'groups' | 'shifts' | 'health' | 'backup' | 'danger'>('farm');
+  const [activeTab, setActiveTab] = useState<'farm' | 'formulas' | 'groups' | 'shifts' | 'health' | 'backup' | 'danger'>('farm');
+  const [testFat, setTestFat] = useState('4.2');
+  const [testLr, setTestLr] = useState('28');
+  const [testLitres, setTestLitres] = useState('10');
   const [settings, setSettings] = useState<any | null>(null);
   const [groups, setGroups] = useState<string[]>([]);
   const [shifts, setShifts] = useState<any[]>([]);
@@ -75,6 +84,7 @@ export const SettingsPage: React.FC = () => {
   // Backup & Restore
   const [restorePreview, setRestorePreview] = useState<any | null>(null);
   const [restorePayload, setRestorePayload] = useState<any | null>(null);
+  const [restoreMode, setRestoreMode] = useState<'merge' | 'replace'>('merge');
 
   // CSV Animal Import
   const [csvPreview, setCsvPreview] = useState<any | null>(null);
@@ -289,13 +299,15 @@ export const SettingsPage: React.FC = () => {
 
   const handleConfirmRestore = async () => {
     if (!restorePayload) return;
-    const confirmed = window.confirm(
-      'Are you sure you want to restore this backup? This will sync your local database with the backup records.'
-    );
+    const msg =
+      restoreMode === 'replace'
+        ? 'REPLACE ALL DATA: Existing local data will be cleared and replaced atomically with this backup. Continue?'
+        : 'MERGE DATA: Backup records will be safely merged with your existing database. Continue?';
+    const confirmed = window.confirm(msg);
     if (!confirmed) return;
     try {
       setLoading(true);
-      const res = await api.restoreBackup(restorePayload);
+      const res = await api.restoreBackup(restorePayload, restoreMode);
       alert(`Backup restored successfully!\nRestored: ${JSON.stringify(res.restoredCounts || {}, null, 2)}`);
       setRestorePreview(null);
       setRestorePayload(null);
@@ -332,6 +344,7 @@ export const SettingsPage: React.FC = () => {
 
   const TABS = [
     { id: 'farm', label: 'Farm Profile', icon: Settings },
+    { id: 'formulas', label: 'Milk & Pricing Formulas', icon: Calculator },
     { id: 'groups', label: 'Animal Groups', icon: Layers },
     { id: 'shifts', label: 'Milking Shifts', icon: Milk },
     { id: 'health', label: 'System Health', icon: Database },
@@ -380,7 +393,7 @@ export const SettingsPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div>
                 <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Farm Name</label>
                 <input
@@ -465,6 +478,283 @@ export const SettingsPage: React.FC = () => {
             </div>
           </div>
         )}
+
+        {/* TAB 1b: Milk & Pricing Formulas */}
+        {activeTab === 'formulas' && settings && (() => {
+          const sampleFat = parseFloat(testFat) || 0;
+          const sampleLr = parseFloat(testLr) || 0;
+          const sampleLitres = parseFloat(testLitres) || 0;
+          const previewSnf = calculateSnfFromLrAndFat(sampleLr, sampleFat, settings);
+          const previewPrice = calculateMilkPrice(
+            { fat: sampleFat, lr: sampleLr, snf: previewSnf, liters: sampleLitres },
+            settings
+          );
+          const customExprValid =
+            settings.milkPriceFormulaType !== 'custom' ||
+            Number.isFinite(
+              evaluateSafeMathExpression(settings.milkPriceCustomExpression || '{base_rate} * {liters}', {
+                fat: sampleFat,
+                snf: previewSnf,
+                lr: sampleLr,
+                liters: sampleLitres,
+                base_rate: Number(settings.milkPriceBaseRate ?? 150),
+                ts: sampleFat + previewSnf,
+              })
+            );
+
+          return (
+            <div className="space-y-4">
+              {/* SNF Formula Card */}
+              <div className="bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] p-4 sm:p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7ECE8] pb-3">
+                  <div>
+                    <h3 className="font-bold text-sm text-[#202923]">SNF (%) Calculation Formula</h3>
+                    <p className="text-[11px] text-[#77827B] mt-0.5">
+                      Auto-calculates SNF (%) from Lactometer Reading (LR) and Fat (%) across Milk Production &amp; Reports
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSettings({
+                        ...settings,
+                        snfLrDivisor: 4,
+                        snfFatMultiplier: 0.21,
+                        snfConstant: 0.36,
+                      })
+                    }
+                    className="px-3 py-1.5 text-[11px] font-bold text-[#124B38] bg-[#F1FAF5] border border-[#DDF5E9] rounded-xl hover:bg-[#DDF5E9] cursor-pointer"
+                  >
+                    Reset Standard (0.21 / 0.36)
+                  </button>
+                </div>
+
+                <div className="p-3 rounded-xl bg-[#F5F7F6] border border-[#E7ECE8] text-xs font-mono text-[#202923] overflow-x-auto">
+                  SNF (%) = (LR / <span className="text-[#124B38] font-bold">{settings.snfLrDivisor ?? 4}</span>) + (
+                  <span className="text-[#124B38] font-bold">{settings.snfFatMultiplier ?? 0.21}</span> × Fat) +{' '}
+                  <span className="text-[#124B38] font-bold">{settings.snfConstant ?? 0.36}</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                  <div>
+                    <label className="text-[11px] font-bold text-[#77827B] mb-1 block">LR Divisor (Default: 4)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={settings.snfLrDivisor ?? 4}
+                      onChange={e => setSettings({ ...settings, snfLrDivisor: parseFloat(e.target.value) || 4 })}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Fat Multiplier (Default: 0.21)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={settings.snfFatMultiplier ?? 0.21}
+                      onChange={e => setSettings({ ...settings, snfFatMultiplier: parseFloat(e.target.value) || 0 })}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Constant (Default: 0.36)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={settings.snfConstant ?? 0.36}
+                      onChange={e => setSettings({ ...settings, snfConstant: parseFloat(e.target.value) || 0 })}
+                      className={inputCls}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Milk Price Formula Card */}
+              <div className="bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] p-4 sm:p-5 space-y-4">
+                <div className="border-b border-[#E7ECE8] pb-3">
+                  <h3 className="font-bold text-sm text-[#202923]">Milk Price Formula (Auto Rate Calculation)</h3>
+                  <p className="text-[11px] text-[#77827B] mt-0.5">
+                    Calculated rate &amp; amount are saved with each milk record so future formula edits never alter past financials.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                  <div>
+                    <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Pricing Method</label>
+                    <select
+                      value={settings.milkPriceFormulaType || 'base_only'}
+                      onChange={e => setSettings({ ...settings, milkPriceFormulaType: e.target.value })}
+                      className={inputCls}
+                    >
+                      <option value="base_only">Base Rate per Liter</option>
+                      <option value="fat_snf_multiplier">Base Rate + Fat % &amp; SNF % Multipliers</option>
+                      <option value="ts_rate">Total Solids (TS = Fat + SNF) Rate</option>
+                      <option value="custom">Custom Math Expression</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold text-[#77827B] mb-1 block">
+                      Base Rate ({settings.currency || 'PKR'} / Litre)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={settings.milkPriceBaseRate ?? 150}
+                      onChange={e => setSettings({ ...settings, milkPriceBaseRate: parseFloat(e.target.value) || 0 })}
+                      className={inputCls}
+                    />
+                  </div>
+
+                  {settings.milkPriceFormulaType === 'fat_snf_multiplier' && (
+                    <>
+                      <div>
+                        <label className="text-[11px] font-bold text-[#77827B] mb-1 block">Fat % Rate Multiplier</label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={settings.milkPriceFatMultiplier ?? 0}
+                          onChange={e => setSettings({ ...settings, milkPriceFatMultiplier: parseFloat(e.target.value) || 0 })}
+                          className={inputCls}
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-bold text-[#77827B] mb-1 block">SNF % Rate Multiplier</label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={settings.milkPriceSnfMultiplier ?? 0}
+                          onChange={e => setSettings({ ...settings, milkPriceSnfMultiplier: parseFloat(e.target.value) || 0 })}
+                          className={inputCls}
+                        />
+                      </div>
+                    </>
+                  )}
+
+                  {settings.milkPriceFormulaType === 'ts_rate' && (
+                    <div className="sm:col-span-2">
+                      <label className="text-[11px] font-bold text-[#77827B] mb-1 block">
+                        TS Rate Multiplier (Rate = Base + (Fat + SNF) × TS Rate)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={settings.milkPriceTsRate ?? 0}
+                        onChange={e => setSettings({ ...settings, milkPriceTsRate: parseFloat(e.target.value) || 0 })}
+                        className={inputCls}
+                      />
+                    </div>
+                  )}
+
+                  {settings.milkPriceFormulaType === 'custom' && (
+                    <div className="sm:col-span-2 space-y-2">
+                      <label className="text-[11px] font-bold text-[#77827B] block">
+                        Custom Expression (calculates Total Price)
+                      </label>
+                      <input
+                        type="text"
+                        value={settings.milkPriceCustomExpression ?? '{base_rate} * {liters}'}
+                        onChange={e => setSettings({ ...settings, milkPriceCustomExpression: e.target.value })}
+                        placeholder="e.g. ({base_rate} + ({fat} * 12) + ({snf} * 6)) * {liters}"
+                        className={`${inputCls} font-mono ${!customExprValid ? 'border-rose-500' : ''}`}
+                      />
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[10px] text-[#77827B] font-semibold">Insert variable:</span>
+                        {['{fat}', '{snf}', '{lr}', '{liters}', '{base_rate}', '{ts}'].map(v => (
+                          <button
+                            key={v}
+                            type="button"
+                            onClick={() =>
+                              setSettings({
+                                ...settings,
+                                milkPriceCustomExpression: `${settings.milkPriceCustomExpression || ''} ${v}`.trim(),
+                              })
+                            }
+                            className="px-2 py-0.5 rounded-md bg-[#F1FAF5] text-[#124B38] border border-[#DDF5E9] text-[10px] font-mono font-bold hover:bg-[#DDF5E9] cursor-pointer"
+                          >
+                            {v}
+                          </button>
+                        ))}
+                      </div>
+                      {!customExprValid && (
+                        <p className="text-[11px] text-rose-600 font-semibold">
+                          Invalid expression syntax. Use numbers, +, -, *, /, parentheses, and supported variables.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Live Formula Preview / Tester */}
+                <div className="p-4 rounded-2xl bg-[#F1FAF5] border border-[#DDF5E9] space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Calculator className="w-4 h-4 text-[#124B38]" />
+                    <h4 className="text-xs font-bold text-[#124B38]">Live Formula Preview &amp; Tester</h4>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                    <div>
+                      <label className="text-[10px] font-bold text-[#124B38] mb-1 block">Sample Fat (%)</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={testFat}
+                        onChange={e => setTestFat(e.target.value)}
+                        className={inputCls}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-[#124B38] mb-1 block">Sample LR (Lactometer)</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        value={testLr}
+                        onChange={e => setTestLr(e.target.value)}
+                        className={inputCls}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-[#124B38] mb-1 block">Sample Liters</label>
+                      <input
+                        type="number"
+                        step="1"
+                        value={testLitres}
+                        onChange={e => setTestLitres(e.target.value)}
+                        className={inputCls}
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                    <div className="bg-white rounded-xl p-3 border border-[#DDF5E9]">
+                      <div className="text-[10px] font-bold text-[#77827B] uppercase">Calculated SNF %</div>
+                      <div className="text-lg font-black text-[#124B38] tabular-nums">{previewSnf.toFixed(2)}%</div>
+                    </div>
+                    <div className="bg-white rounded-xl p-3 border border-[#DDF5E9]">
+                      <div className="text-[10px] font-bold text-[#77827B] uppercase">Rate / Litre</div>
+                      <div className="text-lg font-black text-[#124B38] tabular-nums">
+                        {settings.currency || 'PKR'} {previewPrice.ratePerLiter.toFixed(2)}
+                      </div>
+                    </div>
+                    <div className="bg-white rounded-xl p-3 border border-[#DDF5E9]">
+                      <div className="text-[10px] font-bold text-[#77827B] uppercase">Total Price</div>
+                      <div className="text-lg font-black text-[#124B38] tabular-nums">
+                        {settings.currency || 'PKR'} {previewPrice.totalAmount.toLocaleString()}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-2 flex justify-end border-t border-[#E7ECE8]">
+                  <button
+                    onClick={handleSaveFarmSettings}
+                    disabled={!customExprValid}
+                    className="px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] disabled:opacity-50 rounded-xl shadow-sm cursor-pointer transition-colors"
+                  >
+                    Save Formulas &amp; Settings
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* TAB 2: Animal Groups */}
         {activeTab === 'groups' && (
@@ -952,6 +1242,27 @@ export const SettingsPage: React.FC = () => {
                       <div className="font-black text-[#202923] text-base mt-0.5">{count}</div>
                     </div>
                   ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-3 p-3 bg-white rounded-[12px] border border-[#E7ECE8]">
+                  <span className="text-[11px] font-bold text-[#202923]">Restore Mode:</span>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer text-xs font-semibold">
+                    <input
+                      type="radio"
+                      name="restoreMode"
+                      checked={restoreMode === 'merge'}
+                      onChange={() => setRestoreMode('merge')}
+                    />
+                    <span>Merge (Keep existing + add/update)</span>
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer text-xs font-semibold text-rose-700">
+                    <input
+                      type="radio"
+                      name="restoreMode"
+                      checked={restoreMode === 'replace'}
+                      onChange={() => setRestoreMode('replace')}
+                    />
+                    <span>Replace All (Clean overwrite)</span>
+                  </label>
                 </div>
                 <div className="flex justify-end gap-2 pt-2 border-t border-[#E7ECE8]">
                   <button

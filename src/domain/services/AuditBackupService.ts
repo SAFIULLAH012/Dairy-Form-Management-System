@@ -19,6 +19,7 @@ import {
 
 export interface BackupPayload {
   formatVersion: '1.0';
+  schemaVersion?: number;
   exportedAt: string;
   appVersion: string;
   data: {
@@ -96,6 +97,7 @@ export class AuditBackupService {
 
     return {
       formatVersion: '1.0',
+      schemaVersion: 9,
       exportedAt: new Date().toISOString(),
       appVersion: '1.0.0',
       data: {
@@ -186,19 +188,61 @@ export class AuditBackupService {
     };
   }
 
-  async restoreFromBackup(payload: any): Promise<{ success: boolean; restoredCounts: Record<string, number> }> {
+  async restoreFromBackup(
+    payload: any,
+    options?: { mode?: 'merge' | 'replace' }
+  ): Promise<{ success: boolean; restoredCounts: Record<string, number> }> {
     const validation = this.validateBackupFile(payload);
     if (!validation.isValid) {
       throw new Error(`Backup validation failed: ${validation.errors.join('; ')}`);
     }
 
     const { data } = payload;
+    const mode = options?.mode === 'replace' ? 'replace' : 'merge';
     const errors: string[] = [];
 
     const db = (this.animalRepo as any).db;
     db?.beginBatch?.();
+    let inTx = false;
+    try {
+      db?.run?.('BEGIN TRANSACTION');
+      inTx = true;
+    } catch {
+      inTx = false;
+    }
 
     try {
+      if (mode === 'replace' && db?.run) {
+        const tablesToClear = [
+          'milk_individual_daily',
+          'milk_daily_totals',
+          'milk_individual_entries',
+          'milk_total_entries',
+          'daily_entry_audit',
+          'feed_transactions',
+          'inventory_transactions',
+          'inventory_items',
+          'health_cases',
+          'vaccination_records',
+          'breeding_records',
+          'growth_measurements',
+          'payments',
+          'delivery_invoices',
+          'customers',
+          'worker_transactions',
+          'workers',
+          'expenses',
+          'farm_tasks',
+          'animals',
+        ];
+        for (const tbl of tablesToClear) {
+          try {
+            db.run(`DELETE FROM ${tbl}`);
+          } catch {
+            // Table may not exist in older schemas
+          }
+        }
+      }
       // ── Animals ──────────────────────────────────────────────────────────────
     if (Array.isArray(data.animals)) {
       for (const item of data.animals) {
@@ -477,7 +521,16 @@ export class AuditBackupService {
         console.warn(`[Restore] Completed with ${errors.length} skipped record(s):`, errors.slice(0, 20));
       }
 
+      if (inTx) {
+        try { db?.run?.('COMMIT'); } catch {}
+      }
+
       return { success: true, restoredCounts: validation.counts };
+    } catch (err) {
+      if (inTx) {
+        try { db?.run?.('ROLLBACK'); } catch {}
+      }
+      throw err;
     } finally {
       db?.endBatch?.();
     }

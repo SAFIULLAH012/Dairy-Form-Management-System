@@ -86,7 +86,10 @@ export class MilkCalculationService {
     }
 
     const newFat = entry.fatPercent != null ? Number(entry.fatPercent) : undefined;
+    const newLr = entry.lr != null ? Number(entry.lr) : undefined;
     const newSnf = entry.snfPercent != null ? Number(entry.snfPercent) : undefined;
+    const newRate = entry.calculatedRate != null ? Number(entry.calculatedRate) : undefined;
+    const newAmount = entry.calculatedAmount != null ? Number(entry.calculatedAmount) : undefined;
     const bucket = classifyShift(entry.shift);
 
     const existing = await this.milkRepo.findDailyTotal(entry.date);
@@ -117,7 +120,13 @@ export class MilkCalculationService {
         addedLitres
       ),
       avgFatPercent: weightedAvg(existing?.avgFatPercent, prevTotal, newFat, addedLitres),
+      avgLr: weightedAvg(existing?.avgLr, prevTotal, newLr, addedLitres),
       avgSnfPercent: weightedAvg(existing?.avgSnfPercent, prevTotal, newSnf, addedLitres),
+      calculatedRate: weightedAvg(existing?.calculatedRate, prevTotal, newRate, addedLitres),
+      calculatedAmount:
+        newAmount != null || existing?.calculatedAmount != null
+          ? Math.round(((existing?.calculatedAmount || 0) + (newAmount || 0)) * 100) / 100
+          : undefined,
       milkingCows: milkingCows.length || existing?.milkingCows || 0,
       mode: existing?.mode === 'individual' ? 'individual' : 'total',
       notes: entry.notes
@@ -216,12 +225,18 @@ export class MilkCalculationService {
       animalId: string;
       litres: number;
       fatPercent?: number;
+      lr?: number;
       snfPercent?: number;
+      calculatedRate?: number;
+      calculatedAmount?: number;
       reason: MilkIndividualEntry['reason'];
       notes?: string;
     }>;
     fatPercent?: number;
+    lr?: number;
     snfPercent?: number;
+    calculatedRate?: number;
+    calculatedAmount?: number;
     user?: string;
   }) {
     const user = params.user || 'Operator';
@@ -315,12 +330,28 @@ export class MilkCalculationService {
         params.fatPercent ?? metrics.weightedFat ?? undefined,
         addedLitres
       ),
+      avgLr: weightedAvg(
+        existingTotal?.avgLr,
+        prevTotal,
+        params.lr,
+        addedLitres
+      ),
       avgSnfPercent: weightedAvg(
         existingTotal?.avgSnfPercent,
         prevTotal,
         params.snfPercent ?? metrics.weightedSnf ?? undefined,
         addedLitres
       ),
+      calculatedRate: weightedAvg(
+        existingTotal?.calculatedRate,
+        prevTotal,
+        params.calculatedRate,
+        addedLitres
+      ),
+      calculatedAmount:
+        params.calculatedAmount != null || existingTotal?.calculatedAmount != null
+          ? Math.round(((existingTotal?.calculatedAmount || 0) + (params.calculatedAmount || 0)) * 100) / 100
+          : undefined,
       milkingCows: requiredCows.length,
       mode: 'individual',
       notes: `Individual grid (${params.shift}): ${params.entries.length} cows (${metrics.sickCount} sick)`,

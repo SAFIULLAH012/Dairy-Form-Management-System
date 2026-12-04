@@ -354,7 +354,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
       </div>
 
       {/* ── Middle Section: Herd Lifecycle + Live Stock Inventory Widget ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 flex-1 min-h-0 overflow-hidden">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 lg:flex-1 lg:min-h-0 lg:overflow-hidden">
         {/* Herd Census & Analytics (2 cols) */}
         <div className="bg-white p-2.5 lg:p-3 rounded-[16px] border border-[#E7ECE8] shadow-xs lg:col-span-2 flex flex-col min-h-0 overflow-hidden">
           {/* ── 1. Daily Milk Collection Curve (Elevated to Upper Position) ── */}
@@ -390,7 +390,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
             </div>
 
             {/* Interactive SVG Curve Container (flex-1 min-h-0 fits dynamically without scrolling) */}
-            <div className="relative pt-0.5 pb-0.5 flex-1 min-h-0 flex items-center justify-center overflow-hidden">
+            <div className="relative pt-0.5 pb-0.5 min-h-[190px] sm:min-h-[220px] lg:flex-1 lg:min-h-0 flex items-center justify-center overflow-hidden">
               {financialStats?.dailyTrend?.length > 0 ? (
                 (() => {
                   const trend = financialStats.dailyTrend;
@@ -413,7 +413,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                     <div className="w-full h-full relative flex items-center">
                       <svg
                         viewBox={`0 0 ${W} ${H}`}
-                        className="w-full h-full overflow-visible select-none"
+                        className="w-full h-full max-w-full overflow-hidden select-none"
                         preserveAspectRatio="none"
                         onMouseMove={(e) => {
                           const rect = e.currentTarget.getBoundingClientRect();

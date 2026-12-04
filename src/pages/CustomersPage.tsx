@@ -405,7 +405,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({ autoOpenNonce }) =
           </div>
 
           {/* Summary Strip */}
-          <div className="grid grid-cols-3 gap-3 p-3 bg-white rounded-xl border border-stone-200 text-center">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-white rounded-xl border border-stone-200 text-center">
             <div className="p-2 bg-stone-50 rounded-lg">
               <span className="text-[10px] text-stone-500 font-semibold uppercase">Total Billed</span>
               <div className="text-base font-extrabold text-stone-900">

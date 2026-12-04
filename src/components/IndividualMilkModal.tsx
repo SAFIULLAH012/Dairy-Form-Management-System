@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../api/api.ts';
 import { Modal } from './Modal.tsx';
+import { AnimalSearchInput } from './AnimalSearchInput.tsx';
+import { calculateSnfFromLrAndFat, calculateMilkPrice } from '../domain/calculations.ts';
 import { X, CheckCircle, AlertTriangle, ArrowLeft, Droplets, Sparkles, AlertCircle } from 'lucide-react';
 
 interface CowDraftEntry {
@@ -41,8 +43,10 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
   });
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [settings, setSettings] = useState<any | null>(null);
+  const [quickSearchCowId, setQuickSearchCowId] = useState<string>('');
   const [shiftFatPercent, setShiftFatPercent] = useState<string>('');
-  const [shiftSnfPercent, setShiftSnfPercent] = useState<string>('');
+  const [shiftLr, setShiftLr] = useState<string>('');
 
   useEffect(() => {
     if (isOpen) {
@@ -54,11 +58,13 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
     try {
       setLoading(true);
       setErrorMsg(null);
-      const [shifts, femaleCows, existingEntries] = await Promise.all([
+      const [shifts, femaleCows, existingEntries, appSettings] = await Promise.all([
         api.getMilkShifts(),
         api.getAnimals({ sex: 'Female', status: 'Active' }),
         api.getMilkIndividual(date, shift).catch(() => []),
+        api.getSettings().catch(() => null),
       ]);
+      setSettings(appSettings);
 
       setShiftsList(shifts);
       const activeShifts = (shifts || []).filter((s: any) => s.active !== false);
@@ -213,8 +219,23 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
       });
 
       const fatVal = shiftFatPercent !== '' ? Number(shiftFatPercent) : undefined;
-      const snfVal = shiftSnfPercent !== '' ? Number(shiftSnfPercent) : undefined;
-      await api.saveMilkIndividual(date, shift, entries, fatVal, snfVal);
+      const lrVal = shiftLr !== '' ? Number(shiftLr) : undefined;
+      const hasQuality = shiftFatPercent !== '' || shiftLr !== '';
+      const snfVal = hasQuality ? calculateSnfFromLrAndFat(lrVal || 0, fatVal || 0, settings) : undefined;
+      const priceResult = calculateMilkPrice(
+        { fat: fatVal || 0, lr: lrVal || 0, snf: snfVal || 0, liters: Number(metrics.totalLitres) || 0 },
+        settings
+      );
+      await api.saveMilkIndividual(
+        date,
+        shift,
+        entries,
+        fatVal,
+        snfVal,
+        lrVal,
+        priceResult.ratePerLiter,
+        priceResult.totalAmount
+      );
       onSuccess();
       onClose();
     } catch (err: any) {
@@ -278,25 +299,42 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
         </div>
       </div>
 
-      {/* Real-time Metrics Banner */}
-      <div className="bg-white border-b border-[#E7ECE8] px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-xs shrink-0 shadow-2xs">
-        <div className="flex items-center gap-5 flex-wrap">
+      {/* Real-time Metrics Banner & Searchable Cow Selector */}
+      <div className="bg-white border-b border-[#E7ECE8] px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-xs shrink-0 shadow-2xs">
+        <div className="flex items-center gap-4 flex-wrap">
+          <div className="w-56 sm:w-64">
+            <AnimalSearchInput
+              animals={cows}
+              value={quickSearchCowId}
+              placeholder="Search cow by tag or name..."
+              onChange={(id) => {
+                if (id) {
+                  handleOpenCowEntry(id);
+                  setQuickSearchCowId('');
+                } else {
+                  setQuickSearchCowId('');
+                }
+              }}
+            />
+          </div>
           <div className="flex items-center gap-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-[#77827B]">Total Shift Milk:</span>
             <span className="font-black text-[#124B38] text-base">{metrics.totalLitres} <span className="text-xs text-[#77827B]">L</span></span>
           </div>
-          <div className="h-4 w-px bg-[#E7ECE8]"></div>
+          <div className="h-4 w-px bg-[#E7ECE8] hidden sm:block"></div>
           <div className="flex items-center gap-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-[#77827B]">Avg Fat:</span>
             <span className="font-extrabold text-[#202923] text-sm">
               {metrics.weightedFat ? `${metrics.weightedFat}%` : '—'}
             </span>
           </div>
-          <div className="h-4 w-px bg-[#E7ECE8]"></div>
+          <div className="h-4 w-px bg-[#E7ECE8] hidden sm:block"></div>
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#77827B]">Avg SNF:</span>
-            <span className="font-extrabold text-[#202923] text-sm">
-              {metrics.weightedSnf ? `${metrics.weightedSnf}%` : '—'}
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#77827B]">Auto SNF:</span>
+            <span className="font-extrabold text-[#124B38] text-sm">
+              {shiftFatPercent !== '' || shiftLr !== ''
+                ? `${calculateSnfFromLrAndFat(Number(shiftLr) || 0, Number(shiftFatPercent) || 0, settings).toFixed(2)}%`
+                : metrics.weightedSnf ? `${metrics.weightedSnf}%` : '—'}
             </span>
           </div>
         </div>
@@ -466,7 +504,7 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
       </div>
 
       {/* Bottom Sticky Action Bar */}
-      <div className="px-6 py-4 bg-white border-t border-[#E7ECE8] flex items-center justify-between shrink-0 shadow-lg">
+      <div className="px-4 sm:px-6 py-3.5 bg-white border-t border-[#E7ECE8] flex flex-wrap items-center justify-between gap-3 shrink-0 shadow-lg">
         <div className="text-xs text-[#77827B]">
           <span>Shift Accountability: </span>
           <b className="text-[#202923] font-black text-sm">
@@ -483,29 +521,35 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Collective Shift Fat % & SNF % */}
-          <div className="flex items-center gap-2 bg-[#F5F7F6] border border-[#E7ECE8] rounded-xl px-3 py-1.5">
-            <label className="text-[11px] font-bold text-[#77827B]">Shift Fat %:</label>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Collective Shift Fat % + LR + Auto SNF % */}
+          <div className="flex flex-wrap items-center gap-2 bg-[#F5F7F6] border border-[#E7ECE8] rounded-xl px-3 py-1.5">
+            <label className="text-[11px] font-bold text-[#77827B]">Fat %:</label>
             <input
               type="number"
               step="0.01"
               min="0"
-              placeholder="e.g. 4.2"
+              placeholder="4.2"
               value={shiftFatPercent}
               onChange={e => setShiftFatPercent(e.target.value)}
               className="w-16 px-2 py-1 text-xs font-bold text-[#202923] bg-white border border-[#E7ECE8] rounded-lg focus:border-[#124B38] outline-none"
             />
-            <label className="text-[11px] font-bold text-[#77827B] ml-1">SNF %:</label>
+            <label className="text-[11px] font-bold text-[#77827B]">LR:</label>
             <input
               type="number"
-              step="0.01"
+              step="0.1"
               min="0"
-              placeholder="e.g. 8.5"
-              value={shiftSnfPercent}
-              onChange={e => setShiftSnfPercent(e.target.value)}
+              placeholder="28"
+              value={shiftLr}
+              onChange={e => setShiftLr(e.target.value)}
               className="w-16 px-2 py-1 text-xs font-bold text-[#202923] bg-white border border-[#E7ECE8] rounded-lg focus:border-[#124B38] outline-none"
             />
+            <span className="text-[11px] font-bold text-[#124B38] bg-[#F1FAF5] border border-[#DDF5E9] px-2 py-1 rounded-lg">
+              SNF:{' '}
+              {shiftFatPercent !== '' || shiftLr !== ''
+                ? `${calculateSnfFromLrAndFat(Number(shiftLr) || 0, Number(shiftFatPercent) || 0, settings).toFixed(2)}%`
+                : 'Auto'}
+            </span>
           </div>
 
           <button

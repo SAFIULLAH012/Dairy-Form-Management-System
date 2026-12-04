@@ -241,3 +241,176 @@ export function reconcileMilkSales(totalProduced: number, totalDelivered: number
     percentageSold: totalProduced > 0 ? Number(((totalDelivered / totalProduced) * 100).toFixed(1)) : 0,
   };
 }
+
+export interface MilkFormulaConfig {
+  snfLrDivisor?: number;
+  snfFatMultiplier?: number;
+  snfConstant?: number;
+  milkPriceFormulaType?: 'base_only' | 'fat_snf_multiplier' | 'ts_rate' | 'custom';
+  milkPriceBaseRate?: number;
+  milkPriceFatMultiplier?: number;
+  milkPriceSnfMultiplier?: number;
+  milkPriceTsRate?: number;
+  milkPriceCustomExpression?: string;
+}
+
+/**
+ * Calculates SNF (%) from Lactometer Reading (LR) and Fat (%) using active Settings constants.
+ * Standard default: SNF (%) = (LR / 4) + (0.21 * Fat) + 0.36
+ */
+export function calculateSnfFromLrAndFat(
+  lr: number,
+  fat: number,
+  config?: MilkFormulaConfig | null
+): number {
+  const divisor = Number(config?.snfLrDivisor ?? 4) || 4;
+  const fatMult = Number(config?.snfFatMultiplier ?? 0.21);
+  const constant = Number(config?.snfConstant ?? 0.36);
+  const lrVal = Number(lr || 0);
+  const fatVal = Number(fat || 0);
+  if (lrVal <= 0 && fatVal <= 0) return 0;
+  const snf = (lrVal / divisor) + (fatMult * fatVal) + constant;
+  return Math.max(0, Math.round(snf * 100) / 100);
+}
+
+/**
+ * Pure recursive-descent arithmetic parser for custom milk price expressions.
+ * Supports +, -, *, /, parentheses, unary minus, numbers, and {variable} tokens.
+ */
+export function evaluateSafeMathExpression(
+  expression: string,
+  variables: Record<string, number>
+): number {
+  let expr = String(expression || '').trim();
+  if (!expr) return 0;
+
+  for (const [key, val] of Object.entries(variables)) {
+    const safeVal = Number.isFinite(val) ? String(val) : '0';
+    expr = expr.split(`{${key}}`).join(safeVal);
+  }
+
+  // Reject any unexpected characters after variable substitution
+  if (!/^[0-9+\-*/().\s]+$/.test(expr)) {
+    return NaN;
+  }
+
+  let pos = 0;
+  const skipWs = () => {
+    while (pos < expr.length && /\s/.test(expr[pos])) pos++;
+  };
+
+  const parseExpr = (): number => {
+    let left = parseTerm();
+    while (true) {
+      skipWs();
+      const ch = expr[pos];
+      if (ch === '+' || ch === '-') {
+        pos++;
+        const right = parseTerm();
+        left = ch === '+' ? left + right : left - right;
+      } else {
+        break;
+      }
+    }
+    return left;
+  };
+
+  const parseTerm = (): number => {
+    let left = parseFactor();
+    while (true) {
+      skipWs();
+      const ch = expr[pos];
+      if (ch === '*' || ch === '/') {
+        pos++;
+        const right = parseFactor();
+        left = ch === '*' ? left * right : (right === 0 ? 0 : left / right);
+      } else {
+        break;
+      }
+    }
+    return left;
+  };
+
+  const parseFactor = (): number => {
+    skipWs();
+    if (expr[pos] === '+') {
+      pos++;
+      return parseFactor();
+    }
+    if (expr[pos] === '-') {
+      pos++;
+      return -parseFactor();
+    }
+    if (expr[pos] === '(') {
+      pos++;
+      const val = parseExpr();
+      skipWs();
+      if (expr[pos] === ')') pos++;
+      return val;
+    }
+    const start = pos;
+    while (pos < expr.length && /[0-9.]/.test(expr[pos])) pos++;
+    if (start === pos) return NaN;
+    return parseFloat(expr.slice(start, pos));
+  };
+
+  const result = parseExpr();
+  skipWs();
+  if (pos < expr.length || !Number.isFinite(result)) return NaN;
+  return result;
+}
+
+/**
+ * Evaluates the active Milk Price formula from Settings.
+ * Returns { ratePerLiter, totalAmount } rounded to 2 decimal places.
+ */
+export function calculateMilkPrice(
+  params: { fat?: number; snf?: number; lr?: number; liters: number },
+  config?: MilkFormulaConfig | null
+): { ratePerLiter: number; totalAmount: number } {
+  const liters = Math.max(0, Number(params.liters || 0));
+  const fat = Math.max(0, Number(params.fat || 0));
+  const lr = Math.max(0, Number(params.lr || 0));
+  const snf = params.snf != null
+    ? Math.max(0, Number(params.snf))
+    : (lr > 0 || fat > 0 ? calculateSnfFromLrAndFat(lr, fat, config) : 0);
+
+  const type = config?.milkPriceFormulaType || 'base_only';
+  const baseRate = Number(config?.milkPriceBaseRate ?? 150);
+  const fatMult = Number(config?.milkPriceFatMultiplier ?? 0);
+  const snfMult = Number(config?.milkPriceSnfMultiplier ?? 0);
+  const tsRate = Number(config?.milkPriceTsRate ?? 0);
+
+  let totalAmount = 0;
+
+  if (type === 'fat_snf_multiplier') {
+    const rate = baseRate + (fat * fatMult) + (snf * snfMult);
+    totalAmount = rate * liters;
+  } else if (type === 'ts_rate') {
+    const ts = fat + snf;
+    const rate = baseRate + (ts * tsRate);
+    totalAmount = rate * liters;
+  } else if (type === 'custom' && config?.milkPriceCustomExpression) {
+    const evaluated = evaluateSafeMathExpression(config.milkPriceCustomExpression, {
+      fat,
+      snf,
+      lr,
+      liters,
+      base_rate: baseRate,
+      ts: fat + snf,
+    });
+    totalAmount = Number.isFinite(evaluated) ? Math.max(0, evaluated) : baseRate * liters;
+  } else {
+    totalAmount = baseRate * liters;
+  }
+
+  const roundedTotal = Math.round(totalAmount * 100) / 100;
+  const ratePerLiter = liters > 0 ? Math.round((roundedTotal / liters) * 100) / 100 : Math.round(baseRate * 100) / 100;
+
+  return { ratePerLiter, totalAmount: roundedTotal };
+}
+
+export function getAnimalDisplayLabel(animal: { id: string; name?: string; cowNumber?: string; tag1?: string }): string {
+  const tag = animal.cowNumber || animal.tag1 || animal.id;
+  return animal.name ? `${tag} (${animal.name})` : tag;
+}
