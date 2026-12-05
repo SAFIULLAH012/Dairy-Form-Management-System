@@ -3,6 +3,7 @@
  * Custom Date Farm Audit — 1-page A4 executive report
  */
 import React, { useState } from 'react';
+import { printCurrentPage } from '../domain/services/DirectReportPrinter.ts';
 import { api } from '../api/api.ts';
 import { addDays } from '../domain/calculations.ts';
 import {
@@ -244,7 +245,7 @@ export const AuditReportPage: React.FC = () => {
           </button>
           {generated && report && (
             <button
-              onClick={() => window.print()}
+              onClick={() => printCurrentPage('Farm Audit Report')}
               className="inline-flex items-center gap-1.5 px-5 py-1.5 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-lg cursor-pointer shadow-xs"
             >
               <Printer className="w-3.5 h-3.5" />

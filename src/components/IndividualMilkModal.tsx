@@ -196,36 +196,34 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
   };
 
   const handleFinishShift = async () => {
-    if (remainingCows.length > 0) {
-      alert(
-        `Cannot complete shift: ${remainingCows.length} cows still require an entry (${remainingCows
-          .slice(0, 5)
-          .map(c => c.id)
-          .join(', ')}...). Tap each cow to enter litres or select Dry/Sick/Not Present.`
-      );
+    const enteredCows = cows.filter(c => Boolean(drafts[c.id]));
+    if (enteredCows.length === 0) {
+      alert('Please enter milk for at least one cow before saving.');
       return;
     }
 
-    try {
-      setLoading(true);
-      const entries = cows.map(c => {
-        const d = drafts[c.id];
-        return {
-          animalId: c.id,
-          litres: Number(d.litres || 0),
-          reason: d.reason,
-          notes: d.notes,
-        };
-      });
+    const entries = enteredCows.map(c => {
+      const d = drafts[c.id];
+      return {
+        animalId: c.id,
+        litres: Number(d.litres || 0),
+        reason: d.reason,
+        notes: d.notes,
+      };
+    });
+    const fatVal = shiftFatPercent !== '' ? Number(shiftFatPercent) : undefined;
+    const lrVal = shiftLr !== '' ? Number(shiftLr) : undefined;
+    const hasQuality = shiftFatPercent !== '' || shiftLr !== '';
+    const snfVal = hasQuality ? calculateSnfFromLrAndFat(lrVal || 0, fatVal || 0, settings) : undefined;
+    const priceResult = calculateMilkPrice(
+      { fat: fatVal || 0, lr: lrVal || 0, snf: snfVal || 0, liters: Number(metrics.totalLitres) || 0 },
+      settings
+    );
 
-      const fatVal = shiftFatPercent !== '' ? Number(shiftFatPercent) : undefined;
-      const lrVal = shiftLr !== '' ? Number(shiftLr) : undefined;
-      const hasQuality = shiftFatPercent !== '' || shiftLr !== '';
-      const snfVal = hasQuality ? calculateSnfFromLrAndFat(lrVal || 0, fatVal || 0, settings) : undefined;
-      const priceResult = calculateMilkPrice(
-        { fat: fatVal || 0, lr: lrVal || 0, snf: snfVal || 0, liters: Number(metrics.totalLitres) || 0 },
-        settings
-      );
+    // Close immediately for instant UI response; save & refresh in background
+    onClose();
+
+    try {
       await api.saveMilkIndividual(
         date,
         shift,
@@ -237,11 +235,8 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
         priceResult.totalAmount
       );
       onSuccess();
-      onClose();
     } catch (err: any) {
       alert(err.message || 'Error saving shift');
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -254,156 +249,95 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#F5F7F6] overflow-hidden animate-in fade-in duration-150">
       {/* Top Header */}
-      <div className="flex items-center justify-between px-6 py-3.5 bg-gradient-to-r from-[#0C382B] to-[#124B38] text-white shrink-0 border-b border-[#1A7254] shadow-md">
-        <div className="flex items-center gap-3">
+      <div className="flex items-center justify-between gap-2 px-3 sm:px-5 py-2.5 bg-gradient-to-r from-[#0C382B] to-[#124B38] text-white shrink-0 border-b border-[#1A7254] shadow-md">
+        <div className="flex items-center gap-2 min-w-0">
           <button
             onClick={onClose}
-            className="p-1.5 text-[#DDF5E9] hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
+            className="p-1.5 text-[#DDF5E9] hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-base font-extrabold tracking-tight">
-                Individual Cow Milking Grid
-              </h2>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#DDF5E9]/20 text-[#DDF5E9] border border-[#DDF5E9]/30">
-                Live Audit
-              </span>
-            </div>
-            <div className="text-[11px] text-[#DDF5E9]/80 font-medium">
-              Tap any cow tile to log individual milk output or register health cases
-            </div>
-          </div>
+          <h2 className="text-sm sm:text-base font-extrabold tracking-tight truncate">
+            Individual Cow Grid
+          </h2>
         </div>
 
         {/* Date and Shift controls */}
-        <div className="flex items-center gap-2.5 text-xs">
+        <div className="flex items-center gap-1.5 text-xs shrink-0">
           <input
             type="date"
             value={date}
             onChange={e => setDate(e.target.value)}
-            className="bg-[#0C382B]/80 text-white px-3 py-1.5 rounded-xl border border-[#1A7254] text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-[#DDF5E9]"
+            className="bg-[#0C382B]/80 text-white px-2 py-1 rounded-xl border border-[#1A7254] text-[11px] font-semibold focus:outline-none"
           />
           <select
             value={shift}
             onChange={e => setShift(e.target.value)}
-            className="bg-[#0C382B]/80 text-white px-3 py-1.5 rounded-xl border border-[#1A7254] text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-[#DDF5E9]"
+            className="bg-[#0C382B]/80 text-white px-2 py-1 rounded-xl border border-[#1A7254] text-[11px] font-semibold focus:outline-none"
           >
             {shiftsList.map(s => (
               <option key={s.id} value={s.name} className="bg-[#0C382B] text-white">
-                {s.name} Shift
+                {s.name}
               </option>
             ))}
           </select>
         </div>
       </div>
 
-      {/* Real-time Metrics Banner & Searchable Cow Selector */}
-      <div className="bg-white border-b border-[#E7ECE8] px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-xs shrink-0 shadow-2xs">
-        <div className="flex items-center gap-4 flex-wrap">
-          <div className="w-56 sm:w-64">
-            <AnimalSearchInput
-              animals={cows}
-              value={quickSearchCowId}
-              placeholder="Search cow by tag or name..."
-              onChange={(id) => {
-                if (id) {
-                  handleOpenCowEntry(id);
-                  setQuickSearchCowId('');
-                } else {
-                  setQuickSearchCowId('');
-                }
-              }}
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#77827B]">Total Shift Milk:</span>
-            <span className="font-black text-[#124B38] text-base">{metrics.totalLitres} <span className="text-xs text-[#77827B]">L</span></span>
-          </div>
-          <div className="h-4 w-px bg-[#E7ECE8] hidden sm:block"></div>
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#77827B]">Avg Fat:</span>
-            <span className="font-extrabold text-[#202923] text-sm">
-              {metrics.weightedFat ? `${metrics.weightedFat}%` : '—'}
-            </span>
-          </div>
-          <div className="h-4 w-px bg-[#E7ECE8] hidden sm:block"></div>
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#77827B]">Auto SNF:</span>
-            <span className="font-extrabold text-[#124B38] text-sm">
-              {shiftFatPercent !== '' || shiftLr !== ''
-                ? `${calculateSnfFromLrAndFat(Number(shiftLr) || 0, Number(shiftFatPercent) || 0, settings).toFixed(2)}%`
-                : metrics.weightedSnf ? `${metrics.weightedSnf}%` : '—'}
-            </span>
-          </div>
+      {/* Compact Search + Color Legend */}
+      <div className="bg-white border-b border-[#E7ECE8] px-3 sm:px-5 py-2 flex items-center justify-between gap-2 text-xs shrink-0">
+        <div className="flex-1 max-w-xs">
+          <AnimalSearchInput
+            animals={cows}
+            value={quickSearchCowId}
+            placeholder="Search cow by tag or name..."
+            onChange={(id) => {
+              if (id) {
+                handleOpenCowEntry(id);
+                setQuickSearchCowId('');
+              } else {
+                setQuickSearchCowId('');
+              }
+            }}
+          />
         </div>
 
-        {/* Status Legend & Counts */}
-        <div className="flex items-center gap-2 text-xs">
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F1FAF5] border border-[#DDF5E9]">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#16A36A]"></span>
-            <span className="text-[#124B38] font-bold text-[11px]">Pending ({metrics.remainingCount})</span>
-          </div>
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F5F7F6] border border-[#E7ECE8]">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#77827B]"></span>
-            <span className="text-[#202923] font-bold text-[11px]">Milked ({metrics.completedCount - metrics.sickCount})</span>
-          </div>
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FDF2F2] border border-[#DC5362]/30">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#DC5362]"></span>
-            <span className="text-[#DC5362] font-bold text-[11px]">Sick / Alert ({metrics.sickCount})</span>
-          </div>
+        <div className="flex items-center gap-2 text-[10px] font-bold shrink-0">
+          <span className="inline-flex items-center gap-1 text-amber-800">
+            <span className="w-2 h-2 rounded-full bg-amber-400"></span>Pending ({metrics.remainingCount})
+          </span>
+          <span className="inline-flex items-center gap-1 text-emerald-800">
+            <span className="w-2 h-2 rounded-full bg-emerald-500"></span>Done ({Math.max(0, metrics.completedCount - metrics.sickCount)})
+          </span>
+          <span className="inline-flex items-center gap-1 text-rose-700">
+            <span className="w-2 h-2 rounded-full bg-rose-500"></span>Sick ({metrics.sickCount})
+          </span>
         </div>
       </div>
 
       {/* Main Grid View */}
-      <div className="flex-1 overflow-y-auto p-6 space-y-5">
-        {/* Warning if remaining cows */}
-        {remainingCows.length > 0 && (
-          <div className="p-3.5 bg-[#FFF8EC] border border-[#E9A23B]/30 rounded-[18px] text-xs text-[#202923] flex items-center justify-between shadow-2xs">
-            <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-lg bg-[#E9A23B]/20 flex items-center justify-center text-[#E9A23B] shrink-0">
-                <AlertTriangle className="w-4 h-4" />
-              </div>
-              <span>
-                <b className="text-[#202923]">{remainingCows.length} cows pending entry.</b> Tap the green squares below to enter milk yield or mark dry/sick.
-              </span>
-            </div>
-            <div className="flex gap-1.5 overflow-x-auto max-w-xs shrink-0">
-              {remainingCows.slice(0, 4).map(c => (
-                <button
-                  key={c.id}
-                  onClick={() => handleOpenCowEntry(c.id)}
-                  className="px-2.5 py-1 bg-white hover:bg-[#F1FAF5] text-[#124B38] border border-[#E7ECE8] font-extrabold text-[10px] rounded-lg shadow-2xs cursor-pointer transition-colors"
-                >
-                  {c.id}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
+      <div className="flex-1 overflow-y-auto p-2.5 sm:p-4 space-y-3">
         {/* High Group */}
-        <div className="bg-white p-5 rounded-[22px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
-          <div className="flex items-center justify-between mb-3.5">
+        <div className="bg-white p-3 sm:p-4 rounded-[18px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+          <div className="flex items-center justify-between mb-2.5">
             <div className="flex items-center gap-2">
               <h3 className="font-extrabold text-xs text-[#202923] uppercase tracking-wider">
                 High Group
               </h3>
-              <span className="px-2.5 py-0.5 bg-[#DDF5E9] text-[#124B38] rounded-full text-[10px] font-black border border-[#16A36A]/20">
-                {highCows.length} Cows
+              <span className="px-2 py-0.5 bg-[#DDF5E9] text-[#124B38] rounded-full text-[10px] font-black border border-[#16A36A]/20">
+                {highCows.length}
               </span>
             </div>
           </div>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(50px,50px))] gap-2 justify-start">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(50px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(52px,52px))] gap-1.5 sm:gap-2 justify-start">
             {highCows.map(cow => {
               const state = getCowState(cow.id);
               const colorClasses =
                 state === 'sick'
-                  ? 'bg-[#FDF2F2] text-[#DC5362] border-[#DC5362]/40 hover:border-[#DC5362]'
+                  ? 'bg-rose-50 text-rose-800 border-rose-400 hover:border-rose-600'
                   : state === 'done'
-                  ? 'bg-[#F5F7F6] text-[#202923] border-[#E7ECE8] hover:border-[#77827B]'
-                  : 'bg-[#F1FAF5] text-[#124B38] border-[#16A36A]/30 hover:border-[#124B38] hover:bg-[#DDF5E9]';
+                  ? 'bg-emerald-50 text-emerald-900 border-emerald-500 hover:border-emerald-700'
+                  : 'bg-amber-50 text-amber-900 border-amber-400 hover:border-amber-600';
 
               return (
                 <button
@@ -423,26 +357,26 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
         </div>
 
         {/* Low Group */}
-        <div className="bg-white p-5 rounded-[22px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
-          <div className="flex items-center justify-between mb-3.5">
+        <div className="bg-white p-3 sm:p-4 rounded-[18px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+          <div className="flex items-center justify-between mb-2.5">
             <div className="flex items-center gap-2">
               <h3 className="font-extrabold text-xs text-[#202923] uppercase tracking-wider">
                 Low Group
               </h3>
-              <span className="px-2.5 py-0.5 bg-[#F5F7F6] text-[#77827B] rounded-full text-[10px] font-black border border-[#E7ECE8]">
-                {lowCows.length} Cows
+              <span className="px-2 py-0.5 bg-[#F5F7F6] text-[#77827B] rounded-full text-[10px] font-black border border-[#E7ECE8]">
+                {lowCows.length}
               </span>
             </div>
           </div>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(50px,50px))] gap-2 justify-start">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(50px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(52px,52px))] gap-1.5 sm:gap-2 justify-start">
             {lowCows.map(cow => {
               const state = getCowState(cow.id);
               const colorClasses =
                 state === 'sick'
-                  ? 'bg-[#FDF2F2] text-[#DC5362] border-[#DC5362]/40 hover:border-[#DC5362]'
+                  ? 'bg-rose-50 text-rose-800 border-rose-400 hover:border-rose-600'
                   : state === 'done'
-                  ? 'bg-[#F5F7F6] text-[#202923] border-[#E7ECE8] hover:border-[#77827B]'
-                  : 'bg-[#F1FAF5] text-[#124B38] border-[#16A36A]/30 hover:border-[#124B38] hover:bg-[#DDF5E9]';
+                  ? 'bg-emerald-50 text-emerald-900 border-emerald-500 hover:border-emerald-700'
+                  : 'bg-amber-50 text-amber-900 border-amber-400 hover:border-amber-600';
 
               return (
                 <button
@@ -479,10 +413,10 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
                 const state = getCowState(cow.id);
                 const colorClasses =
                   state === 'sick'
-                    ? 'bg-[#FDF2F2] text-[#DC5362] border-[#DC5362]/40 hover:border-[#DC5362]'
+                    ? 'bg-rose-50 text-rose-800 border-rose-400 hover:border-rose-600'
                     : state === 'done'
-                    ? 'bg-[#F5F7F6] text-[#202923] border-[#E7ECE8] hover:border-[#77827B]'
-                    : 'bg-[#F1FAF5] text-[#124B38] border-[#16A36A]/30 hover:border-[#124B38] hover:bg-[#DDF5E9]';
+                    ? 'bg-emerald-50 text-emerald-900 border-emerald-500 hover:border-emerald-700'
+                    : 'bg-amber-50 text-amber-900 border-amber-400 hover:border-amber-600';
 
                 return (
                   <button
@@ -504,22 +438,7 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
       </div>
 
       {/* Bottom Sticky Action Bar */}
-      <div className="px-4 sm:px-6 py-3.5 bg-white border-t border-[#E7ECE8] flex flex-wrap items-center justify-between gap-3 shrink-0 shadow-lg">
-        <div className="text-xs text-[#77827B]">
-          <span>Shift Accountability: </span>
-          <b className="text-[#202923] font-black text-sm">
-            {metrics.completedCount} / {metrics.totalCows}
-          </b>
-          {metrics.remainingCount > 0 ? (
-            <span className="text-[#DC5362] font-bold ml-2">
-              ({metrics.remainingCount} pending)
-            </span>
-          ) : (
-            <span className="text-[#16A36A] font-bold ml-2">
-              ✓ All cows accounted for
-            </span>
-          )}
-        </div>
+      <div className="px-3 sm:px-5 py-2.5 bg-white border-t border-[#E7ECE8] flex flex-wrap items-center justify-between gap-2 shrink-0 shadow-lg">
 
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Collective Shift Fat % + LR + Auto SNF % */}

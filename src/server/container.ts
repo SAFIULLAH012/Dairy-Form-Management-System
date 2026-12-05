@@ -28,6 +28,7 @@ import { ReminderService } from '../domain/services/ReminderService.ts';
 import { ReportService } from '../domain/services/ReportService.ts';
 import { AuditBackupService } from '../domain/services/AuditBackupService.ts';
 import { CsvDataService } from '../domain/services/CsvDataService.ts';
+import { SyncService } from '../domain/services/SyncService.ts';
 import { BackupManager } from './backupManager.ts';
 import { logger } from './logger.ts';
 
@@ -61,6 +62,7 @@ export interface AppServices {
   report: ReportService;
   auditBackup: AuditBackupService;
   csv: CsvDataService;
+  sync: SyncService;
 }
 
 export class AppContainer {
@@ -181,6 +183,7 @@ export class AppContainer {
       auditRepo
     );
     const csvService = new CsvDataService(this.db);
+    const syncService = new SyncService(this.db, auditBackupService, reminderRepo);
 
     this.services = {
       animal: animalService,
@@ -192,6 +195,7 @@ export class AppContainer {
       report: reportService,
       auditBackup: auditBackupService,
       csv: csvService,
+      sync: syncService,
     };
 
     // Run startup evaluation for automated reminders

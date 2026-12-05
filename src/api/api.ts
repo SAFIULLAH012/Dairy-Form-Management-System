@@ -930,4 +930,94 @@ export const api = {
   async shareText(title: string, text: string) {
     return getPlatformAdapters().share.shareText(title, text);
   },
+
+  // --- SYNC ENGINE (LAN / HOTSPOT / REMOTE) ---
+  async getSyncInfo() {
+    try {
+      return await fetchJson<any>('/api/sync/info');
+    } catch {
+      return getLocalApp().getSyncInfo();
+    }
+  },
+
+  async updateSyncConfig(cfg: any) {
+    try {
+      return await fetchJson<any>('/api/sync/config', {
+        method: 'PUT',
+        body: JSON.stringify(cfg),
+      });
+    } catch {
+      return getLocalApp().updateSyncConfig(cfg);
+    }
+  },
+
+  async getSyncConflicts(status?: 'pending' | 'resolved') {
+    try {
+      return await fetchJson<any[]>(`/api/sync/conflicts${status ? `?status=${status}` : ''}`);
+    } catch {
+      return getLocalApp().getSyncConflicts(status);
+    }
+  },
+
+  async resolveSyncConflict(conflictId: string, choice: 'keep_local' | 'keep_remote') {
+    try {
+      return await fetchJson<any>(`/api/sync/conflicts/${encodeURIComponent(conflictId)}/resolve`, {
+        method: 'POST',
+        body: JSON.stringify({ choice }),
+      });
+    } catch {
+      return getLocalApp().resolveSyncConflict(conflictId, choice);
+    }
+  },
+
+  async getSyncLogs() {
+    try {
+      return await fetchJson<any[]>('/api/sync/logs');
+    } catch {
+      return getLocalApp().getSyncLogs();
+    }
+  },
+
+  async getSyncDevices() {
+    try {
+      return await fetchJson<any[]>('/api/sync/devices');
+    } catch {
+      return getLocalApp().getSyncDevices();
+    }
+  },
+
+  async approveSyncDevice(deviceId: string, customName?: string, priority?: number) {
+    try {
+      return await fetchJson<any>(`/api/sync/devices/${encodeURIComponent(deviceId)}/approve`, {
+        method: 'POST',
+        body: JSON.stringify({ customName, priority }),
+      });
+    } catch {
+      return getLocalApp().approveSyncDevice(deviceId, customName, priority);
+    }
+  },
+
+  async rejectSyncDevice(deviceId: string) {
+    try {
+      return await fetchJson<any>(`/api/sync/devices/${encodeURIComponent(deviceId)}/reject`, {
+        method: 'POST',
+      });
+    } catch {
+      return getLocalApp().rejectSyncDevice(deviceId);
+    }
+  },
+
+  async deleteSyncDevice(deviceId: string) {
+    try {
+      return await fetchJson<any>(`/api/sync/devices/${encodeURIComponent(deviceId)}`, {
+        method: 'DELETE',
+      });
+    } catch {
+      return { deviceId, deleted: true };
+    }
+  },
+
+  async syncWithPeer(peerUrl: string, pin: string, fallbackUrls: string[] = [], onProgress?: (status: string) => void) {
+    return getLocalApp().syncWithPeer(peerUrl, pin, fallbackUrls, onProgress);
+  },
 };

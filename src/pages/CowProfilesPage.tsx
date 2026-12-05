@@ -1580,6 +1580,7 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
               disabled={savingFullEdit}
               onClick={async () => {
                 setSavingFullEdit(true);
+                setShowFullEditModal(false);
                 try {
                   const updated = await api.updateAnimal(curAnimal.id, {
                     name: editProfileForm.name.trim() || undefined,
@@ -1599,7 +1600,6 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
                     reason: 'Full Profile Edit',
                   });
                   setCurAnimal(updated);
-                  setShowFullEditModal(false);
                   if (onAnimalUpdated) onAnimalUpdated();
                 } catch (err: any) {
                   alert(err.message || 'Failed to update profile');
@@ -2062,9 +2062,9 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
       payload.supplier = '';
     }
 
+    setShowAddModal(false);
     try {
       await api.createAnimal(payload);
-      setShowAddModal(false);
       setFormData({
         id: '',
         sex: 'Female',

@@ -69,6 +69,43 @@ export class WebDatabaseAdapter implements IDatabaseAdapter {
   protected db: Database | null = null;
   private storageKey = 'dairy_farm_db_wasm';
   private isBatch = false;
+  private saveQueue: Promise<void> = Promise.resolve();
+  private saveTimer: any = null;
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', () => this.save());
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') this.save();
+      });
+    }
+  }
+
+  beginBatch(): void {
+    this.isBatch = true;
+  }
+
+  endBatch(): void {
+    this.isBatch = false;
+    this.save();
+  }
+
+  private scheduleSave(): void {
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      this.save();
+    }, 120);
+  }
+
+  async flushSave(): Promise<void> {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    this.save();
+    await this.saveQueue;
+  }
 
   async init(): Promise<void> {
     let SQL: any;
@@ -144,14 +181,26 @@ export class WebDatabaseAdapter implements IDatabaseAdapter {
   }
 
   private sanitizeParams(params: any[]): any[] {
-    return params.map(p => (p === undefined ? null : p));
+    return params.map(p => {
+      if (p === undefined || (typeof p === 'number' && Number.isNaN(p))) return null;
+      if (typeof p === 'boolean') return p ? 1 : 0;
+      if (p !== null && typeof p === 'object' && !(p instanceof Uint8Array)) {
+        return JSON.stringify(p);
+      }
+      return p;
+    });
   }
 
   run(sql: string, params: any[] = []): void {
     const db = this.getDb();
     db.run(sql, this.sanitizeParams(params));
     if (!this.isBatch) {
-      this.save();
+      if (typeof window !== 'undefined' && window.localStorage && /^\s*(INSERT|UPDATE|DELETE|REPLACE)\b/i.test(sql)) {
+        try {
+          window.localStorage.setItem('ba_local_write_at', String(Date.now()));
+        } catch {}
+      }
+      this.scheduleSave();
     }
   }
 
@@ -179,7 +228,7 @@ export class WebDatabaseAdapter implements IDatabaseAdapter {
     const db = this.getDb();
     db.exec(sql);
     if (!this.isBatch) {
-      this.save();
+      this.scheduleSave();
     }
   }
 
@@ -187,7 +236,9 @@ export class WebDatabaseAdapter implements IDatabaseAdapter {
     if (!this.db || typeof window === 'undefined') return;
     try {
       const data = this.db.export();
-      void idbPutBytes(data);
+      this.saveQueue = this.saveQueue
+        .then(() => idbPutBytes(data))
+        .catch(err => console.warn('IndexedDB save failed:', err));
     } catch (e) {
       console.warn('Database save warning:', e);
     }

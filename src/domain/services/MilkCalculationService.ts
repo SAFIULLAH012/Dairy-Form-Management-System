@@ -35,14 +35,21 @@ function classifyShift(shift: string): 'morning' | 'evening' | 'other' {
   return 'other';
 }
 
-function mergeBreakdown(
+function overwriteBreakdown(
   existing: Record<string, number> | undefined,
   prevMorning: number,
   prevEvening: number,
   prevOther: number,
   shiftName: string,
-  addedLitres: number
-): Record<string, number> {
+  newShiftLitres: number
+): {
+  map: Record<string, number>;
+  oldShiftLitres: number;
+  morningLitres: number;
+  eveningLitres: number;
+  otherLitres: number;
+  totalLitres: number;
+} {
   const map: Record<string, number> = { ...(existing || {}) };
   if (!existing) {
     if (prevMorning > 0) map['Morning'] = prevMorning;
@@ -50,8 +57,24 @@ function mergeBreakdown(
     if (prevOther > 0) map['Other'] = prevOther;
   }
   const key = (shiftName || 'Other').trim();
-  map[key] = Math.round(((map[key] || 0) + addedLitres) * 100) / 100;
-  return map;
+  const oldShiftLitres = Number(map[key] || 0);
+  map[key] = Math.round(newShiftLitres * 100) / 100;
+
+  let morningLitres = 0;
+  let eveningLitres = 0;
+  let otherLitres = 0;
+  for (const [k, val] of Object.entries(map)) {
+    const v = Number(val || 0);
+    const b = classifyShift(k);
+    if (b === 'morning') morningLitres += v;
+    else if (b === 'evening') eveningLitres += v;
+    else otherLitres += v;
+  }
+  morningLitres = Math.round(morningLitres * 100) / 100;
+  eveningLitres = Math.round(eveningLitres * 100) / 100;
+  otherLitres = Math.round(otherLitres * 100) / 100;
+  const totalLitres = Math.round((morningLitres + eveningLitres + otherLitres) * 100) / 100;
+  return { map, oldShiftLitres, morningLitres, eveningLitres, otherLitres, totalLitres };
 }
 
 export class MilkCalculationService {
@@ -102,30 +125,34 @@ export class MilkCalculationService {
     );
 
     const prevTotal = existing ? existing.totalLitres : 0;
+    const bd = overwriteBreakdown(
+      existing?.shiftBreakdown,
+      existing?.morningLitres || 0,
+      existing?.eveningLitres || 0,
+      existing?.otherLitres || 0,
+      entry.shift,
+      addedLitres
+    );
+    const prevOtherShiftsVol = Math.max(0, prevTotal - bd.oldShiftLitres);
+    const prevOtherAmount =
+      existing?.calculatedAmount != null && prevTotal > 0
+        ? Math.max(0, existing.calculatedAmount * (prevOtherShiftsVol / prevTotal))
+        : 0;
+
     const updatedDaily: MilkDailyTotal = {
       date: entry.date,
-      totalLitres: Math.round((prevTotal + addedLitres) * 100) / 100,
-      morningLitres:
-        Math.round(((existing?.morningLitres || 0) + (bucket === 'morning' ? addedLitres : 0)) * 100) / 100,
-      eveningLitres:
-        Math.round(((existing?.eveningLitres || 0) + (bucket === 'evening' ? addedLitres : 0)) * 100) / 100,
-      otherLitres:
-        Math.round(((existing?.otherLitres || 0) + (bucket === 'other' ? addedLitres : 0)) * 100) / 100,
-      shiftBreakdown: mergeBreakdown(
-        existing?.shiftBreakdown,
-        existing?.morningLitres || 0,
-        existing?.eveningLitres || 0,
-        existing?.otherLitres || 0,
-        entry.shift,
-        addedLitres
-      ),
-      avgFatPercent: weightedAvg(existing?.avgFatPercent, prevTotal, newFat, addedLitres),
-      avgLr: weightedAvg(existing?.avgLr, prevTotal, newLr, addedLitres),
-      avgSnfPercent: weightedAvg(existing?.avgSnfPercent, prevTotal, newSnf, addedLitres),
-      calculatedRate: weightedAvg(existing?.calculatedRate, prevTotal, newRate, addedLitres),
+      totalLitres: bd.totalLitres,
+      morningLitres: bd.morningLitres,
+      eveningLitres: bd.eveningLitres,
+      otherLitres: bd.otherLitres,
+      shiftBreakdown: bd.map,
+      avgFatPercent: weightedAvg(existing?.avgFatPercent, prevOtherShiftsVol, newFat, addedLitres),
+      avgLr: weightedAvg(existing?.avgLr, prevOtherShiftsVol, newLr, addedLitres),
+      avgSnfPercent: weightedAvg(existing?.avgSnfPercent, prevOtherShiftsVol, newSnf, addedLitres),
+      calculatedRate: weightedAvg(existing?.calculatedRate, prevOtherShiftsVol, newRate, addedLitres),
       calculatedAmount:
         newAmount != null || existing?.calculatedAmount != null
-          ? Math.round(((existing?.calculatedAmount || 0) + (newAmount || 0)) * 100) / 100
+          ? Math.round((prevOtherAmount + (newAmount || 0)) * 100) / 100
           : undefined,
       milkingCows: milkingCows.length || existing?.milkingCows || 0,
       mode: existing?.mode === 'individual' ? 'individual' : 'total',
@@ -163,25 +190,23 @@ export class MilkCalculationService {
           const cowAdded = Math.round(addedLitres * share * 10) / 10;
           const prevCow = existingIndMap.get(w.animalId);
           const prevCowTotal = prevCow ? prevCow.totalLitres : 0;
+          const cowBd = overwriteBreakdown(
+            prevCow?.shiftBreakdown,
+            prevCow?.morningLitres || 0,
+            prevCow?.eveningLitres || 0,
+            prevCow?.otherLitres || 0,
+            entry.shift,
+            cowAdded
+          );
 
           return {
             date: entry.date,
             animalId: w.animalId,
-            totalLitres: Math.round((prevCowTotal + cowAdded) * 100) / 100,
-            morningLitres:
-              Math.round(((prevCow?.morningLitres || 0) + (bucket === 'morning' ? cowAdded : 0)) * 100) / 100,
-            eveningLitres:
-              Math.round(((prevCow?.eveningLitres || 0) + (bucket === 'evening' ? cowAdded : 0)) * 100) / 100,
-            otherLitres:
-              Math.round(((prevCow?.otherLitres || 0) + (bucket === 'other' ? cowAdded : 0)) * 100) / 100,
-            shiftBreakdown: mergeBreakdown(
-              prevCow?.shiftBreakdown,
-              prevCow?.morningLitres || 0,
-              prevCow?.eveningLitres || 0,
-              prevCow?.otherLitres || 0,
-              entry.shift,
-              cowAdded
-            ),
+            totalLitres: cowBd.totalLitres,
+            morningLitres: cowBd.morningLitres,
+            eveningLitres: cowBd.eveningLitres,
+            otherLitres: cowBd.otherLitres,
+            shiftBreakdown: cowBd.map,
             avgFatPercent: weightedAvg(prevCow?.avgFatPercent, prevCowTotal, newFat, cowAdded),
             avgSnfPercent: weightedAvg(prevCow?.avgSnfPercent, prevCowTotal, newSnf, cowAdded),
             reason: prevCow?.reason || 'Normal',
@@ -249,21 +274,13 @@ export class MilkCalculationService {
       a.milkStatus === 'Milking' &&
       a.stage === 'Adult'
     );
-    const accountedIds = new Set(params.entries.map(e => e.animalId));
-    const missingCows = requiredCows.filter(a => !accountedIds.has(a.id));
-
-    if (missingCows.length > 0) {
-      throw new Error(
-        `Cannot complete entry: ${missingCows.length} milking cows are still unaccounted for (${missingCows
-          .slice(0, 5)
-          .map(c => c.id)
-          .join(', ')}${missingCows.length > 5 ? '...' : ''}). Every milking cow must have litres or a designated reason.`
-      );
+    if (!params.entries || params.entries.length === 0) {
+      throw new Error('Please enter milk for at least one cow.');
     }
 
     const metrics = calculateMilkWeighted(params.entries, requiredCows.length);
 
-    // Fetch existing daily individual records to accumulate onto
+    // Fetch existing daily individual records to overwrite this shift cleanly
     const existingIndList = await this.milkRepo.listIndividualDaily(params.date);
     const existingIndMap = new Map(existingIndList.map(r => [r.animalId, r]));
 
@@ -273,27 +290,26 @@ export class MilkCalculationService {
       const cowSnf = e.snfPercent != null ? Number(e.snfPercent) : undefined;
       const prev = existingIndMap.get(e.animalId);
       const prevTotal = prev ? prev.totalLitres : 0;
+      const cowBd = overwriteBreakdown(
+        prev?.shiftBreakdown,
+        prev?.morningLitres || 0,
+        prev?.eveningLitres || 0,
+        prev?.otherLitres || 0,
+        params.shift,
+        cowAdded
+      );
+      const prevOtherCowVol = Math.max(0, prevTotal - cowBd.oldShiftLitres);
 
       return {
         date: params.date,
         animalId: e.animalId,
-        totalLitres: Math.round((prevTotal + cowAdded) * 100) / 100,
-        morningLitres:
-          Math.round(((prev?.morningLitres || 0) + (bucket === 'morning' ? cowAdded : 0)) * 100) / 100,
-        eveningLitres:
-          Math.round(((prev?.eveningLitres || 0) + (bucket === 'evening' ? cowAdded : 0)) * 100) / 100,
-        otherLitres:
-          Math.round(((prev?.otherLitres || 0) + (bucket === 'other' ? cowAdded : 0)) * 100) / 100,
-        shiftBreakdown: mergeBreakdown(
-          prev?.shiftBreakdown,
-          prev?.morningLitres || 0,
-          prev?.eveningLitres || 0,
-          prev?.otherLitres || 0,
-          params.shift,
-          cowAdded
-        ),
-        avgFatPercent: weightedAvg(prev?.avgFatPercent, prevTotal, cowFat, cowAdded),
-        avgSnfPercent: weightedAvg(prev?.avgSnfPercent, prevTotal, cowSnf, cowAdded),
+        totalLitres: cowBd.totalLitres,
+        morningLitres: cowBd.morningLitres,
+        eveningLitres: cowBd.eveningLitres,
+        otherLitres: cowBd.otherLitres,
+        shiftBreakdown: cowBd.map,
+        avgFatPercent: weightedAvg(prev?.avgFatPercent, prevOtherCowVol, cowFat, cowAdded),
+        avgSnfPercent: weightedAvg(prev?.avgSnfPercent, prevOtherCowVol, cowSnf, cowAdded),
         reason: e.reason,
         notes: e.notes || prev?.notes,
         updatedAt: now,
@@ -302,55 +318,58 @@ export class MilkCalculationService {
 
     await this.milkRepo.upsertIndividualDailyBatch(params.date, indRecords);
 
-    // Accumulate onto milk_daily_totals
+    // Overwrite this shift on milk_daily_totals (without double-adding)
     const existingTotal = await this.milkRepo.findDailyTotal(params.date);
     const prevTotal = existingTotal ? existingTotal.totalLitres : 0;
     const addedLitres = metrics.totalLitres;
+    const bd = overwriteBreakdown(
+      existingTotal?.shiftBreakdown,
+      existingTotal?.morningLitres || 0,
+      existingTotal?.eveningLitres || 0,
+      existingTotal?.otherLitres || 0,
+      params.shift,
+      addedLitres
+    );
+    const prevOtherVol = Math.max(0, prevTotal - bd.oldShiftLitres);
+    const prevOtherAmount =
+      existingTotal?.calculatedAmount != null && prevTotal > 0
+        ? Math.max(0, existingTotal.calculatedAmount * (prevOtherVol / prevTotal))
+        : 0;
 
     const totalRecord: MilkDailyTotal = {
       date: params.date,
-      totalLitres: Math.round((prevTotal + addedLitres) * 100) / 100,
-      morningLitres:
-        Math.round(((existingTotal?.morningLitres || 0) + (bucket === 'morning' ? addedLitres : 0)) * 100) / 100,
-      eveningLitres:
-        Math.round(((existingTotal?.eveningLitres || 0) + (bucket === 'evening' ? addedLitres : 0)) * 100) / 100,
-      otherLitres:
-        Math.round(((existingTotal?.otherLitres || 0) + (bucket === 'other' ? addedLitres : 0)) * 100) / 100,
-      shiftBreakdown: mergeBreakdown(
-        existingTotal?.shiftBreakdown,
-        existingTotal?.morningLitres || 0,
-        existingTotal?.eveningLitres || 0,
-        existingTotal?.otherLitres || 0,
-        params.shift,
-        addedLitres
-      ),
+      totalLitres: bd.totalLitres,
+      morningLitres: bd.morningLitres,
+      eveningLitres: bd.eveningLitres,
+      otherLitres: bd.otherLitres,
+      shiftBreakdown: bd.map,
       avgFatPercent: weightedAvg(
         existingTotal?.avgFatPercent,
-        prevTotal,
+        prevOtherVol,
         params.fatPercent ?? metrics.weightedFat ?? undefined,
         addedLitres
       ),
       avgLr: weightedAvg(
         existingTotal?.avgLr,
-        prevTotal,
+        prevOtherVol,
         params.lr,
         addedLitres
       ),
       avgSnfPercent: weightedAvg(
         existingTotal?.avgSnfPercent,
-        prevTotal,
+        prevOtherVol,
         params.snfPercent ?? metrics.weightedSnf ?? undefined,
         addedLitres
       ),
       calculatedRate: weightedAvg(
         existingTotal?.calculatedRate,
-        prevTotal,
+        prevOtherVol,
         params.calculatedRate,
         addedLitres
       ),
       calculatedAmount:
         params.calculatedAmount != null || existingTotal?.calculatedAmount != null
-          ? Math.round(((existingTotal?.calculatedAmount || 0) + (params.calculatedAmount || 0)) * 100) / 100
+          ? Math.round((prevOtherAmount + (params.calculatedAmount || 0)) * 100) / 100
           : undefined,
       milkingCows: requiredCows.length,
       mode: 'individual',

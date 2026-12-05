@@ -35,7 +35,7 @@ module.exports = __toCommonJS(server_exports);
 var import_path5 = __toESM(require("path"), 1);
 var import_fs4 = __toESM(require("fs"), 1);
 var import_url = require("url");
-var import_express17 = __toESM(require("express"), 1);
+var import_express18 = __toESM(require("express"), 1);
 
 // src/server/container.ts
 var import_path4 = __toESM(require("path"), 1);
@@ -380,6 +380,15 @@ var migrations = [
           checksum TEXT,
           created_at TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS sync_devices (
+          device_id TEXT PRIMARY KEY,
+          custom_name TEXT NOT NULL,
+          reported_name TEXT,
+          status TEXT NOT NULL DEFAULT 'pending',
+          requested_at TEXT NOT NULL,
+          approved_at TEXT
+        );
       `);
       const seedNow = (/* @__PURE__ */ new Date()).toISOString();
       db.run(
@@ -666,6 +675,56 @@ var migrations = [
       safeAlter("ALTER TABLE milk_individual_entries ADD COLUMN calculated_amount REAL;");
       console.log("[Migration 009] Added animal name/origin, milk LR/rate/amount, and settings formula config.");
     }
+  },
+  {
+    version: 10,
+    name: "010_sync_system",
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS sync_meta (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS sync_conflicts (
+          id TEXT PRIMARY KEY,
+          entity_type TEXT NOT NULL,
+          entity_id TEXT NOT NULL,
+          field_summary TEXT,
+          local_value_json TEXT NOT NULL,
+          remote_value_json TEXT NOT NULL,
+          winner TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending',
+          reminder_id TEXT,
+          created_at TEXT NOT NULL,
+          resolved_at TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS sync_logs (
+          id TEXT PRIMARY KEY,
+          peer_name TEXT,
+          peer_url TEXT,
+          direction TEXT NOT NULL,
+          pushed_count INTEGER DEFAULT 0,
+          pulled_count INTEGER DEFAULT 0,
+          conflicts_count INTEGER DEFAULT 0,
+          checksum TEXT,
+          status TEXT NOT NULL,
+          error_message TEXT,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS sync_devices (
+          device_id TEXT PRIMARY KEY,
+          custom_name TEXT NOT NULL,
+          reported_name TEXT,
+          status TEXT NOT NULL DEFAULT 'pending',
+          requested_at TEXT NOT NULL,
+          approved_at TEXT
+        );
+      `);
+      console.log("[Migration 010] Created sync_meta, sync_conflicts, and sync_logs tables.");
+    }
   }
 ];
 var MigrationRunner = class {
@@ -695,18 +754,43 @@ var MigrationRunner = class {
 };
 
 // src/infrastructure/database/sqliteDb.ts
+var lastLocalDbMutationAt = Date.now();
+function getLastLocalDbMutationAt() {
+  return lastLocalDbMutationAt;
+}
 var SQLiteDatabase = class {
   constructor(filePath) {
     this.db = null;
     this.isBatch = false;
+    this.saveTimer = null;
     this.dbPath = filePath || import_path.default.resolve(process.cwd(), "dairy_farm.sqlite");
+    if (typeof process !== "undefined" && process.on) {
+      process.on("beforeExit", () => {
+        if (this.saveTimer) {
+          clearTimeout(this.saveTimer);
+          this.saveTimer = null;
+          this.save();
+        }
+      });
+    }
   }
   beginBatch() {
     this.isBatch = true;
   }
   endBatch() {
     this.isBatch = false;
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
     this.save();
+  }
+  scheduleSave() {
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      this.save();
+    }, 150);
   }
   async init() {
     const SQL = await (0, import_sql.default)({
@@ -749,13 +833,23 @@ var SQLiteDatabase = class {
     }
   }
   sanitizeParams(params) {
-    return params.map((p) => p === void 0 ? null : p);
+    return params.map((p) => {
+      if (p === void 0 || typeof p === "number" && Number.isNaN(p)) return null;
+      if (typeof p === "boolean") return p ? 1 : 0;
+      if (p !== null && typeof p === "object" && !(p instanceof Uint8Array)) {
+        return JSON.stringify(p);
+      }
+      return p;
+    });
   }
   run(sql, params = []) {
     const db = this.getDb();
     db.run(sql, this.sanitizeParams(params));
+    if (/^\s*(INSERT|UPDATE|DELETE|REPLACE)\b/i.test(sql) && !/\b(sync_logs|sync_meta|sync_devices)\b/i.test(sql)) {
+      lastLocalDbMutationAt = Date.now();
+    }
     if (!this.isBatch) {
-      this.save();
+      this.scheduleSave();
     }
   }
   all(sql, params = []) {
@@ -2983,7 +3077,7 @@ function classifyShift(shift) {
   if (s === "evening") return "evening";
   return "other";
 }
-function mergeBreakdown(existing, prevMorning, prevEvening, prevOther, shiftName, addedLitres) {
+function overwriteBreakdown(existing, prevMorning, prevEvening, prevOther, shiftName, newShiftLitres) {
   const map = { ...existing || {} };
   if (!existing) {
     if (prevMorning > 0) map["Morning"] = prevMorning;
@@ -2991,8 +3085,23 @@ function mergeBreakdown(existing, prevMorning, prevEvening, prevOther, shiftName
     if (prevOther > 0) map["Other"] = prevOther;
   }
   const key = (shiftName || "Other").trim();
-  map[key] = Math.round(((map[key] || 0) + addedLitres) * 100) / 100;
-  return map;
+  const oldShiftLitres = Number(map[key] || 0);
+  map[key] = Math.round(newShiftLitres * 100) / 100;
+  let morningLitres = 0;
+  let eveningLitres = 0;
+  let otherLitres = 0;
+  for (const [k, val] of Object.entries(map)) {
+    const v = Number(val || 0);
+    const b = classifyShift(k);
+    if (b === "morning") morningLitres += v;
+    else if (b === "evening") eveningLitres += v;
+    else otherLitres += v;
+  }
+  morningLitres = Math.round(morningLitres * 100) / 100;
+  eveningLitres = Math.round(eveningLitres * 100) / 100;
+  otherLitres = Math.round(otherLitres * 100) / 100;
+  const totalLitres = Math.round((morningLitres + eveningLitres + otherLitres) * 100) / 100;
+  return { map, oldShiftLitres, morningLitres, eveningLitres, otherLitres, totalLitres };
 }
 var MilkCalculationService = class {
   constructor(milkRepo, animalRepo, healthRepo, reminderRepo, auditRepo) {
@@ -3031,25 +3140,28 @@ var MilkCalculationService = class {
       // exclude Calf / Heifer stages
     );
     const prevTotal = existing ? existing.totalLitres : 0;
+    const bd = overwriteBreakdown(
+      existing?.shiftBreakdown,
+      existing?.morningLitres || 0,
+      existing?.eveningLitres || 0,
+      existing?.otherLitres || 0,
+      entry.shift,
+      addedLitres
+    );
+    const prevOtherShiftsVol = Math.max(0, prevTotal - bd.oldShiftLitres);
+    const prevOtherAmount = existing?.calculatedAmount != null && prevTotal > 0 ? Math.max(0, existing.calculatedAmount * (prevOtherShiftsVol / prevTotal)) : 0;
     const updatedDaily = {
       date: entry.date,
-      totalLitres: Math.round((prevTotal + addedLitres) * 100) / 100,
-      morningLitres: Math.round(((existing?.morningLitres || 0) + (bucket === "morning" ? addedLitres : 0)) * 100) / 100,
-      eveningLitres: Math.round(((existing?.eveningLitres || 0) + (bucket === "evening" ? addedLitres : 0)) * 100) / 100,
-      otherLitres: Math.round(((existing?.otherLitres || 0) + (bucket === "other" ? addedLitres : 0)) * 100) / 100,
-      shiftBreakdown: mergeBreakdown(
-        existing?.shiftBreakdown,
-        existing?.morningLitres || 0,
-        existing?.eveningLitres || 0,
-        existing?.otherLitres || 0,
-        entry.shift,
-        addedLitres
-      ),
-      avgFatPercent: weightedAvg(existing?.avgFatPercent, prevTotal, newFat, addedLitres),
-      avgLr: weightedAvg(existing?.avgLr, prevTotal, newLr, addedLitres),
-      avgSnfPercent: weightedAvg(existing?.avgSnfPercent, prevTotal, newSnf, addedLitres),
-      calculatedRate: weightedAvg(existing?.calculatedRate, prevTotal, newRate, addedLitres),
-      calculatedAmount: newAmount != null || existing?.calculatedAmount != null ? Math.round(((existing?.calculatedAmount || 0) + (newAmount || 0)) * 100) / 100 : void 0,
+      totalLitres: bd.totalLitres,
+      morningLitres: bd.morningLitres,
+      eveningLitres: bd.eveningLitres,
+      otherLitres: bd.otherLitres,
+      shiftBreakdown: bd.map,
+      avgFatPercent: weightedAvg(existing?.avgFatPercent, prevOtherShiftsVol, newFat, addedLitres),
+      avgLr: weightedAvg(existing?.avgLr, prevOtherShiftsVol, newLr, addedLitres),
+      avgSnfPercent: weightedAvg(existing?.avgSnfPercent, prevOtherShiftsVol, newSnf, addedLitres),
+      calculatedRate: weightedAvg(existing?.calculatedRate, prevOtherShiftsVol, newRate, addedLitres),
+      calculatedAmount: newAmount != null || existing?.calculatedAmount != null ? Math.round((prevOtherAmount + (newAmount || 0)) * 100) / 100 : void 0,
       milkingCows: milkingCows.length || existing?.milkingCows || 0,
       mode: existing?.mode === "individual" ? "individual" : "total",
       notes: entry.notes ? existing?.notes ? `${existing.notes}; ${entry.shift}: ${entry.notes}` : `${entry.shift}: ${entry.notes}` : existing?.notes,
@@ -3077,21 +3189,22 @@ var MilkCalculationService = class {
           const cowAdded = Math.round(addedLitres * share * 10) / 10;
           const prevCow = existingIndMap.get(w.animalId);
           const prevCowTotal = prevCow ? prevCow.totalLitres : 0;
+          const cowBd = overwriteBreakdown(
+            prevCow?.shiftBreakdown,
+            prevCow?.morningLitres || 0,
+            prevCow?.eveningLitres || 0,
+            prevCow?.otherLitres || 0,
+            entry.shift,
+            cowAdded
+          );
           return {
             date: entry.date,
             animalId: w.animalId,
-            totalLitres: Math.round((prevCowTotal + cowAdded) * 100) / 100,
-            morningLitres: Math.round(((prevCow?.morningLitres || 0) + (bucket === "morning" ? cowAdded : 0)) * 100) / 100,
-            eveningLitres: Math.round(((prevCow?.eveningLitres || 0) + (bucket === "evening" ? cowAdded : 0)) * 100) / 100,
-            otherLitres: Math.round(((prevCow?.otherLitres || 0) + (bucket === "other" ? cowAdded : 0)) * 100) / 100,
-            shiftBreakdown: mergeBreakdown(
-              prevCow?.shiftBreakdown,
-              prevCow?.morningLitres || 0,
-              prevCow?.eveningLitres || 0,
-              prevCow?.otherLitres || 0,
-              entry.shift,
-              cowAdded
-            ),
+            totalLitres: cowBd.totalLitres,
+            morningLitres: cowBd.morningLitres,
+            eveningLitres: cowBd.eveningLitres,
+            otherLitres: cowBd.otherLitres,
+            shiftBreakdown: cowBd.map,
             avgFatPercent: weightedAvg(prevCow?.avgFatPercent, prevCowTotal, newFat, cowAdded),
             avgSnfPercent: weightedAvg(prevCow?.avgSnfPercent, prevCowTotal, newSnf, cowAdded),
             reason: prevCow?.reason || "Normal",
@@ -3129,12 +3242,8 @@ var MilkCalculationService = class {
     const requiredCows = activeFemales.filter(
       (a) => a.milkStatus === "Milking" && a.stage === "Adult"
     );
-    const accountedIds = new Set(params.entries.map((e) => e.animalId));
-    const missingCows = requiredCows.filter((a) => !accountedIds.has(a.id));
-    if (missingCows.length > 0) {
-      throw new Error(
-        `Cannot complete entry: ${missingCows.length} milking cows are still unaccounted for (${missingCows.slice(0, 5).map((c) => c.id).join(", ")}${missingCows.length > 5 ? "..." : ""}). Every milking cow must have litres or a designated reason.`
-      );
+    if (!params.entries || params.entries.length === 0) {
+      throw new Error("Please enter milk for at least one cow.");
     }
     const metrics = calculateMilkWeighted(params.entries, requiredCows.length);
     const existingIndList = await this.milkRepo.listIndividualDaily(params.date);
@@ -3145,23 +3254,25 @@ var MilkCalculationService = class {
       const cowSnf = e.snfPercent != null ? Number(e.snfPercent) : void 0;
       const prev = existingIndMap.get(e.animalId);
       const prevTotal2 = prev ? prev.totalLitres : 0;
+      const cowBd = overwriteBreakdown(
+        prev?.shiftBreakdown,
+        prev?.morningLitres || 0,
+        prev?.eveningLitres || 0,
+        prev?.otherLitres || 0,
+        params.shift,
+        cowAdded
+      );
+      const prevOtherCowVol = Math.max(0, prevTotal2 - cowBd.oldShiftLitres);
       return {
         date: params.date,
         animalId: e.animalId,
-        totalLitres: Math.round((prevTotal2 + cowAdded) * 100) / 100,
-        morningLitres: Math.round(((prev?.morningLitres || 0) + (bucket === "morning" ? cowAdded : 0)) * 100) / 100,
-        eveningLitres: Math.round(((prev?.eveningLitres || 0) + (bucket === "evening" ? cowAdded : 0)) * 100) / 100,
-        otherLitres: Math.round(((prev?.otherLitres || 0) + (bucket === "other" ? cowAdded : 0)) * 100) / 100,
-        shiftBreakdown: mergeBreakdown(
-          prev?.shiftBreakdown,
-          prev?.morningLitres || 0,
-          prev?.eveningLitres || 0,
-          prev?.otherLitres || 0,
-          params.shift,
-          cowAdded
-        ),
-        avgFatPercent: weightedAvg(prev?.avgFatPercent, prevTotal2, cowFat, cowAdded),
-        avgSnfPercent: weightedAvg(prev?.avgSnfPercent, prevTotal2, cowSnf, cowAdded),
+        totalLitres: cowBd.totalLitres,
+        morningLitres: cowBd.morningLitres,
+        eveningLitres: cowBd.eveningLitres,
+        otherLitres: cowBd.otherLitres,
+        shiftBreakdown: cowBd.map,
+        avgFatPercent: weightedAvg(prev?.avgFatPercent, prevOtherCowVol, cowFat, cowAdded),
+        avgSnfPercent: weightedAvg(prev?.avgSnfPercent, prevOtherCowVol, cowSnf, cowAdded),
         reason: e.reason,
         notes: e.notes || prev?.notes,
         updatedAt: now
@@ -3171,45 +3282,48 @@ var MilkCalculationService = class {
     const existingTotal = await this.milkRepo.findDailyTotal(params.date);
     const prevTotal = existingTotal ? existingTotal.totalLitres : 0;
     const addedLitres = metrics.totalLitres;
+    const bd = overwriteBreakdown(
+      existingTotal?.shiftBreakdown,
+      existingTotal?.morningLitres || 0,
+      existingTotal?.eveningLitres || 0,
+      existingTotal?.otherLitres || 0,
+      params.shift,
+      addedLitres
+    );
+    const prevOtherVol = Math.max(0, prevTotal - bd.oldShiftLitres);
+    const prevOtherAmount = existingTotal?.calculatedAmount != null && prevTotal > 0 ? Math.max(0, existingTotal.calculatedAmount * (prevOtherVol / prevTotal)) : 0;
     const totalRecord = {
       date: params.date,
-      totalLitres: Math.round((prevTotal + addedLitres) * 100) / 100,
-      morningLitres: Math.round(((existingTotal?.morningLitres || 0) + (bucket === "morning" ? addedLitres : 0)) * 100) / 100,
-      eveningLitres: Math.round(((existingTotal?.eveningLitres || 0) + (bucket === "evening" ? addedLitres : 0)) * 100) / 100,
-      otherLitres: Math.round(((existingTotal?.otherLitres || 0) + (bucket === "other" ? addedLitres : 0)) * 100) / 100,
-      shiftBreakdown: mergeBreakdown(
-        existingTotal?.shiftBreakdown,
-        existingTotal?.morningLitres || 0,
-        existingTotal?.eveningLitres || 0,
-        existingTotal?.otherLitres || 0,
-        params.shift,
-        addedLitres
-      ),
+      totalLitres: bd.totalLitres,
+      morningLitres: bd.morningLitres,
+      eveningLitres: bd.eveningLitres,
+      otherLitres: bd.otherLitres,
+      shiftBreakdown: bd.map,
       avgFatPercent: weightedAvg(
         existingTotal?.avgFatPercent,
-        prevTotal,
+        prevOtherVol,
         params.fatPercent ?? metrics.weightedFat ?? void 0,
         addedLitres
       ),
       avgLr: weightedAvg(
         existingTotal?.avgLr,
-        prevTotal,
+        prevOtherVol,
         params.lr,
         addedLitres
       ),
       avgSnfPercent: weightedAvg(
         existingTotal?.avgSnfPercent,
-        prevTotal,
+        prevOtherVol,
         params.snfPercent ?? metrics.weightedSnf ?? void 0,
         addedLitres
       ),
       calculatedRate: weightedAvg(
         existingTotal?.calculatedRate,
-        prevTotal,
+        prevOtherVol,
         params.calculatedRate,
         addedLitres
       ),
-      calculatedAmount: params.calculatedAmount != null || existingTotal?.calculatedAmount != null ? Math.round(((existingTotal?.calculatedAmount || 0) + (params.calculatedAmount || 0)) * 100) / 100 : void 0,
+      calculatedAmount: params.calculatedAmount != null || existingTotal?.calculatedAmount != null ? Math.round((prevOtherAmount + (params.calculatedAmount || 0)) * 100) / 100 : void 0,
       milkingCows: requiredCows.length,
       mode: "individual",
       notes: `Individual grid (${params.shift}): ${params.entries.length} cows (${metrics.sickCount} sick)`,
@@ -4485,6 +4599,39 @@ var AuditBackupService = class {
       }
     };
   }
+  async generateDeltaBackup(since) {
+    const full = await this.generateFullBackup();
+    if (!since) return full;
+    const isAfter = (item) => String(item?.updatedAt || item?.createdAt || "") > since;
+    const d = full.data;
+    return {
+      ...full,
+      data: {
+        animals: d.animals.filter(isAfter),
+        groups: d.groups,
+        shifts: d.shifts,
+        milkDailyTotals: d.milkDailyTotals.filter(isAfter),
+        milkIndividualDaily: d.milkIndividualDaily.filter(isAfter),
+        milkTotals: d.milkTotals.filter(isAfter),
+        milkIndividuals: d.milkIndividuals.filter(isAfter),
+        feedTransactions: d.feedTransactions.filter(isAfter),
+        inventoryItems: d.inventoryItems.filter(isAfter),
+        inventoryTransactions: d.inventoryTransactions.filter(isAfter),
+        healthCases: d.healthCases.filter(isAfter),
+        vaccinations: d.vaccinations.filter(isAfter),
+        breedingRecords: d.breedingRecords.filter(isAfter),
+        growthMeasurements: d.growthMeasurements.filter(isAfter),
+        customers: d.customers.filter(isAfter),
+        invoices: d.invoices.filter(isAfter),
+        payments: d.payments.filter(isAfter),
+        workers: d.workers.filter(isAfter),
+        workerTransactions: d.workerTransactions.filter(isAfter),
+        expenses: d.expenses.filter(isAfter),
+        reminders: d.reminders.filter(isAfter),
+        settings: d.settings
+      }
+    };
+  }
   validateBackupFile(content) {
     const errors = [];
     const counts = {};
@@ -5323,6 +5470,583 @@ var CsvDataService = class {
   }
 };
 
+// src/domain/services/SyncService.ts
+function hashSyncObject(obj) {
+  const str = typeof obj === "string" ? obj : JSON.stringify(obj ?? {});
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+function stripTimestamps(obj) {
+  if (!obj || typeof obj !== "object") return obj;
+  const copy = {};
+  for (const k of Object.keys(obj).sort()) {
+    if (k === "updatedAt" || k === "createdAt") continue;
+    copy[k] = obj[k];
+  }
+  return copy;
+}
+var SyncService = class {
+  constructor(db, backupService, reminderRepo) {
+    this.db = db;
+    this.backupService = backupService;
+    this.reminderRepo = reminderRepo;
+  }
+  getMeta(key) {
+    try {
+      const row = this.db.get("SELECT value FROM sync_meta WHERE key = ?", [key]);
+      return row?.value ?? null;
+    } catch {
+      return null;
+    }
+  }
+  setMeta(key, value) {
+    this.db.run("INSERT OR REPLACE INTO sync_meta (key, value) VALUES (?, ?)", [key, String(value)]);
+  }
+  ensureIdentity() {
+    const hwId = typeof window !== "undefined" ? window.AndroidPrint?.getDeviceId?.() || (() => {
+      try {
+        return localStorage.getItem("ba_device_id");
+      } catch {
+        return "";
+      }
+    })() : "";
+    let deviceId = hwId || this.getMeta("device_id");
+    if (!deviceId) {
+      deviceId = `DEV_${Date.now().toString(36).toUpperCase()}_${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    }
+    if (this.getMeta("device_id") !== deviceId) {
+      this.setMeta("device_id", deviceId);
+    }
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem("ba_device_id", deviceId);
+      } catch {
+      }
+    }
+    const hwName = typeof window !== "undefined" ? String(window.AndroidPrint?.getDeviceName?.() || "") : "";
+    let deviceName = this.getMeta("device_name");
+    if (!deviceName || hwName && deviceName === "Mobile Device") {
+      const resolvedName = hwName || (typeof window === "undefined" ? "Farm Laptop (Hub)" : "Mobile Device");
+      deviceName = resolvedName;
+      this.setMeta("device_name", resolvedName);
+    }
+    let syncPin = this.getMeta("sync_pin");
+    if (!syncPin) {
+      syncPin = String(Math.floor(1e5 + Math.random() * 9e5));
+      this.setMeta("sync_pin", syncPin);
+    }
+    const priorityMode = this.getMeta("priority_mode") || "laptop_wins";
+    const peerUrl = this.getMeta("peer_url") || "";
+    const remoteUrl = this.getMeta("remote_url") || "";
+    const lastSyncAt = this.getMeta("last_sync_at") || "";
+    return { deviceId, deviceName, syncPin, priorityMode, peerUrl, remoteUrl, lastSyncAt };
+  }
+  updateConfig(cfg) {
+    this.ensureIdentity();
+    if (cfg.deviceName !== void 0) this.setMeta("device_name", cfg.deviceName.trim() || "Farm Device");
+    if (cfg.syncPin !== void 0 && cfg.syncPin.trim()) this.setMeta("sync_pin", cfg.syncPin.trim());
+    if (cfg.priorityMode) this.setMeta("priority_mode", cfg.priorityMode);
+    if (cfg.peerUrl !== void 0) this.setMeta("peer_url", cfg.peerUrl.trim());
+    if (cfg.remoteUrl !== void 0) this.setMeta("remote_url", cfg.remoteUrl.trim());
+    return this.ensureIdentity();
+  }
+  listConflicts(status) {
+    let sql = "SELECT * FROM sync_conflicts";
+    const params = [];
+    if (status) {
+      sql += " WHERE status = ?";
+      params.push(status);
+    }
+    sql += " ORDER BY created_at DESC LIMIT 100";
+    const rows = this.db.all(sql, params);
+    return rows.map((r) => ({
+      id: r.id,
+      entityType: r.entity_type,
+      entityId: r.entity_id,
+      fieldSummary: r.field_summary,
+      localValue: JSON.parse(r.local_value_json),
+      remoteValue: JSON.parse(r.remote_value_json),
+      winner: r.winner,
+      status: r.status,
+      reminderId: r.reminder_id ?? void 0,
+      createdAt: r.created_at,
+      resolvedAt: r.resolved_at ?? void 0
+    }));
+  }
+  listLogs(limit = 20) {
+    const rows = this.db.all("SELECT * FROM sync_logs ORDER BY created_at DESC LIMIT ?", [limit]);
+    return rows.map((r) => ({
+      id: r.id,
+      peerName: r.peer_name,
+      peerUrl: r.peer_url,
+      direction: r.direction,
+      pushedCount: r.pushed_count,
+      pulledCount: r.pulled_count,
+      conflictsCount: r.conflicts_count,
+      checksum: r.checksum,
+      status: r.status,
+      errorMessage: r.error_message ?? void 0,
+      createdAt: r.created_at
+    }));
+  }
+  ensureSyncDevicesTable() {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS sync_devices (
+        device_id TEXT PRIMARY KEY,
+        custom_name TEXT NOT NULL,
+        reported_name TEXT,
+        status TEXT NOT NULL DEFAULT 'pending',
+        priority INTEGER NOT NULL DEFAULT 3,
+        requested_at TEXT NOT NULL,
+        approved_at TEXT
+      );
+    `);
+    try {
+      this.db.exec("ALTER TABLE sync_devices ADD COLUMN priority INTEGER NOT NULL DEFAULT 3;");
+    } catch {
+    }
+  }
+  listDevices() {
+    this.ensureSyncDevicesTable();
+    const rows = this.db.all("SELECT * FROM sync_devices ORDER BY priority ASC, requested_at DESC");
+    return rows.map((r) => ({
+      deviceId: r.device_id,
+      customName: r.custom_name,
+      reportedName: r.reported_name || r.custom_name,
+      status: r.status,
+      priority: Number(r.priority ?? 3),
+      requestedAt: r.requested_at,
+      approvedAt: r.approved_at ?? void 0
+    }));
+  }
+  requestPair(params) {
+    const identity = this.ensureIdentity();
+    if (identity.syncPin && params.pin !== identity.syncPin) {
+      throw new Error("Invalid Pairing PIN. Please check the PIN shown on the Laptop.");
+    }
+    this.ensureSyncDevicesTable();
+    const existing = this.db.get("SELECT * FROM sync_devices WHERE device_id = ?", [params.deviceId]);
+    if (existing) {
+      return {
+        deviceId: existing.device_id,
+        customName: existing.custom_name,
+        status: existing.status,
+        priority: Number(existing.priority ?? 3)
+      };
+    }
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const name = (params.deviceName || "Mobile Device").trim();
+    this.db.run(
+      `INSERT INTO sync_devices (device_id, custom_name, reported_name, status, priority, requested_at)
+       VALUES (?, ?, ?, 'pending', 3, ?)`,
+      [params.deviceId, name, name, now]
+    );
+    return { deviceId: params.deviceId, customName: name, status: "pending", priority: 3 };
+  }
+  approveDevice(deviceId, customName, priority) {
+    this.ensureSyncDevicesTable();
+    const existing = this.db.get("SELECT * FROM sync_devices WHERE device_id = ?", [deviceId]);
+    if (!existing) throw new Error("Device request not found.");
+    const finalName = (customName || existing.custom_name || "Paired Device").trim();
+    const finalPriority = Math.min(5, Math.max(1, Number(priority ?? existing.priority ?? 3)));
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    this.db.run(
+      `UPDATE sync_devices SET status = 'approved', custom_name = ?, priority = ?, approved_at = ? WHERE device_id = ?`,
+      [finalName, finalPriority, now, deviceId]
+    );
+    return { deviceId, customName: finalName, priority: finalPriority, status: "approved" };
+  }
+  rejectDevice(deviceId) {
+    this.ensureSyncDevicesTable();
+    this.db.run(`UPDATE sync_devices SET status = 'rejected' WHERE device_id = ?`, [deviceId]);
+    return { deviceId, status: "rejected" };
+  }
+  deleteDevice(deviceId) {
+    this.ensureSyncDevicesTable();
+    this.db.run(`DELETE FROM sync_devices WHERE device_id = ?`, [deviceId]);
+    return { deviceId, deleted: true };
+  }
+  clearAllConflicts() {
+    this.db.run(`DELETE FROM sync_conflicts`);
+    this.db.run(`DELETE FROM farm_tasks WHERE auto_key LIKE 'SYNC_CONFLICT_%'`);
+    return { cleared: true };
+  }
+  /**
+   * Executes an atomic two-way merge on the Hub (Laptop) side:
+   * - Validates PIN & backup schema
+   * - Compares key-indexed entities (animals, milkDailyTotals, breedingRecords, healthCases, settings)
+   * - Applies priorityMode on conflicts & logs conflicts + creates Reminders
+   * - Returns merged authoritativeBackup + checksum + conflict list
+   */
+  async exchange(params) {
+    const identity = this.ensureIdentity();
+    if (identity.syncPin && params.pin !== identity.syncPin) {
+      throw new Error("Invalid Pairing PIN. Please check the PIN shown on the Laptop.");
+    }
+    let assignedPeerName = params.peerName || "Mobile Device";
+    let assignedDevicePriority = 3;
+    if (params.deviceId) {
+      const pairState = this.requestPair({
+        deviceId: params.deviceId,
+        deviceName: params.peerName,
+        pin: params.pin
+      });
+      if (pairState.status !== "approved") {
+        throw new Error(
+          pairState.status === "rejected" ? "Connection request was rejected by Laptop admin." : "Device approval pending: Please accept this request on the Laptop (Settings \u2192 Sync & Devices)."
+        );
+      }
+      assignedPeerName = pairState.customName || assignedPeerName;
+      assignedDevicePriority = Number(pairState.priority ?? 3);
+    }
+    const validation = this.backupService.validateBackupFile(params.payload);
+    if (!validation.isValid) {
+      throw new Error(`Invalid sync payload: ${validation.errors.join("; ")}`);
+    }
+    const localBackup = await this.backupService.generateFullBackup();
+    const remoteData = params.payload.data || {};
+    const localData = localBackup.data || {};
+    const priorityMode = identity.priorityMode;
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const today = now.slice(0, 10);
+    const since = params.since ? String(params.since) : "";
+    const isIncremental = Boolean(since);
+    let pulledCount = 0;
+    let pushedCount = 0;
+    const detectedConflicts = [];
+    const pulledByKey = {};
+    const mergeArrayByKey = async (entityType, localArr, remoteArr, keyFn, summaryFn, outKey) => {
+      const localMap = /* @__PURE__ */ new Map();
+      for (const item of localArr || []) {
+        const k = keyFn(item);
+        if (k) localMap.set(k, item);
+      }
+      const remoteMap = /* @__PURE__ */ new Map();
+      for (const item of remoteArr || []) {
+        const k = keyFn(item);
+        if (k) remoteMap.set(k, item);
+      }
+      const merged = [];
+      const pulledItems = [];
+      const allKeys = /* @__PURE__ */ new Set([...localMap.keys(), ...remoteMap.keys()]);
+      for (const k of allKeys) {
+        const l = localMap.get(k);
+        const r = remoteMap.get(k);
+        if (l && !r) {
+          merged.push(l);
+          const lTime = String(l.updatedAt || l.createdAt || "");
+          if (!isIncremental || lTime > since) pushedCount++;
+        } else if (!l && r) {
+          merged.push(r);
+          pulledItems.push(r);
+          pulledCount++;
+        } else if (l && r) {
+          const lHash = hashSyncObject(stripTimestamps(l));
+          const rHash = hashSyncObject(stripTimestamps(r));
+          if (lHash === rHash) {
+            merged.push(l);
+          } else {
+            const lMs = Date.parse(String(l.updatedAt || l.createdAt || "")) || 0;
+            const rMs = Date.parse(String(r.updatedAt || r.createdAt || "")) || 0;
+            if (rMs > lMs) {
+              merged.push(r);
+              pulledItems.push(r);
+              pulledCount++;
+              continue;
+            }
+            if (lMs > rMs) {
+              merged.push(l);
+              pushedCount++;
+              continue;
+            }
+            let winner = "local";
+            if (assignedDevicePriority <= 1 || priorityMode === "mobile_wins") {
+              winner = "remote";
+            } else {
+              winner = "local";
+            }
+            const chosen = winner === "local" ? l : r;
+            merged.push(chosen);
+            if (winner === "remote") {
+              pulledItems.push(r);
+              pulledCount++;
+            } else {
+              pushedCount++;
+            }
+            const conflictId = `CONF_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+            const reminderId = `REM_SYNC_${conflictId}`;
+            const summary = summaryFn(l);
+            const conflict = {
+              id: conflictId,
+              entityType,
+              entityId: k,
+              fieldSummary: summary,
+              localValue: l,
+              remoteValue: r,
+              winner,
+              status: "pending",
+              reminderId,
+              createdAt: now
+            };
+            detectedConflicts.push(conflict);
+          }
+        }
+      }
+      if (outKey) pulledByKey[outKey] = pulledItems;
+      return merged;
+    };
+    const mergedData = {
+      ...localData,
+      animals: await mergeArrayByKey(
+        "animal",
+        localData.animals,
+        remoteData.animals,
+        (a) => a.id,
+        (a) => `Cow ${a.cowNumber || a.tag1 || a.id}${a.name ? ` (${a.name})` : ""}`
+      ),
+      milkDailyTotals: await mergeArrayByKey(
+        "milk_daily",
+        localData.milkDailyTotals,
+        remoteData.milkDailyTotals,
+        (m) => m.date,
+        (m) => `Daily Milk (${m.date})`
+      ),
+      milkIndividualDaily: await mergeArrayByKey(
+        "milk_individual_daily",
+        localData.milkIndividualDaily,
+        remoteData.milkIndividualDaily,
+        (m) => `${m.date}__${m.animalId}`,
+        (m) => `Cow ${m.animalId} Milk (${m.date})`
+      ),
+      breedingRecords: await mergeArrayByKey(
+        "breeding",
+        localData.breedingRecords,
+        remoteData.breedingRecords,
+        (b) => b.id,
+        (b) => `Breeding ${b.animalId} (${b.event || b.date})`
+      ),
+      healthCases: await mergeArrayByKey(
+        "health",
+        localData.healthCases,
+        remoteData.healthCases,
+        (h) => h.id,
+        (h) => `Health ${h.animalId} (${h.diagnosis || h.date})`
+      ),
+      vaccinations: await mergeArrayByKey(
+        "vaccination",
+        localData.vaccinations,
+        remoteData.vaccinations,
+        (v) => v.id,
+        (v) => `Vaccine ${v.animalId}`
+      ),
+      feedTransactions: await mergeArrayByKey(
+        "feed",
+        localData.feedTransactions,
+        remoteData.feedTransactions,
+        (f) => f.id,
+        (f) => `Feed ${f.date}`
+      ),
+      inventoryItems: await mergeArrayByKey(
+        "inventory",
+        localData.inventoryItems,
+        remoteData.inventoryItems,
+        (i) => i.id,
+        (i) => `Inventory ${i.name || i.id}`
+      ),
+      customers: await mergeArrayByKey(
+        "customer",
+        localData.customers,
+        remoteData.customers,
+        (c) => c.id,
+        (c) => `Customer ${c.name || c.id}`
+      ),
+      invoices: await mergeArrayByKey(
+        "invoice",
+        localData.invoices,
+        remoteData.invoices,
+        (i) => i.id,
+        (i) => `Invoice ${i.id}`
+      ),
+      payments: await mergeArrayByKey(
+        "payment",
+        localData.payments,
+        remoteData.payments,
+        (p) => p.id,
+        (p) => `Payment ${p.id}`
+      ),
+      workers: await mergeArrayByKey(
+        "worker",
+        localData.workers,
+        remoteData.workers,
+        (w) => w.id,
+        (w) => `Worker ${w.name || w.id}`
+      ),
+      expenses: await mergeArrayByKey(
+        "expense",
+        localData.expenses,
+        remoteData.expenses,
+        (e) => e.id,
+        (e) => `Expense ${e.category} (${e.date})`
+      ),
+      groups: Array.from(/* @__PURE__ */ new Set([...localData.groups || [], ...remoteData.groups || []]))
+    };
+    const mergedPayload = {
+      formatVersion: "1.0",
+      schemaVersion: 10,
+      exportedAt: now,
+      appVersion: "1.0.0",
+      data: mergedData
+    };
+    const isAfterSince = (item) => !since || String(item?.updatedAt || item?.createdAt || "") > since;
+    const responsePayload = isIncremental ? {
+      formatVersion: "1.0",
+      schemaVersion: 10,
+      exportedAt: now,
+      appVersion: "1.0.0",
+      data: {
+        animals: (mergedData.animals || []).filter(isAfterSince),
+        groups: mergedData.groups || [],
+        shifts: mergedData.shifts || [],
+        milkDailyTotals: (mergedData.milkDailyTotals || []).filter(isAfterSince),
+        milkIndividualDaily: (mergedData.milkIndividualDaily || []).filter(isAfterSince),
+        milkTotals: (mergedData.milkTotals || []).filter(isAfterSince),
+        milkIndividuals: (mergedData.milkIndividuals || []).filter(isAfterSince),
+        feedTransactions: (mergedData.feedTransactions || []).filter(isAfterSince),
+        inventoryItems: (mergedData.inventoryItems || []).filter(isAfterSince),
+        inventoryTransactions: (mergedData.inventoryTransactions || []).filter(isAfterSince),
+        healthCases: (mergedData.healthCases || []).filter(isAfterSince),
+        vaccinations: (mergedData.vaccinations || []).filter(isAfterSince),
+        breedingRecords: (mergedData.breedingRecords || []).filter(isAfterSince),
+        growthMeasurements: (mergedData.growthMeasurements || []).filter(isAfterSince),
+        customers: (mergedData.customers || []).filter(isAfterSince),
+        invoices: (mergedData.invoices || []).filter(isAfterSince),
+        payments: (mergedData.payments || []).filter(isAfterSince),
+        workers: (mergedData.workers || []).filter(isAfterSince),
+        workerTransactions: (mergedData.workerTransactions || []).filter(isAfterSince),
+        expenses: (mergedData.expenses || []).filter(isAfterSince),
+        reminders: (mergedData.reminders || []).filter(isAfterSince),
+        settings: mergedData.settings
+      }
+    } : mergedPayload;
+    await this.backupService.restoreFromBackup(
+      isIncremental ? {
+        ...responsePayload,
+        data: {
+          ...responsePayload.data,
+          animals: (remoteData.animals || []).filter(
+            (r) => mergedData.animals.some((m) => m.id === r.id && m.updatedAt === r.updatedAt)
+          )
+        }
+      } : mergedPayload,
+      { mode: "merge" }
+    );
+    for (const c of detectedConflicts) {
+      this.db.run(
+        `INSERT INTO sync_conflicts
+           (id, entity_type, entity_id, field_summary, local_value_json, remote_value_json, winner, status, reminder_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+        [
+          c.id,
+          c.entityType,
+          c.entityId,
+          c.fieldSummary,
+          JSON.stringify(c.localValue),
+          JSON.stringify(c.remoteValue),
+          c.winner,
+          c.reminderId ?? null,
+          c.createdAt
+        ]
+      );
+      if (c.reminderId) {
+        await this.reminderRepo.saveTask({
+          id: c.reminderId,
+          title: `\u26A0\uFE0F Sync Conflict: ${c.fieldSummary}`,
+          sourceModule: "tasks",
+          dueDate: today,
+          dueTime: now.slice(11, 16),
+          status: "Due",
+          linkedRecordId: c.id,
+          autoKey: `SYNC_CONFLICT_${c.id}`,
+          notes: `Kept ${c.winner === "local" ? "Laptop" : "Mobile"} version automatically (${priorityMode}). Review in Settings \u2192 Sync & Devices.`,
+          createdAt: now
+        });
+      }
+    }
+    const checksum = hashSyncObject(responsePayload.data);
+    this.setMeta("last_sync_at", now);
+    this.db.run(
+      `INSERT INTO sync_logs
+         (id, peer_name, peer_url, direction, pushed_count, pulled_count, conflicts_count, checksum, status, created_at)
+       VALUES (?, ?, ?, 'two-way', ?, ?, ?, ?, 'SUCCESS', ?)`,
+      [
+        `SLOG_${Date.now().toString(36)}`,
+        assignedPeerName,
+        params.peerUrl || "LAN",
+        pushedCount,
+        pulledCount,
+        detectedConflicts.length,
+        checksum,
+        now
+      ]
+    );
+    return {
+      success: true,
+      isIncremental,
+      syncCursor: now,
+      summary: {
+        pushedCount,
+        pulledCount,
+        conflictsCount: detectedConflicts.length,
+        checksum,
+        syncedAt: now
+      },
+      conflicts: detectedConflicts,
+      authoritativeBackup: responsePayload
+    };
+  }
+  async resolveConflict(conflictId, choice) {
+    const row = this.db.get("SELECT * FROM sync_conflicts WHERE id = ?", [conflictId]);
+    if (!row) throw new Error("Conflict record not found.");
+    const chosen = JSON.parse(choice === "keep_local" ? row.local_value_json : row.remote_value_json);
+    const current = await this.backupService.generateFullBackup();
+    const d = current.data;
+    const mapKey = {
+      animal: { arrKey: "animals", match: (x) => x.id === row.entity_id },
+      milk_daily: { arrKey: "milkDailyTotals", match: (x) => x.date === row.entity_id },
+      milk_individual_daily: {
+        arrKey: "milkIndividualDaily",
+        match: (x) => `${x.date}__${x.animalId}` === row.entity_id
+      },
+      breeding: { arrKey: "breedingRecords", match: (x) => x.id === row.entity_id },
+      health: { arrKey: "healthCases", match: (x) => x.id === row.entity_id },
+      vaccination: { arrKey: "vaccinations", match: (x) => x.id === row.entity_id },
+      feed: { arrKey: "feedTransactions", match: (x) => x.id === row.entity_id },
+      inventory: { arrKey: "inventoryItems", match: (x) => x.id === row.entity_id },
+      customer: { arrKey: "customers", match: (x) => x.id === row.entity_id },
+      invoice: { arrKey: "invoices", match: (x) => x.id === row.entity_id },
+      payment: { arrKey: "payments", match: (x) => x.id === row.entity_id },
+      worker: { arrKey: "workers", match: (x) => x.id === row.entity_id },
+      expense: { arrKey: "expenses", match: (x) => x.id === row.entity_id }
+    };
+    const target = mapKey[row.entity_type];
+    if (target && Array.isArray(d[target.arrKey])) {
+      d[target.arrKey] = [chosen, ...d[target.arrKey].filter((x) => !target.match(x))];
+      await this.backupService.restoreFromBackup(current, { mode: "merge" });
+    }
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    this.db.run("UPDATE sync_conflicts SET status = 'resolved', resolved_at = ? WHERE id = ?", [now, conflictId]);
+    if (row.reminder_id) {
+      await this.reminderRepo.completeTask(row.reminder_id).catch(() => {
+      });
+    }
+    return { success: true, conflictId, choice };
+  }
+};
+
 // src/server/backupManager.ts
 var import_fs3 = __toESM(require("fs"), 1);
 var import_path3 = __toESM(require("path"), 1);
@@ -5558,6 +6282,7 @@ var AppContainer = class {
       auditRepo
     );
     const csvService = new CsvDataService(this.db);
+    const syncService = new SyncService(this.db, auditBackupService, reminderRepo);
     this.services = {
       animal: animalService,
       milk: milkService,
@@ -5567,17 +6292,18 @@ var AppContainer = class {
       reminder: reminderService,
       report: reportService,
       auditBackup: auditBackupService,
-      csv: csvService
+      csv: csvService,
+      sync: syncService
     };
     await reminderService.runStartupEvaluation();
   }
 };
 
 // src/server/app.ts
-var import_express16 = __toESM(require("express"), 1);
+var import_express17 = __toESM(require("express"), 1);
 
 // src/server/routes/index.ts
-var import_express15 = require("express");
+var import_express16 = require("express");
 
 // src/server/routes/health.routes.ts
 var import_express = require("express");
@@ -6587,9 +7313,173 @@ function createSystemRoutes(container) {
   return router;
 }
 
+// src/server/routes/sync.routes.ts
+var import_express15 = require("express");
+var import_os = __toESM(require("os"), 1);
+function getLanUrls(port) {
+  const preferred = [];
+  const others = [];
+  const nets = import_os.default.networkInterfaces();
+  for (const name of Object.keys(nets)) {
+    const lower = name.toLowerCase();
+    const isVirtual = lower.includes("vethernet") || lower.includes("virtualbox") || lower.includes("vmware") || lower.includes("wsl");
+    for (const net of nets[name] || []) {
+      if (net.family === "IPv4" && !net.internal) {
+        const url = `http://${net.address}:${port}`;
+        if (!isVirtual && (lower.includes("wi-fi") || lower.includes("wlan") || lower.includes("wireless"))) {
+          preferred.unshift(url);
+        } else if (!isVirtual) {
+          preferred.push(url);
+        } else {
+          others.push(url);
+        }
+      }
+    }
+  }
+  return [...preferred, ...others];
+}
+function createSyncRoutes(container) {
+  const router = (0, import_express15.Router)();
+  const { sync: syncService } = container.services;
+  router.get("/info", (_req, res) => {
+    try {
+      const port = Number(process.env.PORT) || 3001;
+      const identity = syncService.ensureIdentity();
+      res.json({
+        ...identity,
+        schemaVersion: 10,
+        dataVersion: getLastLocalDbMutationAt(),
+        lanUrls: getLanUrls(port)
+      });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+  router.put("/config", (req, res) => {
+    try {
+      const updated = syncService.updateConfig(req.body || {});
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+  router.get("/conflicts", (req, res) => {
+    try {
+      const status = req.query.status;
+      res.json(syncService.listConflicts(status));
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+  router.post("/conflicts/:id/resolve", async (req, res) => {
+    try {
+      const choice = req.body?.choice === "keep_remote" ? "keep_remote" : "keep_local";
+      const result = await syncService.resolveConflict(req.params.id, choice);
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+  router.get("/logs", (_req, res) => {
+    try {
+      res.json(syncService.listLogs(30));
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+  router.get("/devices", (_req, res) => {
+    try {
+      res.json(syncService.listDevices());
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+  router.post("/request-pair", (req, res) => {
+    try {
+      const { deviceId, deviceName, pin } = req.body || {};
+      if (!deviceId) return res.status(400).json({ error: "deviceId is required" });
+      const result = syncService.requestPair({ deviceId, deviceName, pin });
+      res.json(result);
+    } catch (err) {
+      const statusCode = err.message?.includes("PIN") ? 401 : 400;
+      res.status(statusCode).json({ error: err.message });
+    }
+  });
+  router.post("/devices/:id/approve", (req, res) => {
+    try {
+      const { customName, priority } = req.body || {};
+      res.json(syncService.approveDevice(req.params.id, customName, priority));
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+  router.post("/devices/:id/reject", (req, res) => {
+    try {
+      res.json(syncService.rejectDevice(req.params.id));
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+  router.delete("/devices/:id", (req, res) => {
+    try {
+      res.json(syncService.deleteDevice(req.params.id));
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+  router.delete("/conflicts", (_req, res) => {
+    try {
+      res.json(syncService.clearAllConflicts());
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+  let lastPreSyncAt = 0;
+  router.post("/exchange", async (req, res) => {
+    try {
+      const { pin, deviceId, peerName, peerUrl, payload, since } = req.body || {};
+      const d = payload?.data || {};
+      const hasIncomingRecords = [
+        "animals",
+        "milkDailyTotals",
+        "milkIndividualDaily",
+        "milkTotals",
+        "milkIndividuals",
+        "feedTransactions",
+        "inventoryItems",
+        "inventoryTransactions",
+        "healthCases",
+        "vaccinations",
+        "breedingRecords",
+        "growthMeasurements",
+        "customers",
+        "invoices",
+        "payments",
+        "workers",
+        "workerTransactions",
+        "expenses",
+        "reminders"
+      ].some((k) => Array.isArray(d[k]) && d[k].length > 0);
+      if (hasIncomingRecords && Date.now() - lastPreSyncAt > 6e4) {
+        lastPreSyncAt = Date.now();
+        try {
+          container.backupManager.createBackup?.("pre_sync") ?? container.backupManager.createSnapshot?.("pre_sync");
+        } catch {
+        }
+      }
+      const result = await syncService.exchange({ pin, deviceId, peerName, peerUrl, payload, since });
+      res.json({ ...result, dataVersion: getLastLocalDbMutationAt() });
+    } catch (err) {
+      const statusCode = err.message?.includes("PIN") ? 401 : err.message?.includes("approval") || err.message?.includes("rejected") ? 403 : 400;
+      res.status(statusCode).json({ error: err.message });
+    }
+  });
+  return router;
+}
+
 // src/server/routes/index.ts
 function createApiRouter(container) {
-  const router = (0, import_express15.Router)();
+  const router = (0, import_express16.Router)();
   router.use(createHealthRoutes());
   router.use("/animals", createAnimalRoutes(container));
   router.use("/milk", createMilkRoutes(container));
@@ -6604,6 +7494,7 @@ function createApiRouter(container) {
   router.use("/reports", createReportRoutes(container));
   router.use("/settings", createSettingsRoutes(container));
   router.use(createSystemRoutes(container));
+  router.use("/sync", createSyncRoutes(container));
   return router;
 }
 
@@ -6623,9 +7514,19 @@ function errorHandler(err, req, res, _next) {
 
 // src/server/app.ts
 function createApp(container) {
-  const app = (0, import_express16.default)();
-  app.use(import_express16.default.json({ limit: "50mb" }));
-  app.use(import_express16.default.urlencoded({ extended: true, limit: "50mb" }));
+  const app = (0, import_express17.default)();
+  app.use((req, res, next) => {
+    res.header("Access-Control-Allow-Origin", "*");
+    res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+    res.header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With");
+    res.header("Access-Control-Allow-Private-Network", "true");
+    if (req.method === "OPTIONS") {
+      return res.sendStatus(204);
+    }
+    next();
+  });
+  app.use(import_express17.default.json({ limit: "50mb" }));
+  app.use(import_express17.default.urlencoded({ extended: true, limit: "50mb" }));
   app.use("/api", createApiRouter(container));
   app.use(errorHandler);
   return app;
@@ -6677,7 +7578,7 @@ async function startServer() {
       }
     });
   } else {
-    app.use(import_express17.default.static(distPath));
+    app.use(import_express18.default.static(distPath));
     app.get("*", (_req, res) => {
       res.sendFile(import_path5.default.resolve(distPath, "index.html"));
     });

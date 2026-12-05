@@ -346,6 +346,15 @@ export const migrations: Migration[] = [
           checksum TEXT,
           created_at TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS sync_devices (
+          device_id TEXT PRIMARY KEY,
+          custom_name TEXT NOT NULL,
+          reported_name TEXT,
+          status TEXT NOT NULL DEFAULT 'pending',
+          requested_at TEXT NOT NULL,
+          approved_at TEXT
+        );
       `);
 
       // Seed default settings so getSettings() never throws on a fresh install
@@ -669,6 +678,15 @@ export const migrations: Migration[] = [
           status TEXT NOT NULL,
           error_message TEXT,
           created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS sync_devices (
+          device_id TEXT PRIMARY KEY,
+          custom_name TEXT NOT NULL,
+          reported_name TEXT,
+          status TEXT NOT NULL DEFAULT 'pending',
+          requested_at TEXT NOT NULL,
+          approved_at TEXT
         );
       `);
       console.log('[Migration 010] Created sync_meta, sync_conflicts, and sync_logs tables.');

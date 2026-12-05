@@ -4,10 +4,16 @@ import path from 'path';
 import { IDatabaseAdapter } from '../platform/interfaces.ts';
 import { MigrationRunner } from './migrations.ts';
 
+let lastLocalDbMutationAt = Date.now();
+export function getLastLocalDbMutationAt(): number {
+  return lastLocalDbMutationAt;
+}
+
 export class SQLiteDatabase implements IDatabaseAdapter {
   private db: Database | null = null;
   private dbPath: string;
   private isBatch = false;
+  private saveTimer: NodeJS.Timeout | null = null;
 
   beginBatch(): void {
     this.isBatch = true;
@@ -15,11 +21,32 @@ export class SQLiteDatabase implements IDatabaseAdapter {
 
   endBatch(): void {
     this.isBatch = false;
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
     this.save();
+  }
+
+  private scheduleSave(): void {
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      this.save();
+    }, 150);
   }
 
   constructor(filePath?: string) {
     this.dbPath = filePath || path.resolve(process.cwd(), 'dairy_farm.sqlite');
+    if (typeof process !== 'undefined' && process.on) {
+      process.on('beforeExit', () => {
+        if (this.saveTimer) {
+          clearTimeout(this.saveTimer);
+          this.saveTimer = null;
+          this.save();
+        }
+      });
+    }
   }
 
   async init(): Promise<void> {
@@ -68,14 +95,24 @@ export class SQLiteDatabase implements IDatabaseAdapter {
   }
 
   private sanitizeParams(params: any[]): any[] {
-    return params.map(p => (p === undefined ? null : p));
+    return params.map(p => {
+      if (p === undefined || (typeof p === 'number' && Number.isNaN(p))) return null;
+      if (typeof p === 'boolean') return p ? 1 : 0;
+      if (p !== null && typeof p === 'object' && !(p instanceof Uint8Array)) {
+        return JSON.stringify(p);
+      }
+      return p;
+    });
   }
 
   run(sql: string, params: any[] = []): void {
     const db = this.getDb();
     db.run(sql, this.sanitizeParams(params));
+    if (/^\s*(INSERT|UPDATE|DELETE|REPLACE)\b/i.test(sql) && !/\b(sync_logs|sync_meta|sync_devices)\b/i.test(sql)) {
+      lastLocalDbMutationAt = Date.now();
+    }
     if (!this.isBatch) {
-      this.save();
+      this.scheduleSave();
     }
   }
 

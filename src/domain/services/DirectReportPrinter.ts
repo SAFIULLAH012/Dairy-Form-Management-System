@@ -86,7 +86,17 @@ function generatePdfFromHtml(html: string): jsPDF {
   return doc;
 }
 
-async function printHtmlViaIframe(html: string) {
+async function printHtmlViaIframe(html: string, title: string = 'BA Farm Report') {
+  const androidBridge = (window as any).AndroidPrint;
+  if (androidBridge?.printHtml) {
+    try {
+      androidBridge.printHtml(html, title);
+      return;
+    } catch (err) {
+      console.warn('AndroidPrint bridge failed, trying fallback:', err);
+    }
+  }
+
   const isAndroid = Capacitor.isNativePlatform() || /Android/i.test(navigator.userAgent);
   if (isAndroid) {
     try {
@@ -144,6 +154,24 @@ async function printHtmlViaIframe(html: string) {
       window.print();
     }
   }, 250);
+}
+
+export function printCurrentPage(title: string = 'BA Farm Report') {
+  const androidBridge = (window as any).AndroidPrint;
+  if (androidBridge?.printHtml) {
+    try {
+      const styles = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]'))
+        .map(el => el.outerHTML)
+        .join('\n');
+      const mainEl = document.querySelector('main') || document.body;
+      const html = `<!doctype html><html><head><meta charset="utf-8">${styles}<style>@media print { .no-print, .print\\:hidden { display: none !important; } }</style></head><body>${mainEl.innerHTML}</body></html>`;
+      androidBridge.printHtml(html, title);
+      return;
+    } catch (err) {
+      console.warn('AndroidPrint current page failed:', err);
+    }
+  }
+  window.print();
 }
 
 export const DirectReportPrinter = {

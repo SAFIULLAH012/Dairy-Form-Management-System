@@ -33,6 +33,7 @@ import { ReminderService } from './ReminderService.ts';
 import { ReportService } from './ReportService.ts';
 import { AuditBackupService } from './AuditBackupService.ts';
 import { CsvDataService } from './CsvDataService.ts';
+import { SyncService, hashSyncObject } from './SyncService.ts';
 
 export class LocalAppService {
   private initialized = false;
@@ -66,6 +67,7 @@ export class LocalAppService {
   public reminderService!: ReminderService;
   public reportService!: ReportService;
   public auditBackupService!: AuditBackupService;
+  public syncService!: SyncService;
 
   constructor(
     private db: IDatabaseAdapter,
@@ -175,6 +177,7 @@ export class LocalAppService {
       this.auditRepo
     );
     this.csvService = new CsvDataService(this.db);
+    this.syncService = new SyncService(this.db, this.auditBackupService, this.reminderRepo);
 
     await this.reminderService.runStartupEvaluation();
     this.initialized = true;
@@ -679,6 +682,184 @@ export class LocalAppService {
   async restoreBackup(payload: any, mode: 'merge' | 'replace' = 'merge') {
     await this.ensureInit();
     return this.auditBackupService.restoreFromBackup(payload, { mode });
+  }
+
+  // --- SYNC ENGINE ---
+  async getSyncInfo() {
+    await this.ensureInit();
+    return { ...this.syncService.ensureIdentity(), schemaVersion: 10, lanUrls: [] as string[] };
+  }
+
+  async updateSyncConfig(cfg: any) {
+    await this.ensureInit();
+    return this.syncService.updateConfig(cfg);
+  }
+
+  async getSyncConflicts(status?: 'pending' | 'resolved') {
+    await this.ensureInit();
+    return this.syncService.listConflicts(status);
+  }
+
+  async resolveSyncConflict(conflictId: string, choice: 'keep_local' | 'keep_remote') {
+    await this.ensureInit();
+    return this.syncService.resolveConflict(conflictId, choice);
+  }
+
+  async getSyncLogs() {
+    await this.ensureInit();
+    return this.syncService.listLogs(30);
+  }
+
+  async getSyncDevices() {
+    await this.ensureInit();
+    return this.syncService.listDevices();
+  }
+
+  async approveSyncDevice(deviceId: string, customName?: string, priority?: number) {
+    await this.ensureInit();
+    return this.syncService.approveDevice(deviceId, customName, priority);
+  }
+
+  async rejectSyncDevice(deviceId: string) {
+    await this.ensureInit();
+    return this.syncService.rejectDevice(deviceId);
+  }
+
+  async syncWithPeer(peerUrl: string, pin: string, fallbackUrls: string[] = [], onProgress?: (status: string) => void) {
+    await this.ensureInit();
+    onProgress?.('Connecting to Admin Laptop...');
+    const candidates = [peerUrl, ...fallbackUrls]
+      .flatMap(u => {
+        const s = String(u || '').trim().replace(/\/+$/, '');
+        if (!s) return [];
+        const withProto = /^https?:\/\//i.test(s) ? s : `http://${s}`;
+        // Local LAN / Hotspot IPs on :3001 use HTTP (no TLS); auto-convert https://LAN -> http://LAN
+        if (/^https:\/\/(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|localhost)/i.test(withProto)) {
+          return [withProto.replace(/^https:\/\//i, 'http://')];
+        }
+        if (/^https:\/\/.+:3001$/i.test(withProto)) {
+          return [withProto.replace(/^https:\/\//i, 'http://'), withProto];
+        }
+        return [withProto];
+      })
+      .filter(Boolean);
+    if (candidates.length === 0) throw new Error('Peer URL is required.');
+    const identity = this.syncService.ensureIdentity();
+    this.syncService.updateConfig({ peerUrl: candidates[0] });
+
+    // Step 1: Fast handshake / pairing check (avoids uploading full payload before Laptop approves)
+    let activeUrl: string | null = null;
+    let lastErr: any = null;
+    for (const url of candidates) {
+      try {
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), 8000);
+        const pairRes = await fetch(`${url}/api/sync/request-pair`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            pin: pin.trim(),
+            deviceId: identity.deviceId,
+            deviceName: identity.deviceName,
+          }),
+          signal: ctrl.signal,
+        });
+        clearTimeout(tid);
+        const pairData = await pairRes.json().catch(() => ({}));
+        if (!pairRes.ok) {
+          throw new Error(pairData.error || `Pairing failed (HTTP ${pairRes.status})`);
+        }
+        if (pairData.status === 'rejected') {
+          throw new Error('Connection request was rejected by Laptop admin.');
+        }
+        if (pairData.status !== 'approved') {
+          return { pendingApproval: true, message: 'Connection request sent to Laptop! Please tap Accept on Laptop → Settings → Sync, then tap Sync again.' };
+        }
+        activeUrl = url;
+        break;
+      } catch (err: any) {
+        if (err?.message?.includes('PIN') || err?.message?.includes('rejected')) {
+          throw err;
+        }
+        lastErr = err;
+      }
+    }
+
+    if (!activeUrl) {
+      throw new Error(
+        `Could not reach Laptop at ${candidates.join(' or ')}. Make sure both are on same Wi-Fi/Hotspot and Windows Firewall allows port 3001. (${lastErr?.message || 'Timeout'})`
+      );
+    }
+
+    onProgress?.('Checking changes & syncing...');
+    const since = this.syncService.getMeta('last_sync_at') || '';
+    const hasLocalEdits =
+      typeof window === 'undefined' ||
+      !since ||
+      Number(localStorage.getItem('ba_local_write_at') || '0') >
+        Number(localStorage.getItem('ba_last_synced_write_at') || '0');
+    const localPayload = hasLocalEdits
+      ? await this.auditBackupService.generateDeltaBackup(since || undefined)
+      : {
+          formatVersion: '1.0' as const,
+          schemaVersion: 10,
+          exportedAt: new Date().toISOString(),
+          appVersion: '1.0.0',
+          data: {
+            animals: [],
+            groups: [],
+            shifts: [],
+            milkDailyTotals: [],
+            milkIndividualDaily: [],
+            milkTotals: [],
+            milkIndividuals: [],
+            feedTransactions: [],
+            inventoryItems: [],
+            inventoryTransactions: [],
+            healthCases: [],
+            vaccinations: [],
+            breedingRecords: [],
+            growthMeasurements: [],
+            customers: [],
+            invoices: [],
+            payments: [],
+            workers: [],
+            workerTransactions: [],
+            expenses: [],
+            reminders: [],
+          },
+        };
+    const res = await fetch(`${activeUrl}/api/sync/exchange`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        pin: pin.trim(),
+        deviceId: identity.deviceId,
+        peerName: identity.deviceName,
+        peerUrl: activeUrl,
+        payload: localPayload,
+        since: since || undefined,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `Sync failed (HTTP ${res.status})`);
+    }
+    const { summary, conflicts, authoritativeBackup, isIncremental, syncCursor } = data;
+    if (authoritativeBackup?.data) {
+      const actualHash = hashSyncObject(authoritativeBackup.data);
+      if (summary?.checksum && actualHash !== summary.checksum) {
+        throw new Error('Sync checksum verification failed. Local database was NOT modified.');
+      }
+      onProgress?.(`Saving ${summary?.pushedCount ?? ''} synced records to phone...`.replace(/\s+/g, ' ').trim());
+      await new Promise(r => setTimeout(r, 20));
+      await this.auditBackupService.restoreFromBackup(authoritativeBackup, {
+        mode: isIncremental ? 'merge' : 'replace',
+      });
+      await (this.animalRepo as any).db?.flushSave?.();
+    }
+    this.syncService.setMeta('last_sync_at', syncCursor || summary?.syncedAt || new Date().toISOString());
+    return { summary, conflicts, dataVersion: data.dataVersion, isIncremental };
   }
 
   // --- ATTACHMENTS ---

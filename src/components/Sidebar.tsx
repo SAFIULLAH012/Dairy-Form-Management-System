@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../api/api.ts';
+import { Capacitor } from '@capacitor/core';
 import {
   LayoutDashboard,
   Milk,
@@ -90,7 +91,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       group: 'System',
       items: [
-        { id: 'settings', label: 'Settings, Health & Backup', icon: Settings },
+        { id: 'settings', label: Capacitor.isNativePlatform() ? 'Sync' : 'Settings, Health & Backup', icon: Settings },
       ],
     },
   ];
@@ -128,7 +129,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         {/* Navigation Section */}
-        <div className="flex-1 overflow-hidden px-3 py-3.5 space-y-4 text-xs font-medium">
+        <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3.5 space-y-4 text-xs font-medium">
           {sections.map(sec => (
             <div key={sec.group}>
               <div className="px-2.5 py-1 text-[9.5px] font-bold uppercase tracking-wider text-[#DDF5E9]/50">

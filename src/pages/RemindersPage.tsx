@@ -117,52 +117,53 @@ export const RemindersPage: React.FC<RemindersPageProps> = ({ onNavigateToModule
   return (
     <div className="min-h-full lg:h-full flex flex-col overflow-y-auto overflow-x-hidden lg:overflow-hidden gap-2.5 animate-in fade-in duration-150">
       {/* Toolbar */}
-      <div className="shrink-0 bg-white p-3.5 rounded-[18px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 text-xs font-bold text-[#202923]">
+      <div className="shrink-0 bg-white p-3 rounded-[18px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-black text-[#202923]">
             <Bell className="w-4 h-4 text-[#124B38]" />
-            <span>Farm Reminders & Tasks</span>
+            <span>Reminders</span>
           </div>
-          {/* Filter pills */}
-          <div className="flex items-center gap-1 bg-[#F5F7F6] p-1 rounded-[14px]">
-            {[
-              { val: '', label: 'All' },
-              { val: 'Overdue', label: 'Overdue' },
-              { val: 'Due', label: 'Due Today' },
-              { val: 'Scheduled', label: 'Scheduled' },
-              { val: 'Completed', label: 'Completed' },
-            ].map(opt => (
-              <button
-                key={opt.val}
-                onClick={() => setStatusFilter(opt.val)}
-                className={`px-3 py-1.5 rounded-[10px] text-xs font-semibold transition-all cursor-pointer ${
-                  statusFilter === opt.val
-                    ? 'bg-white text-[#124B38] shadow-sm font-bold'
-                    : 'text-[#77827B] hover:text-[#202923]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+
+          <button
+            onClick={() => {
+              setFormData({
+                title: '',
+                sourceModule: 'milk',
+                dueDate: new Date().toISOString().slice(0, 10),
+                dueTime: '09:00',
+                notes: '',
+              });
+              setShowAddModal(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-sm transition-colors cursor-pointer shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add Reminder</span>
+          </button>
         </div>
 
-        <button
-          onClick={() => {
-            setFormData({
-              title: '',
-              sourceModule: 'milk',
-              dueDate: new Date().toISOString().slice(0, 10),
-              dueTime: '09:00',
-              notes: '',
-            });
-            setShowAddModal(true);
-          }}
-          className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-sm transition-colors cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Add Reminder</span>
-        </button>
+        {/* Single-line horizontal filter pills */}
+        <div className="flex items-center gap-1 bg-[#F5F7F6] p-1 rounded-[14px] overflow-x-auto whitespace-nowrap">
+          {[
+            { val: '', label: 'All' },
+            { val: 'Overdue', label: 'Overdue' },
+            { val: 'Due', label: 'Due Today' },
+            { val: 'Scheduled', label: 'Scheduled' },
+            { val: 'Completed', label: 'Completed' },
+          ].map(opt => (
+            <button
+              key={opt.val}
+              onClick={() => setStatusFilter(opt.val)}
+              className={`px-3 py-1.5 rounded-[10px] text-xs font-semibold transition-all cursor-pointer shrink-0 ${
+                statusFilter === opt.val
+                  ? 'bg-white text-[#124B38] shadow-sm font-bold'
+                  : 'text-[#77827B] hover:text-[#202923]'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* KPI Cards */}
@@ -214,10 +215,6 @@ export const RemindersPage: React.FC<RemindersPageProps> = ({ onNavigateToModule
       </div>
 
       {/* Info Banner */}
-      <div className="shrink-0 bg-[#DDF5E9] rounded-[14px] px-4 py-2.5 text-xs text-[#124B38] border border-[#124B38]/10">
-        🔔 <b>Automated Task Engine:</b> Reminders persist until marked complete. Click any row to navigate directly to the relevant module.
-      </div>
-
       {/* Table */}
       <div className="flex-1 min-h-0 bg-white rounded-[20px] border border-[#E7ECE8] overflow-hidden flex flex-col shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
         <div className="flex-1 min-h-0 overflow-y-auto">

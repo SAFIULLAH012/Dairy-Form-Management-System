@@ -200,20 +200,20 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
 
   return (
     <div className="h-full flex flex-col overflow-y-auto lg:overflow-hidden gap-2.5 animate-in fade-in duration-150">
-      {/* ── Top Bar: Date Filter + Quick Action Buttons ── */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-3.5 py-1.5 rounded-[14px] border border-[#E7ECE8] shadow-2xs shrink-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 text-xs text-[#77827B] font-bold">
+      {/* ── Top Bar: Quick Actions first on mobile + Date Filter ── */}
+      <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2 bg-white px-3 py-2 rounded-[14px] border border-[#E7ECE8] shadow-2xs shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1 text-xs text-[#77827B] font-bold">
             <Calendar className="w-3.5 h-3.5 text-[#124B38]" />
             <span className="text-[11px]">Period:</span>
           </div>
-          <div className="flex items-center gap-0.5 bg-[#F5F7F6] p-0.5 rounded-xl border border-[#E7ECE8] text-xs">
+          <div className="flex items-center gap-0.5 bg-[#F5F7F6] p-0.5 rounded-xl border border-[#E7ECE8] text-xs overflow-x-auto max-w-full">
             {[
               { id: 'today', label: 'Today' },
               { id: 'yesterday', label: 'Yesterday' },
-              { id: '7d', label: '7 Days' },
-              { id: '30d', label: '30 Days' },
-              { id: '90d', label: '90 Days' },
+              { id: '7d', label: '7' },
+              { id: '30d', label: '30' },
+              { id: '90d', label: '90' },
               { id: 'custom', label: 'Custom' },
             ].map(r => (
               <button
@@ -304,10 +304,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
           <div className="text-lg lg:text-xl font-black text-[#202923] tracking-tight">
             ₨ {Number(financialStats?.kpis?.totalMilkSales || 0).toLocaleString()}
           </div>
-          <div className="text-[9.5px] text-[#77827B] mt-0.5 flex items-center justify-between">
-            <span>Instant Cash In:</span>
-            <span className="font-bold text-[#16A36A]">100% Cleared</span>
-          </div>
         </div>
 
         {/* Feed & Expenses */}
@@ -320,10 +316,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
           </div>
           <div className="text-lg lg:text-xl font-black text-[#202923] tracking-tight">
             ₨ {Number(financialStats?.kpis?.totalCosts || 0).toLocaleString()}
-          </div>
-          <div className="text-[9.5px] text-[#77827B] mt-0.5 flex items-center justify-between">
-            <span>Ration Cost:</span>
-            <span className="font-bold text-[#202923]">₨ {Number(financialStats?.kpis?.totalFeedCost || 0).toLocaleString()}</span>
           </div>
         </div>
 
@@ -341,14 +333,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
             }`}
           >
             ₨ {Number(financialStats?.kpis?.netProfitOrLoss || 0).toLocaleString()}
-          </div>
-          <div className="text-[9.5px] text-[#77827B] mt-0.5 flex items-center justify-between">
-            <span>Margin:</span>
-            <span className="font-bold text-[#202923]">
-              {financialStats?.kpis?.totalMilkSales > 0
-                ? `${Math.round(((financialStats?.kpis?.netProfitOrLoss || 0) / financialStats.kpis.totalMilkSales) * 100)}%`
-                : '–'}
-            </span>
           </div>
         </div>
       </div>
@@ -402,7 +386,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                   const hRange = baselineY - topY;
 
                   const points = trend.map((t: any, i: number) => {
-                    const x = 20 + (i / Math.max(1, trend.length - 1)) * (W - 40);
+                    const x =
+                      trend.length === 1
+                        ? W / 2
+                        : 44 + (i / (trend.length - 1)) * (W - 88);
                     const y = baselineY - ((t.litres || 0) / maxVal) * hRange;
                     return { ...t, x, y, index: i };
                   });
@@ -476,13 +463,18 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                       </svg>
 
                       {/* Interactive Floating Tooltip Pill */}
-                      {hoveredPoint && (
+                      {hoveredPoint && (() => {
+                        const xRatio = hoveredPoint.x / W;
+                        const yRatio = hoveredPoint.y / H;
+                        const tx = xRatio < 0.15 ? '-10%' : xRatio > 0.85 ? '-90%' : '-50%';
+                        const ty = yRatio < 0.38 ? '25%' : '-125%';
+                        return (
                         <div
                           className="absolute pointer-events-none transition-all duration-75 ease-out z-30"
                           style={{
-                            left: `${(hoveredPoint.x / W) * 100}%`,
-                            top: `${(hoveredPoint.y / H) * 100}%`,
-                            transform: 'translate(-50%, -125%)',
+                            left: `${xRatio * 100}%`,
+                            top: `${yRatio * 100}%`,
+                            transform: `translate(${tx}, ${ty})`,
                           }}
                         >
                           <div className="bg-stone-900 text-white px-2.5 py-1 rounded-lg text-center shadow-lg border border-stone-700 text-xs whitespace-nowrap">
@@ -495,7 +487,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                             </div>
                           </div>
                         </div>
-                      )}
+                        );
+                      })()}
                     </div>
                   );
                 })()

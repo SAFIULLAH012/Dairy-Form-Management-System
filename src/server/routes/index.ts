@@ -14,6 +14,7 @@ import { createReminderRoutes } from './reminder.routes.ts';
 import { createReportRoutes } from './report.routes.ts';
 import { createSettingsRoutes } from './settings.routes.ts';
 import { createSystemRoutes } from './system.routes.ts';
+import { createSyncRoutes } from './sync.routes.ts';
 
 export function createApiRouter(container: AppContainer): Router {
   const router = Router();
@@ -33,6 +34,7 @@ export function createApiRouter(container: AppContainer): Router {
   router.use('/reports', createReportRoutes(container));
   router.use('/settings', createSettingsRoutes(container));
   router.use(createSystemRoutes(container));
+  router.use('/sync', createSyncRoutes(container));
 
   return router;
 }

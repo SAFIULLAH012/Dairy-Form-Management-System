@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/api.ts';
+import { printCurrentPage } from '../domain/services/DirectReportPrinter.ts';
 import { BarChart3, Calendar, Printer, Download, TrendingUp, AlertCircle } from 'lucide-react';
 
 export const ReportsPage: React.FC = () => {
@@ -108,7 +109,7 @@ export const ReportsPage: React.FC = () => {
           </button>
 
           <button
-            onClick={() => window.print()}
+            onClick={() => printCurrentPage('Farm Financial Report')}
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg shadow-xs transition-colors cursor-pointer"
           >
             <Printer className="w-4 h-4" />

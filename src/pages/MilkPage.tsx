@@ -116,29 +116,31 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
       return;
     }
 
-    try {
-      const hasQuality = totalForm.fatPercent !== '' || totalForm.lr !== '';
-      await api.saveMilkTotal({
-        date: totalForm.date,
-        shift: totalForm.shift,
-        totalLitres: parseFloat(totalForm.totalLitres),
-        fatPercent: totalForm.fatPercent ? parseFloat(totalForm.fatPercent) : undefined,
-        lr: totalForm.lr ? parseFloat(totalForm.lr) : undefined,
-        snfPercent: hasQuality ? totalFormSnf : undefined,
-        calculatedRate: totalFormPrice.ratePerLiter,
-        calculatedAmount: totalFormPrice.totalAmount,
-        notes: totalForm.notes,
-      });
+    const payload = {
+      date: totalForm.date,
+      shift: totalForm.shift,
+      totalLitres: parseFloat(totalForm.totalLitres),
+      fatPercent: totalForm.fatPercent ? parseFloat(totalForm.fatPercent) : undefined,
+      lr: totalForm.lr ? parseFloat(totalForm.lr) : undefined,
+      snfPercent: totalForm.fatPercent !== '' || totalForm.lr !== '' ? totalFormSnf : undefined,
+      calculatedRate: totalFormPrice.ratePerLiter,
+      calculatedAmount: totalFormPrice.totalAmount,
+      notes: totalForm.notes,
+    };
 
-      setShowTotalModal(false);
-      setTotalForm({
-        date: new Date().toISOString().slice(0, 10),
-        shift: activeShifts[0]?.name || '',
-        totalLitres: '',
-        fatPercent: '',
-        lr: '',
-        notes: '',
-      });
+    // Close modal immediately for instant UI feel; save & refresh in background
+    setShowTotalModal(false);
+    setTotalForm({
+      date: new Date().toISOString().slice(0, 10),
+      shift: activeShifts[0]?.name || '',
+      totalLitres: '',
+      fatPercent: '',
+      lr: '',
+      notes: '',
+    });
+
+    try {
+      await api.saveMilkTotal(payload);
       loadData();
     } catch (err: any) {
       alert(err.message || 'Error saving milk total');

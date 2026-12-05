@@ -127,6 +127,40 @@ export class AuditBackupService {
     };
   }
 
+  async generateDeltaBackup(since?: string) {
+    const full = await this.generateFullBackup();
+    if (!since) return full;
+    const isAfter = (item: any) => String(item?.updatedAt || item?.createdAt || '') > since;
+    const d = full.data;
+    return {
+      ...full,
+      data: {
+        animals: d.animals.filter(isAfter),
+        groups: d.groups,
+        shifts: d.shifts,
+        milkDailyTotals: d.milkDailyTotals.filter(isAfter),
+        milkIndividualDaily: d.milkIndividualDaily.filter(isAfter),
+        milkTotals: d.milkTotals.filter(isAfter),
+        milkIndividuals: d.milkIndividuals.filter(isAfter),
+        feedTransactions: d.feedTransactions.filter(isAfter),
+        inventoryItems: d.inventoryItems.filter(isAfter),
+        inventoryTransactions: d.inventoryTransactions.filter(isAfter),
+        healthCases: d.healthCases.filter(isAfter),
+        vaccinations: d.vaccinations.filter(isAfter),
+        breedingRecords: d.breedingRecords.filter(isAfter),
+        growthMeasurements: d.growthMeasurements.filter(isAfter),
+        customers: d.customers.filter(isAfter),
+        invoices: d.invoices.filter(isAfter),
+        payments: d.payments.filter(isAfter),
+        workers: d.workers.filter(isAfter),
+        workerTransactions: d.workerTransactions.filter(isAfter),
+        expenses: d.expenses.filter(isAfter),
+        reminders: d.reminders.filter(isAfter),
+        settings: d.settings,
+      },
+    };
+  }
+
   validateBackupFile(content: any): {
     isValid: boolean;
     errors: string[];

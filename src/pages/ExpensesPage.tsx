@@ -84,13 +84,13 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({ autoOpenNonce }) => 
       return;
     }
 
+    const payload = {
+      ...formData,
+      amount: amt,
+    };
+    setShowAddModal(false);
     try {
-      await api.recordExpense({
-        ...formData,
-        amount: amt,
-      });
-
-      setShowAddModal(false);
+      await api.recordExpense(payload);
       loadData();
     } catch (err: any) {
       alert(err.message || 'Error recording expense');

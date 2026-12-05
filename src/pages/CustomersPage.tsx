@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/api.ts';
+import { printCurrentPage } from '../domain/services/DirectReportPrinter.ts';
 import { Modal } from '../components/Modal.tsx';
 import { Users, Plus, Phone, Building2, Receipt, ArrowRight, Printer } from 'lucide-react';
 
@@ -347,7 +348,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({ autoOpenNonce }) =
                 Close
               </button>
               <button
-                onClick={() => window.print()}
+                onClick={() => printCurrentPage('Customer Ledger')}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-[#16734b] hover:bg-[#125e3d] rounded-lg shadow-xs transition-colors cursor-pointer"
               >
                 <Printer className="w-4 h-4" />

@@ -107,17 +107,18 @@ export const FeedPage: React.FC<FeedPageProps> = ({ autoOpenNonce }) => {
     if (isNaN(maundNum) || maundNum <= 0) { alert('Please enter a valid positive quantity in Maund.'); return; }
     const priceNum = parseFloat(feedForm.pricePerKg || '0');
     if (isNaN(priceNum) || priceNum < 0) { alert('Price per KG must be 0 or greater.'); return; }
+    const payload = {
+      date: feedForm.date,
+      group: feedForm.group,
+      feedType: feedForm.feedType,
+      maund: maundNum,
+      pricePerKg: priceNum,
+      supplier: feedForm.supplier,
+      notes: feedForm.notes,
+    };
+    setShowAddModal(false);
     try {
-      await api.recordFeed({
-        date: feedForm.date,
-        group: feedForm.group,
-        feedType: feedForm.feedType,
-        maund: maundNum,
-        pricePerKg: priceNum,
-        supplier: feedForm.supplier,
-        notes: feedForm.notes,
-      });
-      setShowAddModal(false);
+      await api.recordFeed(payload);
       loadData();
     } catch (err: any) {
       alert(err.message || 'Error recording feed');

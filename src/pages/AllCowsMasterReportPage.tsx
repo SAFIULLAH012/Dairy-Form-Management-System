@@ -3,6 +3,7 @@
  * Printable All Cows Master Report — 1-2 A4 Landscape pages
  */
 import React, { useEffect, useState } from 'react';
+import { printCurrentPage } from '../domain/services/DirectReportPrinter.ts';
 import { api } from '../api/api.ts';
 import { calculateAge, addDays } from '../domain/calculations.ts';
 import { Printer, RefreshCw, FileSpreadsheet } from 'lucide-react';
@@ -144,7 +145,7 @@ export const AllCowsMasterReportPage: React.FC = () => {
             Refresh
           </button>
           <button
-            onClick={() => window.print()}
+            onClick={() => printCurrentPage('All Cows Master Report')}
             className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-lg cursor-pointer shadow-xs"
           >
             <Printer className="w-3.5 h-3.5" />

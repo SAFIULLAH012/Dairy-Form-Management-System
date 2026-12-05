@@ -16,6 +16,7 @@ import { ExpensesPage } from './pages/ExpensesPage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { api } from './api/api.ts';
+import { Capacitor } from '@capacitor/core';
 import { Bell, X, ArrowRight, Milk } from 'lucide-react';
 
 function playShiftReminderSound() {
@@ -71,6 +72,8 @@ export default function App() {
   const [activeShiftAlert, setActiveShiftAlert] = useState<{ shiftName: string; time: string } | null>(null);
 
   const alertedKeysRef = useRef<Set<string>>(new Set());
+  const autoSyncBusyRef = useRef(false);
+  const lastSyncMarkerRef = useRef<string>('');
 
   const handleQuickAddNavigate = (tab: NavItem) => {
     setCurrentTab(tab);
@@ -90,6 +93,105 @@ export default function App() {
     fetchPendingCount();
     const interval = setInterval(fetchPendingCount, 15000);
     return () => clearInterval(interval);
+  }, []);
+
+  // Silent 3-second auto-sync & live UI refresh when connected
+  useEffect(() => {
+    const canRefreshUiSafely = () => {
+      const tag = document.activeElement?.tagName || '';
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return false;
+      if (document.querySelector('.fixed.inset-0.z-50')) return false;
+      return true;
+    };
+
+    const tick = async () => {
+      if (autoSyncBusyRef.current) return;
+      autoSyncBusyRef.current = true;
+      try {
+        const isMobileApk = Capacitor.isNativePlatform();
+
+        if (isMobileApk) {
+          const paired = localStorage.getItem('ba_sync_paired') === '1';
+          const pending = localStorage.getItem('ba_sync_pending') === '1';
+          const peerUrl = localStorage.getItem('ba_sync_peer_url') || '';
+          const pin = localStorage.getItem('ba_sync_peer_pin') || '';
+          if ((!paired && !pending) || !peerUrl || !pin) return;
+
+          const fallbacks: string[] = (() => {
+            try { return JSON.parse(localStorage.getItem('ba_sync_fallback_urls') || '[]'); } catch { return []; }
+          })();
+
+          const normalizedUrl = peerUrl
+            .trim()
+            .replace(/\/+$/, '')
+            .replace(/^https:\/\/(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|localhost)/i, 'http://$1');
+
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 2000);
+          let remoteInfo: any = null;
+          try {
+            const pingRes = await fetch(`${normalizedUrl}/api/sync/info`, { signal: ctrl.signal });
+            if (pingRes.ok) remoteInfo = await pingRes.json();
+          } finally {
+            clearTimeout(timer);
+          }
+          if (!remoteInfo) return; // Laptop unreachable right now; skip silently
+
+          const localWriteAt = Number(localStorage.getItem('ba_local_write_at') || '0');
+          const lastSyncedWriteAt = Number(localStorage.getItem('ba_last_synced_write_at') || '0');
+          const remoteVersion = String(remoteInfo.dataVersion ?? remoteInfo.lastSyncAt ?? '');
+
+          const localChanged = localWriteAt > lastSyncedWriteAt;
+          const remoteChanged = Boolean(remoteVersion && remoteVersion !== lastSyncMarkerRef.current);
+          if (!pending && !localChanged && !remoteChanged) return;
+
+          const res: any = await api.syncWithPeer(peerUrl, pin, fallbacks);
+          if (res?.pendingApproval) {
+            localStorage.removeItem('ba_sync_paired');
+            localStorage.setItem('ba_sync_pending', '1');
+            return;
+          }
+          localStorage.removeItem('ba_sync_pending');
+          localStorage.setItem('ba_sync_paired', '1');
+          localStorage.setItem('ba_last_synced_write_at', localStorage.getItem('ba_local_write_at') || String(Date.now()));
+          lastSyncMarkerRef.current = String(res?.dataVersion ?? remoteVersion ?? '');
+
+          if ((res?.summary?.pushedCount ?? 0) > 0 || (res?.summary?.pulledCount ?? 0) > 0) {
+            fetchPendingCount();
+            if (canRefreshUiSafely()) {
+              window.dispatchEvent(new CustomEvent('farm-sync-updated'));
+            }
+          }
+        } else {
+          const [info, devs] = await Promise.all([
+            api.getSyncInfo().catch(() => null),
+            api.getSyncDevices().catch(() => []),
+          ]);
+          const pendingDevices = Array.isArray(devs) ? devs.filter((d: any) => d.status === 'pending').length : 0;
+          const marker = `${info?.lastSyncAt || ''}|${pendingDevices}`;
+          if (!lastSyncMarkerRef.current) {
+            lastSyncMarkerRef.current = marker;
+            return;
+          }
+          if (marker !== lastSyncMarkerRef.current) {
+            lastSyncMarkerRef.current = marker;
+            fetchPendingCount();
+            if (canRefreshUiSafely()) {
+              window.dispatchEvent(new CustomEvent('farm-sync-updated'));
+            }
+          }
+        }
+      } catch (err: any) {
+        if (err?.message?.includes('PIN') || err?.message?.includes('rejected')) {
+          try { localStorage.removeItem('ba_sync_paired'); } catch {}
+        }
+      } finally {
+        autoSyncBusyRef.current = false;
+      }
+    };
+
+    const syncInterval = setInterval(tick, 3000);
+    return () => clearInterval(syncInterval);
   }, []);
 
   // Automated Shift Reminders: Check system clock against saved milking shifts
