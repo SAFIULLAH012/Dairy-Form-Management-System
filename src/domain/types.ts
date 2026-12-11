@@ -5,7 +5,7 @@
 
 export type Gender = 'Female' | 'Male';
 export type AnimalLifeStage = 'Calf' | 'Heifer' | 'Adult' | 'Male';
-export type ReproductiveStatus = 'Pregnant' | 'Milking' | 'Repeat' | 'Nil' | 'Pending' | 'Open' | 'N/A';
+export type ReproductiveStatus = 'Pregnant' | 'Milking' | 'Repeat' | 'Repeat Heat' | 'Nil' | 'Pending' | 'Open' | 'N/A';
 export type MilkStatus = 'Milking' | 'Dry' | 'Not Milking' | 'N/A';
 export type AnimalRecordStatus = 'Active' | 'Sold' | 'Deceased' | 'Archived';
 
@@ -39,6 +39,7 @@ export interface Animal {
   photoUrl?: string; // Local attachment reference / base64
   damId?: string; // Mother ID
   sireId?: string; // Father ID
+  semenName?: string; // Optional Semen / Sire Name
   birthWeight?: number; // kg
   weaningDate?: string;
   saleDate?: string;
@@ -160,6 +161,15 @@ export type MilkZeroReason =
   | 'Not present'
   | 'Other';
 
+export interface MilkAllocation {
+  id: string;
+  date: string; // YYYY-MM-DD
+  calfLitres: number;
+  farmUseLitres: number;
+  notes?: string;
+  updatedAt: string;
+}
+
 export interface MilkIndividualEntry {
   id: string;
   date: string;
@@ -268,13 +278,17 @@ export interface VaccinationRecord {
 }
 
 export type BreedingEventType =
+  | 'Protocols'
+  | 'Natural Heat'
   | 'Heat'
   | 'Insemination'
   | 'Pregnancy Check'
   | 'Pregnant'
   | 'Not Pregnant'
   | 'Calving'
+  | 'Abortion'
   | 'Repeat'
+  | 'Repeat Heat'
   | 'Nil'
   | 'Dry-off'
   | 'Other';
@@ -287,6 +301,7 @@ export interface BreedingRecord {
   date: string;
   event: BreedingEventType;
   breedingMethod?: BreedingMethod;
+  companyName?: string; // Semen / Protocol company name
   semenId?: string; // Semen Straw ID / Straw # (e.g. SEM-402, ST-101)
   semenName?: string; // Semen Sire Name / Breed (e.g. Semex Friesian #402)
   sireBreedOrId?: string;
@@ -299,6 +314,8 @@ export interface BreedingRecord {
   expectedCalvingDate?: string; // Insemination + 283 days
   recommendedDryOffDate?: string; // Expected Calving - 60 days
   expectedNextHeatDate?: string; // Last Heat + ~21 days
+  expectedCheckDate?: string; // Insemination + 60 days (Pregnancy Check)
+  repeatCount?: number; // 0 on first insemination, +1 for each repeat before calving
   actualCalvingDate?: string;
   followUpDate?: string;
   status: 'Recorded' | 'Pending' | 'Completed' | string;

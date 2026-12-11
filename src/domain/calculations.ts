@@ -155,11 +155,15 @@ export function calculateMilkWeighted(
  * Adds days to a date string (YYYY-MM-DD) deterministically using UTC.
  */
 export function addDays(dateStr: string, days: number): string {
+  if (!dateStr || typeof dateStr !== 'string') return '';
   const parts = dateStr.split('-');
+  if (parts.length < 3) return '';
   const y = parseInt(parts[0], 10);
   const m = parseInt(parts[1], 10);
   const d = parseInt(parts[2], 10);
-  const date = new Date(Date.UTC(y, m - 1, d + Number(days)));
+  if (isNaN(y) || isNaN(m) || isNaN(d)) return '';
+  const date = new Date(Date.UTC(y, m - 1, d + Number(days || 0)));
+  if (isNaN(date.getTime())) return '';
   return date.toISOString().slice(0, 10);
 }
 

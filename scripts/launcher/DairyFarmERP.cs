@@ -254,7 +254,7 @@ namespace DairyFarmERP
                     ProcessStartInfo psi = new ProcessStartInfo
                     {
                         FileName = browserPath,
-                        Arguments = "--app=\"" + APP_URL + "\" --new-window --window-size=1366,850 --user-data-dir=\"" + profileDir + "\" --no-first-run --no-default-browser-check",
+                        Arguments = "--app=\"" + APP_URL + "\" --new-window --start-maximized --user-data-dir=\"" + profileDir + "\" --no-first-run --no-default-browser-check",
                         UseShellExecute = false
                     };
                     Process.Start(psi);

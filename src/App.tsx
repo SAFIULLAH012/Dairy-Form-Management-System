@@ -68,6 +68,8 @@ export default function App() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const [autoOpenTarget, setAutoOpenTarget] = useState<{ tab: NavItem; nonce: number } | null>(null);
+  const [focusedAnimalId, setFocusedAnimalId] = useState<string | null>(null);
+  const [prefillBreeding, setPrefillBreeding] = useState<{ animalId: string; event?: string; nonce: number } | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
   const [activeShiftAlert, setActiveShiftAlert] = useState<{ shiftName: string; time: string } | null>(null);
 
@@ -100,7 +102,7 @@ export default function App() {
     const canRefreshUiSafely = () => {
       const tag = document.activeElement?.tagName || '';
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return false;
-      if (document.querySelector('.fixed.inset-0.z-50')) return false;
+      if (document.querySelector('.fixed.inset-0')) return false;
       return true;
     };
 
@@ -121,21 +123,39 @@ export default function App() {
             try { return JSON.parse(localStorage.getItem('ba_sync_fallback_urls') || '[]'); } catch { return []; }
           })();
 
-          const normalizedUrl = peerUrl
-            .trim()
-            .replace(/\/+$/, '')
-            .replace(/^https:\/\/(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|localhost)/i, 'http://$1');
+          const normalizeLocal = (u: string) =>
+            u
+              .trim()
+              .replace(/\/+$/, '')
+              .replace(/^https:\/\/(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|localhost)/i, 'http://$1');
 
-          const ctrl = new AbortController();
-          const timer = setTimeout(() => ctrl.abort(), 2000);
+          const probeUrls = Array.from(new Set([normalizeLocal(peerUrl), ...fallbacks.map(normalizeLocal)])).filter(Boolean);
+          let reachableUrl = '';
           let remoteInfo: any = null;
-          try {
-            const pingRes = await fetch(`${normalizedUrl}/api/sync/info`, { signal: ctrl.signal });
-            if (pingRes.ok) remoteInfo = await pingRes.json();
-          } finally {
-            clearTimeout(timer);
+          for (const candidate of probeUrls) {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 2000);
+            try {
+              const pingRes = await fetch(`${candidate}/api/sync/info`, { signal: ctrl.signal });
+              if (pingRes.ok) {
+                remoteInfo = await pingRes.json();
+                reachableUrl = candidate;
+                break;
+              }
+            } catch {
+              // try next candidate
+            } finally {
+              clearTimeout(timer);
+            }
           }
-          if (!remoteInfo) return; // Laptop unreachable right now; skip silently
+          if (!remoteInfo || !reachableUrl) return; // Laptop unreachable right now; skip silently
+
+          if (reachableUrl !== normalizeLocal(peerUrl)) {
+            localStorage.setItem('ba_sync_peer_url', reachableUrl);
+          }
+          if (Array.isArray(remoteInfo.lanUrls) && remoteInfo.lanUrls.length > 0) {
+            localStorage.setItem('ba_sync_fallback_urls', JSON.stringify(remoteInfo.lanUrls));
+          }
 
           const localWriteAt = Number(localStorage.getItem('ba_local_write_at') || '0');
           const lastSyncedWriteAt = Number(localStorage.getItem('ba_last_synced_write_at') || '0');
@@ -145,7 +165,7 @@ export default function App() {
           const remoteChanged = Boolean(remoteVersion && remoteVersion !== lastSyncMarkerRef.current);
           if (!pending && !localChanged && !remoteChanged) return;
 
-          const res: any = await api.syncWithPeer(peerUrl, pin, fallbacks);
+          const res: any = await api.syncWithPeer(reachableUrl, pin, remoteInfo.lanUrls || fallbacks);
           if (res?.pendingApproval) {
             localStorage.removeItem('ba_sync_paired');
             localStorage.setItem('ba_sync_pending', '1');
@@ -156,7 +176,8 @@ export default function App() {
           localStorage.setItem('ba_last_synced_write_at', localStorage.getItem('ba_local_write_at') || String(Date.now()));
           lastSyncMarkerRef.current = String(res?.dataVersion ?? remoteVersion ?? '');
 
-          if ((res?.summary?.pushedCount ?? 0) > 0 || (res?.summary?.pulledCount ?? 0) > 0) {
+          const deletedCount = Array.isArray(res?.authoritativeBackup?.data?.deletions) ? res.authoritativeBackup.data.deletions.length : 0;
+          if ((res?.summary?.pushedCount ?? 0) > 0 || (res?.summary?.pulledCount ?? 0) > 0 || deletedCount > 0) {
             fetchPendingCount();
             if (canRefreshUiSafely()) {
               window.dispatchEvent(new CustomEvent('farm-sync-updated'));
@@ -168,7 +189,7 @@ export default function App() {
             api.getSyncDevices().catch(() => []),
           ]);
           const pendingDevices = Array.isArray(devs) ? devs.filter((d: any) => d.status === 'pending').length : 0;
-          const marker = `${info?.lastSyncAt || ''}|${pendingDevices}`;
+          const marker = `${info?.dataVersion || ''}|${info?.lastSyncAt || ''}|${pendingDevices}`;
           if (!lastSyncMarkerRef.current) {
             lastSyncMarkerRef.current = marker;
             return;
@@ -190,30 +211,50 @@ export default function App() {
       }
     };
 
-    const syncInterval = setInterval(tick, 3000);
-    return () => clearInterval(syncInterval);
+    const syncInterval = setInterval(tick, 2000);
+    let eventSource: EventSource | null = null;
+    if (!Capacitor.isNativePlatform() && typeof EventSource !== 'undefined') {
+      try {
+        eventSource = new EventSource('/api/sync/events');
+        eventSource.onmessage = () => {
+          tick();
+        };
+      } catch {}
+    }
+    return () => {
+      clearInterval(syncInterval);
+      eventSource?.close();
+    };
   }, []);
 
-  // Automated Shift Reminders: Check system clock against saved milking shifts
+  // Strict 9:00 AM Pre-Event Notification Engine (Milking shift notifications removed)
   useEffect(() => {
-    const checkMilkingShifts = async () => {
+    const check9AmReminders = async () => {
       try {
-        const shifts = await api.getMilkShifts();
-        if (!Array.isArray(shifts) || shifts.length === 0) return;
         const now = new Date();
-        const currentHH = String(now.getHours()).padStart(2, '0');
-        const currentMM = String(now.getMinutes()).padStart(2, '0');
-        const currentTime = `${currentHH}:${currentMM}`;
+        const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        if (hhmm < '09:00') return;
         const todayStr = now.toISOString().slice(0, 10);
+        const tasks = await api.getTasks();
+        if (!Array.isArray(tasks)) return;
 
-        for (const shift of shifts) {
-          if (!shift.active) continue;
-          const shiftTime = (shift.startTime || '').slice(0, 5);
-          if (shiftTime === currentTime) {
-            const alertKey = `${shift.id || shift.name}_${todayStr}_${currentTime}`;
-            if (!alertedKeysRef.current.has(alertKey)) {
-              alertedKeysRef.current.add(alertKey);
-              setActiveShiftAlert({ shiftName: shift.name, time: shiftTime });
+        let notifiedMap: Record<string, boolean> = {};
+        try {
+          notifiedMap = JSON.parse(localStorage.getItem('ba_notified_tasks') || '{}');
+        } catch {}
+
+        for (const t of tasks) {
+          if (t.status === 'Completed' || t.status === 'Cancelled') continue;
+          if (t.sourceModule === 'milk' || t.autoKey?.startsWith('DAILY_MILK_')) continue;
+          if (t.dueDate === todayStr) {
+            const flagKey = `${t.id}_${t.dueDate}`;
+            if (!notifiedMap[flagKey] && !alertedKeysRef.current.has(flagKey)) {
+              alertedKeysRef.current.add(flagKey);
+              notifiedMap[flagKey] = true;
+              try {
+                localStorage.setItem('ba_notified_tasks', JSON.stringify(notifiedMap));
+              } catch {}
+              setActiveShiftAlert({ shiftName: t.title, time: t.dueTime || '09:00' });
               playShiftReminderSound();
               break;
             }
@@ -224,9 +265,9 @@ export default function App() {
       }
     };
 
-    checkMilkingShifts();
-    const shiftInterval = setInterval(checkMilkingShifts, 20000);
-    return () => clearInterval(shiftInterval);
+    check9AmReminders();
+    const remInterval = setInterval(check9AmReminders, 30000);
+    return () => clearInterval(remInterval);
   }, []);
 
   // Auto-dismiss alert after 15 seconds
@@ -265,20 +306,20 @@ export default function App() {
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-300 uppercase tracking-wide">
                 <Bell className="w-3.5 h-3.5 animate-pulse" />
-                <span>Shift Reminder · {activeShiftAlert.time}</span>
+                <span>9:00 AM Farm Reminder · {activeShiftAlert.time}</span>
               </div>
               <div className="text-sm font-extrabold truncate">
-                Reminder: {activeShiftAlert.shiftName} Milking Shift
+                {activeShiftAlert.shiftName}
               </div>
             </div>
             <button
               onClick={() => {
-                setCurrentTab('milk');
+                setCurrentTab('tasks');
                 setActiveShiftAlert(null);
               }}
               className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold flex items-center gap-1 shadow cursor-pointer transition-colors"
             >
-              <span>Record</span>
+              <span>View</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
             <button
@@ -319,7 +360,7 @@ export default function App() {
         />
 
         {/* Content body - Zero-scrolling on desktop, smooth vertical scroll & horizontal-only table scroll on mobile */}
-        <main className="flex-1 p-2 sm:p-2.5 lg:p-3 overflow-y-auto overflow-x-hidden lg:overflow-hidden flex flex-col min-h-0">
+        <main className="flex-1 p-2 sm:p-2.5 lg:p-3 overflow-y-auto overflow-x-hidden lg:overflow-hidden block lg:flex lg:flex-col min-h-0">
           <ErrorBoundary>
             {currentTab === 'dashboard' && (
               <DashboardPage
@@ -331,7 +372,16 @@ export default function App() {
               />
             )}
             {currentTab === 'cowprofiles' && (
-              <CowProfilesPage autoOpenNonce={autoOpenTarget?.tab === 'cowprofiles' ? autoOpenTarget.nonce : 0} />
+              <CowProfilesPage
+                autoOpenNonce={autoOpenTarget?.tab === 'cowprofiles' ? autoOpenTarget.nonce : 0}
+                focusedAnimalId={focusedAnimalId}
+                onClearFocusedAnimal={() => setFocusedAnimalId(null)}
+                onOpenBreedingForRepeatHeat={animalId => {
+                  setPrefillBreeding({ animalId, event: 'Natural Heat', nonce: Date.now() });
+                  setCurrentTab('breeding');
+                  setAutoOpenTarget(null);
+                }}
+              />
             )}
             {currentTab === 'milk' && (
               <MilkPage autoOpenNonce={autoOpenTarget?.tab === 'milk' ? autoOpenTarget.nonce : 0} />
@@ -349,7 +399,15 @@ export default function App() {
               <HealthPage autoOpenNonce={autoOpenTarget?.tab === 'health' ? autoOpenTarget.nonce : 0} />
             )}
             {currentTab === 'breeding' && (
-              <BreedingPage autoOpenNonce={autoOpenTarget?.tab === 'breeding' ? autoOpenTarget.nonce : 0} />
+              <BreedingPage
+                autoOpenNonce={autoOpenTarget?.tab === 'breeding' ? autoOpenTarget.nonce : 0}
+                prefillBreeding={prefillBreeding}
+                onOpenCowProfile={animalId => {
+                  setFocusedAnimalId(animalId);
+                  setCurrentTab('cowprofiles');
+                  setAutoOpenTarget(null);
+                }}
+              />
             )}
             {currentTab === 'tasks' && (
               <RemindersPage

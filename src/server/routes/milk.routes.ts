@@ -209,6 +209,63 @@ export function createMilkRoutes(container: AppContainer): Router {
     }
   });
 
+  router.delete('/daily/:date', async (req: Request, res: Response) => {
+    try {
+      await milkRepo.deleteDailyTotal?.(req.params.date);
+      res.json({ success: true, date: req.params.date });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  router.delete('/individual-daily', async (req: Request, res: Response) => {
+    try {
+      const date = String(req.query.date || req.body?.date || '');
+      const animalId = String(req.query.animalId || req.body?.animalId || '');
+      if (!date || !animalId) return res.status(400).json({ error: 'date and animalId are required' });
+      await milkRepo.deleteIndividualDaily?.(date, animalId);
+      res.json({ success: true, date, animalId });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  router.get('/allocations', async (req: Request, res: Response) => {
+    try {
+      const fromDate = req.query.fromDate as string | undefined;
+      const toDate = req.query.toDate as string | undefined;
+      const list = (await milkRepo.listAllocations?.(fromDate, toDate)) || [];
+      res.json(list);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  router.post('/allocations', async (req: Request, res: Response) => {
+    try {
+      const saved = await milkRepo.saveAllocation?.({
+        id: req.body.id || `ALLOC_${req.body.date}`,
+        date: req.body.date,
+        calfLitres: Number(req.body.calfLitres || 0),
+        farmUseLitres: Number(req.body.farmUseLitres || 0),
+        notes: req.body.notes,
+        updatedAt: new Date().toISOString(),
+      });
+      res.json(saved);
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  router.delete('/allocations/:date', async (req: Request, res: Response) => {
+    try {
+      await milkRepo.deleteAllocation?.(req.params.date);
+      res.json({ success: true, date: req.params.date });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
   router.get('/corrections', async (req: Request, res: Response) => {
     try {
       const date = req.query.date as string | undefined;

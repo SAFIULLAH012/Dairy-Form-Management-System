@@ -24,7 +24,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error('ErrorBoundary caught an unhandled error:', error, errorInfo);
+    console.error('ErrorBoundary caught an unhandled error:', error, error?.stack, errorInfo);
     this.setState({ errorInfo });
   }
 
@@ -52,14 +52,21 @@ export class ErrorBoundary extends Component<Props, State> {
             </div>
 
             {this.state.error && (
-              <div className="bg-slate-100 text-left p-4 rounded-xl text-xs font-mono text-slate-700 overflow-x-auto max-h-40 border border-slate-200">
-                <span className="font-bold text-red-600">{this.state.error.toString()}</span>
-                {this.state.errorInfo?.componentStack && (
-                  <pre className="mt-2 text-slate-500 text-[10px]">
-                    {this.state.errorInfo.componentStack.slice(0, 500)}
-                  </pre>
-                )}
-              </div>
+              <details className="bg-slate-100 text-left p-3 rounded-xl text-xs font-mono text-slate-700 border border-slate-200">
+                <summary className="font-bold text-red-600 cursor-pointer select-none">
+                  {this.state.error.toString()} (Tap for technical details)
+                </summary>
+                <div className="mt-2 overflow-x-auto max-h-40 space-y-2">
+                  {this.state.error.stack && (
+                    <pre className="text-slate-600 text-[10px] whitespace-pre-wrap">{this.state.error.stack}</pre>
+                  )}
+                  {this.state.errorInfo?.componentStack && (
+                    <pre className="text-slate-500 text-[10px] whitespace-pre-wrap">
+                      {this.state.errorInfo.componentStack.slice(0, 600)}
+                    </pre>
+                  )}
+                </div>
+              </details>
             )}
 
             <div className="flex items-center justify-center gap-3 pt-2">

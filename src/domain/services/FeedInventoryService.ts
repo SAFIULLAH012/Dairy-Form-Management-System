@@ -126,6 +126,135 @@ export class FeedInventoryService {
     return saved;
   }
 
+  async updateFeedConsumption(
+    id: string,
+    updates: Partial<FeedTransaction>,
+    user: string = 'Operator'
+  ): Promise<FeedTransaction> {
+    const existing = this.feedRepo.findTransactionById
+      ? await this.feedRepo.findTransactionById(id)
+      : (await this.feedRepo.listTransactions()).find(t => t.id === id) || null;
+    if (!existing) throw new Error(`Feed transaction ${id} not found.`);
+
+    const nextMaund = updates.maund != null ? Number(updates.maund) : Number(existing.maund);
+    const nextKg = maundToKg(nextMaund);
+    const nextPrice = updates.pricePerKg != null ? Number(updates.pricePerKg) : Number(existing.pricePerKg || 0);
+    const nextTotalCost = calculateFeedCost(nextKg, nextPrice);
+    const nextFeedType = updates.feedType ?? existing.feedType;
+
+    // Adjust inventory stock for the delta if matched in inventory
+    const oldInv = await this.inventoryRepo.findItemByName(existing.feedType);
+    const newInv = await this.inventoryRepo.findItemByName(nextFeedType);
+    const dateForMovement = updates.date || existing.date;
+
+    if (oldInv && newInv && oldInv.id === newInv.id) {
+      const unitUpper = (newInv.unit || '').toUpperCase();
+      const diff = unitUpper === 'MAUND' ? nextMaund - Number(existing.maund) : nextKg - Number(existing.kg);
+      if (Math.abs(diff) > 0.0001) {
+        await this.recordStockMovement({
+          itemId: newInv.id,
+          date: dateForMovement,
+          type: diff > 0 ? 'STOCK_OUT' : 'STOCK_IN',
+          quantity: Math.abs(diff),
+          unitCost: nextPrice,
+          reference: id,
+          notes: `Adjusted feed edit for ${updates.group || existing.group}`,
+          user,
+        });
+      }
+    } else {
+      if (oldInv) {
+        const unitUpper = (oldInv.unit || '').toUpperCase();
+        const restoreQty = unitUpper === 'MAUND' ? Number(existing.maund) : Number(existing.kg);
+        await this.recordStockMovement({
+          itemId: oldInv.id,
+          date: dateForMovement,
+          type: 'STOCK_IN',
+          quantity: restoreQty,
+          unitCost: existing.pricePerKg,
+          reference: id,
+          notes: `Restored stock after feed edit (${existing.feedType})`,
+          user,
+        });
+      }
+      if (newInv) {
+        const unitUpper = (newInv.unit || '').toUpperCase();
+        const deductQty = unitUpper === 'MAUND' ? nextMaund : nextKg;
+        await this.recordStockMovement({
+          itemId: newInv.id,
+          date: dateForMovement,
+          type: 'STOCK_OUT',
+          quantity: deductQty,
+          unitCost: nextPrice,
+          reference: id,
+          notes: `Deducted stock after feed edit (${nextFeedType})`,
+          user,
+        });
+      }
+    }
+
+    const updated: FeedTransaction = {
+      ...existing,
+      ...updates,
+      id,
+      feedType: nextFeedType,
+      maund: nextMaund,
+      kg: nextKg,
+      pricePerKg: nextPrice,
+      totalCost: nextTotalCost,
+    };
+    const saved = await this.feedRepo.createTransaction(updated);
+
+    await this.auditRepo.log({
+      id: `AUDIT_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      action: 'UPDATE',
+      module: 'FEED',
+      recordId: id,
+      oldValues: existing,
+      newValues: saved,
+      user,
+    });
+
+    return saved;
+  }
+
+  async deleteFeedConsumption(id: string, user: string = 'Operator'): Promise<void> {
+    const existing = this.feedRepo.findTransactionById
+      ? await this.feedRepo.findTransactionById(id)
+      : (await this.feedRepo.listTransactions()).find(t => t.id === id) || null;
+    if (!existing) throw new Error(`Feed transaction ${id} not found.`);
+
+    // Restore deducted inventory stock if matched
+    const invItem = await this.inventoryRepo.findItemByName(existing.feedType);
+    if (invItem) {
+      const unitUpper = (invItem.unit || '').toUpperCase();
+      const restoreQty = unitUpper === 'MAUND' ? Number(existing.maund) : Number(existing.kg);
+      await this.recordStockMovement({
+        itemId: invItem.id,
+        date: existing.date,
+        type: 'STOCK_IN',
+        quantity: restoreQty,
+        unitCost: existing.pricePerKg,
+        reference: id,
+        notes: `Restored stock on delete of feed entry (${existing.group})`,
+        user,
+      });
+    }
+
+    await this.feedRepo.deleteTransaction(id);
+
+    await this.auditRepo.log({
+      id: `AUDIT_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      action: 'DELETE',
+      module: 'FEED',
+      recordId: id,
+      oldValues: existing,
+      user,
+    });
+  }
+
   async recordStockMovement(params: {
     itemId: string;
     date: string;

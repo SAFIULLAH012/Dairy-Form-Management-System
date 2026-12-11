@@ -437,6 +437,13 @@ export class SyncService {
         m => `${m.date}__${m.animalId}`,
         m => `Cow ${m.animalId} Milk (${m.date})`
       ),
+      milkAllocations: await mergeArrayByKey(
+        'milk_allocation',
+        localData.milkAllocations || [],
+        remoteData.milkAllocations || [],
+        a => a.date,
+        a => `Milk Allocation (${a.date})`
+      ),
       breedingRecords: await mergeArrayByKey(
         'breeding',
         localData.breedingRecords,
@@ -518,8 +525,24 @@ export class SyncService {
       data: mergedData,
     };
 
-    // Build delta payload for incremental sync (only records changed since `since`)
-    const isAfterSince = (item: any) => !since || String(item?.updatedAt || item?.createdAt || '') > since;
+    // Build delta payload for incremental sync (2-minute overlap protects against mobile/laptop clock skew)
+    const sinceMs = since ? Date.parse(since) : NaN;
+    const effectiveSince = !isNaN(sinceMs) ? new Date(sinceMs - 120_000).toISOString() : since;
+    const isAfterSince = (item: any) => !effectiveSince || String(item?.updatedAt || item?.createdAt || '') > effectiveSince;
+    let localDeletions: any[] = [];
+    try {
+      localDeletions = this.db.all(
+        'SELECT entity_type AS entityType, entity_id AS entityId, deleted_at AS deletedAt FROM sync_deletions WHERE deleted_at > ?',
+        [effectiveSince || '']
+      );
+    } catch {}
+    const remoteDeletions = Array.isArray(remoteData.deletions) ? remoteData.deletions : [];
+    const mergedDeletionsMap = new Map<string, any>();
+    for (const d of [...localDeletions, ...remoteDeletions]) {
+      mergedDeletionsMap.set(`${d.entityType}:${d.entityId}`, d);
+    }
+    const mergedDeletions = Array.from(mergedDeletionsMap.values());
+
     const responsePayload = isIncremental
       ? {
           formatVersion: '1.0' as const,
@@ -532,6 +555,7 @@ export class SyncService {
             shifts: mergedData.shifts || [],
             milkDailyTotals: (mergedData.milkDailyTotals || []).filter(isAfterSince),
             milkIndividualDaily: (mergedData.milkIndividualDaily || []).filter(isAfterSince),
+            milkAllocations: (mergedData.milkAllocations || []).filter(isAfterSince),
             milkTotals: (mergedData.milkTotals || []).filter(isAfterSince),
             milkIndividuals: (mergedData.milkIndividuals || []).filter(isAfterSince),
             feedTransactions: (mergedData.feedTransactions || []).filter(isAfterSince),
@@ -549,9 +573,16 @@ export class SyncService {
             expenses: (mergedData.expenses || []).filter(isAfterSince),
             reminders: (mergedData.reminders || []).filter(isAfterSince),
             settings: mergedData.settings,
+            deletions: mergedDeletions,
           },
         }
-      : mergedPayload;
+      : {
+          ...mergedPayload,
+          data: {
+            ...mergedPayload.data,
+            deletions: mergedDeletions,
+          },
+        };
 
     // Apply merged state atomically on Hub (on incremental sync, only apply changed records!)
     await this.backupService.restoreFromBackup(

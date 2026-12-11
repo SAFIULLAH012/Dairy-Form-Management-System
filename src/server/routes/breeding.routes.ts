@@ -42,6 +42,15 @@ export function createBreedingRoutes(container: AppContainer): Router {
     }
   });
 
+  router.delete('/breeding/records/:id', async (req: Request, res: Response) => {
+    try {
+      await breedingRepo.deleteRecord?.(req.params.id);
+      res.json({ success: true, id: req.params.id });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
   router.post('/breeding/calving', async (req: Request, res: Response) => {
     try {
       await healthBreedingService.recordCalvingWorkflow(req.body);
@@ -70,6 +79,26 @@ export function createBreedingRoutes(container: AppContainer): Router {
         notes: req.body.notes,
       });
       res.status(201).json(saved);
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  router.put('/growth/:id', async (req: Request, res: Response) => {
+    try {
+      const existing = (await growthRepo.listByAnimal()).find(g => g.id === req.params.id);
+      if (!existing) return res.status(404).json({ error: 'Growth record not found' });
+      const updated = await growthRepo.updateMeasurement?.({ ...existing, ...req.body, id: req.params.id });
+      res.json(updated);
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  router.delete('/growth/:id', async (req: Request, res: Response) => {
+    try {
+      await growthRepo.deleteMeasurement?.(req.params.id);
+      res.json({ success: true, id: req.params.id });
     } catch (err: any) {
       res.status(400).json({ error: err.message });
     }

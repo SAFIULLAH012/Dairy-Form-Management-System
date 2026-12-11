@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/api.ts';
 import { Modal } from '../components/Modal.tsx';
-import { Receipt, Plus, Calendar, TrendingDown, PieChart, Banknote, Tag } from 'lucide-react';
+import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
+import { Receipt, Plus, Calendar, TrendingDown, PieChart, Banknote, Tag, Pencil, Trash2 } from 'lucide-react';
 
 interface ExpensesPageProps {
   autoOpenNonce?: number;
@@ -20,10 +21,13 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({ autoOpenNonce }) => 
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   });
   const [showAddModal, setShowAddModal] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<any | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{ title: string; message: string; onConfirm: () => Promise<void> } | null>(null);
 
   const categories = [
     'Feed',
     'Medicine',
+    'Supplies',
     'Labour',
     'Electricity',
     'Transport',
@@ -36,6 +40,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({ autoOpenNonce }) => 
   const categoryColors: Record<string, string> = {
     Feed: 'bg-[#DDF5E9] text-[#124B38] border-[#16A36A]/20',
     Medicine: 'bg-[#FDF2F2] text-[#DC5362] border-[#DC5362]/20',
+    Supplies: 'bg-[#EEF6FF] text-[#1D4ED8] border-[#93C5FD]',
     Labour: 'bg-[#F0F5FF] text-[#4686D9] border-[#4686D9]/20',
     Electricity: 'bg-[#FFF8EC] text-[#E9A23B] border-[#E9A23B]/20',
     Transport: 'bg-[#F5F0FF] text-[#8B5CF6] border-[#8B5CF6]/20',
@@ -77,6 +82,20 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({ autoOpenNonce }) => 
     }
   }, [autoOpenNonce]);
 
+  const handleOpenEditExpense = (e: any) => {
+    setEditingExpense(e);
+    setFormData({
+      date: e.date || new Date().toISOString().slice(0, 10),
+      category: e.category || 'Other',
+      amount: e.amount != null ? String(e.amount) : '',
+      vendor: e.vendor || '',
+      paymentMethod: e.paymentMethod || 'Cash',
+      reference: e.reference || '',
+      notes: e.notes || '',
+    });
+    setShowAddModal(true);
+  };
+
   const handleSaveExpense = async () => {
     const amt = parseFloat(formData.amount);
     if (isNaN(amt) || amt <= 0) {
@@ -88,12 +107,19 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({ autoOpenNonce }) => 
       ...formData,
       amount: amt,
     };
+    const wasEditing = editingExpense;
+    setEditingExpense(null);
     setShowAddModal(false);
     try {
-      await api.recordExpense(payload);
-      loadData();
+      if (wasEditing) {
+        await api.updateExpense(wasEditing.id, payload);
+      } else {
+        await api.recordExpense(payload);
+      }
+      await loadData();
+      window.dispatchEvent(new CustomEvent('farm-sync-updated'));
     } catch (err: any) {
-      alert(err.message || 'Error recording expense');
+      alert(err.message || 'Error saving expense');
     }
   };
 
@@ -110,7 +136,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({ autoOpenNonce }) => 
   const monthlyAvg = expenses.length > 0 ? totalExpenseSum / expenses.length : 0;
 
   return (
-    <div className="min-h-full lg:h-full flex flex-col space-y-3.5 animate-in fade-in duration-150 overflow-y-auto overflow-x-hidden lg:overflow-hidden">
+    <div className="lg:h-full flex flex-col space-y-3.5 animate-in fade-in duration-150 lg:overflow-hidden">
       {/* Top action toolbar */}
       <div className="bg-white rounded-[18px] p-3.5 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex flex-wrap items-center gap-2.5">
@@ -232,7 +258,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({ autoOpenNonce }) => 
       </div>
 
       {/* Expenses Table */}
-      <div className="flex-1 min-h-0 bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col overflow-hidden">
+      <div className="lg:flex-1 lg:min-h-0 bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col overflow-hidden">
         <div className="flex-1 overflow-y-auto">
           <table className="w-full text-left text-xs text-[#202923]">
             <thead className="bg-[#F5F7F6] text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] border-b border-[#E7ECE8] sticky top-0 z-10 shadow-2xs">
@@ -244,16 +270,17 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({ autoOpenNonce }) => 
                 <th className="px-4 py-2.5">Payment Method</th>
                 <th className="px-4 py-2.5">Reference #</th>
                 <th className="px-4 py-2.5">Notes</th>
+                <th className="px-4 py-2.5 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E7ECE8]">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-[#77827B]">Loading expense records...</td>
+                  <td colSpan={8} className="p-8 text-center text-[#77827B]">Loading expense records...</td>
                 </tr>
               ) : expenses.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-[#77827B]">
+                  <td colSpan={8} className="p-8 text-center text-[#77827B]">
                     No expense records found for this period. Click "Record Farm Expense" to log your first entry.
                   </td>
                 </tr>
@@ -277,6 +304,34 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({ autoOpenNonce }) => 
                     </td>
                     <td className="px-4 py-2.5 font-mono text-[#77827B] text-xs">{e.reference || '—'}</td>
                     <td className="px-4 py-2.5 text-[#77827B] truncate max-w-xs">{e.notes || '—'}</td>
+                    <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          onClick={() => handleOpenEditExpense(e)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold text-[#124B38] bg-[#DDF5E9] hover:bg-[#124B38] hover:text-white rounded-lg cursor-pointer transition-colors"
+                          title="Edit Expense"
+                        >
+                          <Pencil className="w-3 h-3" /> Edit
+                        </button>
+                        <button
+                          onClick={() =>
+                            setConfirmDelete({
+                              title: 'Delete Expense Record',
+                              message: 'Are you sure you want to delete this expense? Period totals will be updated.',
+                              onConfirm: async () => {
+                                await api.deleteExpense(e.id);
+                                await loadData();
+                                window.dispatchEvent(new CustomEvent('farm-sync-updated'));
+                              },
+                            })
+                          }
+                          className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-600 hover:text-white rounded-lg cursor-pointer transition-colors"
+                          title="Delete Expense"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))
               )}
@@ -292,17 +347,23 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({ autoOpenNonce }) => 
         )}
       </div>
 
-      {/* Add Modal */}
+      {/* Add / Edit Modal */}
       <Modal
-        title="Record Farm Expense"
-        subtitle="Log cash outflow for feed, medicine, labour, utilities or any operational cost"
+        title={editingExpense ? 'Update Farm Expense' : 'Record Farm Expense'}
+        subtitle={editingExpense ? `${editingExpense.category} • ${editingExpense.date}` : 'Log cash outflow for feed, medicine, labour, utilities or any operational cost'}
         isOpen={showAddModal}
-        onClose={() => setShowAddModal(false)}
+        onClose={() => {
+          setEditingExpense(null);
+          setShowAddModal(false);
+        }}
         maxWidth="md"
         footer={
           <>
             <button
-              onClick={() => setShowAddModal(false)}
+              onClick={() => {
+                setEditingExpense(null);
+                setShowAddModal(false);
+              }}
               className="px-4 py-2.5 text-xs font-bold text-[#77827B] hover:text-[#202923] hover:bg-[#E7ECE8] rounded-xl transition-colors cursor-pointer"
             >
               Cancel
@@ -311,7 +372,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({ autoOpenNonce }) => 
               onClick={handleSaveExpense}
               className="px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-xs transition-colors cursor-pointer"
             >
-              Save Expense
+              {editingExpense ? 'Update Expense' : 'Save Expense'}
             </button>
           </>
         }
@@ -401,6 +462,19 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({ autoOpenNonce }) => 
           </div>
         </div>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmDelete)}
+        title={confirmDelete?.title || 'Delete Expense'}
+        message={confirmDelete?.message || 'Are you sure?'}
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={async () => {
+          if (confirmDelete) {
+            await confirmDelete.onConfirm();
+            setConfirmDelete(null);
+          }
+        }}
+      />
     </div>
   );
 };

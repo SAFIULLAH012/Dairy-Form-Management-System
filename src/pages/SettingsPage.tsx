@@ -380,6 +380,30 @@ export const SettingsPage: React.FC = () => {
   };
 
   // ─── CSV Animal Import ──────────────────────────────────────────────────────
+  const handleDownloadSampleCsv = () => {
+    const headers = [
+      'tagNumber', 'name', 'breed', 'category', 'group', 'stage', 'lactation',
+      'reproStatus', 'dob', 'origin', 'purchaseDate', 'purchaseRate',
+      'motherTag', 'semenName', 'lastBreedingDate', 'expectedDeliveryDate',
+      'dryDate', 'dailyMilkAvg', 'notes',
+    ].join(',');
+    const sampleRows = [
+      'C-201,Noor,Friesian,Female,High,Adult,2,Milking,2022-03-15,Purchased,2024-06-01,285000,,Semex Friesian #402,,,,22.5,High yielding purchased cow',
+      'C-202,Rani,Friesian Cross,Female,Dry,Adult,1,Pregnant,2023-01-20,Farm Born,,,C-101,ABS Holstein #112,2026-06-01,2027-03-11,2027-01-10,0,Confirmed pregnant farm-born cow',
+      'C-203,Chanda,Sahiwal,Female,Calf,Calf,0,Nil,2026-09-10,Farm Born,,,C-201,Sahiwal Elite #7,,,,0,Heifer calf from Noor',
+    ];
+    const csv = `${headers}\n${sampleRows.join('\n')}`;
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'ba_farm_bulk_cows_sample.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   const handleCsvFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -409,9 +433,34 @@ export const SettingsPage: React.FC = () => {
     if (!window.confirm(`Import ${csvPreview.validRows.length} animals? ${csvPreview.invalidRows.length} invalid rows will be skipped.`)) return;
     try {
       setCsvImporting(true);
+      const validRows = csvPreview.validRows || [];
       const result = await api.importAnimalsCsv(csvPreview._rawCsv);
+      // Sync purchase expenses & optional breeding events for imported rows
+      for (const r of validRows) {
+        if (r.origin === 'Purchased' && Number(r.purchasePrice) > 0) {
+          await api.recordExpense({
+            date: r.purchaseDate || new Date().toISOString().slice(0, 10),
+            category: 'Animal Purchase',
+            amount: Number(r.purchasePrice),
+            paymentMethod: 'Cash',
+            reference: r.tag1 || r.id,
+            notes: `Bulk CSV Purchase: ${r.tag1 || r.id}${r.name ? ` (${r.name})` : ''}`,
+          }).catch(() => {});
+        }
+        if (r.lastBreedingDate && r.sex === 'Female') {
+          await api.recordBreedingEvent({
+            animalId: r.id,
+            date: r.lastBreedingDate,
+            event: 'Other',
+            breedingMethod: 'AI',
+            semenName: r.semenName || undefined,
+            notes: 'Imported from Bulk CSV',
+          }).catch(() => {});
+        }
+      }
       setCsvResult(result);
       setCsvPreview(null);
+      window.dispatchEvent(new CustomEvent('farm-sync-updated'));
       alert(`✅ Successfully imported ${result.count} animals!`);
     } catch (err: any) {
       alert('Import failed: ' + err.message);
@@ -513,7 +562,7 @@ export const SettingsPage: React.FC = () => {
     : ALL_TABS;
 
   return (
-    <div className="min-h-full lg:h-full flex flex-col overflow-y-auto overflow-x-hidden lg:overflow-hidden gap-2.5 animate-in fade-in duration-150">
+    <div className="lg:h-full flex flex-col lg:overflow-hidden gap-2.5 animate-in fade-in duration-150">
       {/* Tab Bar */}
       <div className="shrink-0 bg-white p-1.5 rounded-[18px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center gap-1 overflow-x-auto">
         {TABS.map(tab => {
@@ -541,7 +590,7 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       {/* TAB CONTENT */}
-      <div className="flex-1 min-h-0 overflow-y-auto pb-16">
+      <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto pb-16">
 
         {/* TAB 1: Farm Profile */}
         {activeTab === 'farm' && settings && (
@@ -550,6 +599,70 @@ export const SettingsPage: React.FC = () => {
               <div>
                 <h3 className="font-bold text-sm text-[#202923]">Farm Configuration</h3>
                 <p className="text-[11px] text-[#77827B] mt-0.5">General settings for your dairy farm operation</p>
+              </div>
+            </div>
+
+            {/* Circular Farm Profile Picture / Logo Upload */}
+            <div className="flex items-center gap-4 p-3.5 bg-[#F5F7F6] rounded-[16px] border border-[#E7ECE8]">
+              <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-[#124B38] bg-[#DDF5E9] flex items-center justify-center shrink-0 shadow-xs">
+                {settings.logoUrl ? (
+                  <img src={settings.logoUrl} alt="Farm Logo" className="w-full h-full object-cover" />
+                ) : (
+                  <span className="text-lg font-black text-[#124B38]">
+                    {(settings.farmName || 'BA').slice(0, 2).toUpperCase()}
+                  </span>
+                )}
+              </div>
+              <div className="space-y-1.5">
+                <div className="text-xs font-extrabold text-[#202923]">Farm Profile Picture / Logo</div>
+                <div className="text-[11px] text-[#77827B]">
+                  Displayed in the mobile &amp; desktop top header
+                </div>
+                <div className="flex items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#124B38] hover:bg-[#0C382B] text-white rounded-xl text-[11px] font-bold cursor-pointer transition-colors">
+                    <span>Upload Photo</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={e => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        if (file.size > 2 * 1024 * 1024) {
+                          alert('Image size should be under 2MB.');
+                          return;
+                        }
+                        const reader = new FileReader();
+                        reader.onload = async () => {
+                          const dataUrl = reader.result as string;
+                          const updated = { ...settings, logoUrl: dataUrl };
+                          setSettings(updated);
+                          try {
+                            await api.saveSettings({ logoUrl: dataUrl });
+                            window.dispatchEvent(new CustomEvent('farm-settings-updated'));
+                          } catch {}
+                        };
+                        reader.readAsDataURL(file);
+                      }}
+                    />
+                  </label>
+                  {settings.logoUrl && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const updated = { ...settings, logoUrl: '' };
+                        setSettings(updated);
+                        try {
+                          await api.saveSettings({ logoUrl: '' });
+                          window.dispatchEvent(new CustomEvent('farm-settings-updated'));
+                        } catch {}
+                      }}
+                      className="px-2.5 py-1.5 bg-white hover:bg-rose-50 text-rose-600 border border-[#E7ECE8] rounded-xl text-[11px] font-bold cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -1669,21 +1782,31 @@ export const SettingsPage: React.FC = () => {
                   <div>
                     <h4 className="font-bold text-xs text-[#202923]">Animals CSV Import</h4>
                     <p className="text-[10px] text-[#77827B]">
-                      Columns: ID, Cow Number, Tag 1, Sex, DOB, Breed, Group Name, Stage, Lactation #, Repro Status, Milk Status, Notes
+                      Columns: tagNumber, name, breed, category, group, stage, lactation, reproStatus, dob, origin, purchaseDate, purchaseRate, motherTag, semenName, lastBreedingDate, expectedDeliveryDate, dryDate, dailyMilkAvg, notes
                     </p>
                   </div>
                 </div>
 
-                <label className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#16A34A] hover:bg-green-700 text-white text-xs font-bold rounded-xl cursor-pointer shadow-sm transition-colors">
-                  <Upload className="w-3.5 h-3.5" />
-                  Select CSV File (.csv)
-                  <input
-                    type="file"
-                    accept=".csv"
-                    onChange={handleCsvFileSelect}
-                    className="hidden"
-                  />
-                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleDownloadSampleCsv}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white hover:bg-stone-50 text-[#124B38] border border-[#CFE3DA] text-xs font-bold rounded-xl cursor-pointer shadow-2xs transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Download Sample CSV
+                  </button>
+                  <label className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#16A34A] hover:bg-green-700 text-white text-xs font-bold rounded-xl cursor-pointer shadow-sm transition-colors">
+                    <Upload className="w-3.5 h-3.5" />
+                    Select CSV File (.csv)
+                    <input
+                      type="file"
+                      accept=".csv"
+                      onChange={handleCsvFileSelect}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
 
                 {csvResult && (
                   <div className="flex items-center gap-2 text-xs text-green-700 font-semibold bg-green-50 border border-green-200 rounded-xl px-3 py-2">
@@ -1737,6 +1860,43 @@ export const SettingsPage: React.FC = () => {
                         </span>
                       ))}
                     </div>
+                  </div>
+                )}
+
+                {/* Row-by-row Preview Table */}
+                {csvPreview.validRows.length > 0 && (
+                  <div className="max-h-56 overflow-auto bg-white rounded-[12px] border border-green-100">
+                    <table className="w-full text-left border-collapse text-[11px]">
+                      <thead className="bg-stone-50 sticky top-0 text-stone-600 font-bold">
+                        <tr>
+                          <th className="p-2 border-b">Tag</th>
+                          <th className="p-2 border-b">Name</th>
+                          <th className="p-2 border-b">Breed</th>
+                          <th className="p-2 border-b">Group</th>
+                          <th className="p-2 border-b">Stage / Lact</th>
+                          <th className="p-2 border-b">Origin / Rate</th>
+                          <th className="p-2 border-b">Mother / Semen</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-stone-100">
+                        {csvPreview.validRows.map((r: any, idx: number) => (
+                          <tr key={idx}>
+                            <td className="p-2 font-bold text-stone-800">{r.cowNumber || r.id}</td>
+                            <td className="p-2">{r.name || '—'}</td>
+                            <td className="p-2">{r.breed}</td>
+                            <td className="p-2 font-semibold">{r.group}</td>
+                            <td className="p-2">{r.stage} (L{r.lactationNumber ?? 0})</td>
+                            <td className="p-2">
+                              {r.origin || 'Farm Born'}
+                              {r.origin === 'Purchased' && r.purchasePrice > 0 ? ` (₨${Number(r.purchasePrice).toLocaleString()})` : ''}
+                            </td>
+                            <td className="p-2 text-stone-600">
+                              {r.damId || '—'}{r.semenName ? ` / ${r.semenName}` : ''}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 )}
 

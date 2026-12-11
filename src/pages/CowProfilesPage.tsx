@@ -3,6 +3,7 @@ import { api } from '../api/api.ts';
 import { calculateAge, addDays } from '../domain/calculations.ts';
 import { DirectReportPrinter } from '../domain/services/DirectReportPrinter.ts';
 import { Modal } from '../components/Modal.tsx';
+import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
 import {
   Search,
   X,
@@ -29,7 +30,6 @@ import {
   Wheat,
   Printer,
   Pencil,
-  FileSpreadsheet,
   Trash2,
   ShieldAlert,
 } from 'lucide-react';
@@ -147,10 +147,22 @@ const CowCard: React.FC<{ animal: any; onClick: () => void }> = ({ animal, onCli
 };
 
 // ─── Profile Detail Panel ─────────────────────────────────────────────────────
-const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpdated?: () => void }> = ({
+const CowProfilePanel: React.FC<{
+  animal: any;
+  allAnimals?: any[];
+  onClose: () => void;
+  onAnimalUpdated?: () => void;
+  onSelectAnimalById?: (id: string) => void;
+  onOpenBreedingForRepeatHeat?: (animalId: string) => void;
+  onRecordDeliveryAddCalf?: (prefill: { motherId: string; dob: string; sex: 'Female' | 'Male'; semenName: string }) => void;
+}> = ({
   animal: initialAnimal,
+  allAnimals = [],
   onClose,
   onAnimalUpdated,
+  onSelectAnimalById,
+  onOpenBreedingForRepeatHeat,
+  onRecordDeliveryAddCalf,
 }) => {
   const [curAnimal, setCurAnimal] = useState(initialAnimal);
   const [milkHistory, setMilkHistory] = useState<any[]>([]);
@@ -181,9 +193,27 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
     breed: initialAnimal.breed || '',
     dob: initialAnimal.dob || '',
     group: initialAnimal.group || 'High',
+    lactationNumber: String(initialAnimal.lactationNumber ?? 1),
+    damId: initialAnimal.damId || '',
+    semenName: initialAnimal.semenName || '',
     notes: initialAnimal.notes || '',
   });
   const [savingFullEdit, setSavingFullEdit] = useState(false);
+  const [showDeliveryModal, setShowDeliveryModal] = useState(false);
+  const [deliveryForm, setDeliveryForm] = useState({
+    date: new Date().toISOString().slice(0, 10),
+    calfSex: 'Female' as 'Female' | 'Male',
+    notes: 'Normal delivery',
+  });
+  const [savingDelivery, setSavingDelivery] = useState(false);
+  const [editingHealth, setEditingHealth] = useState<any | null>(null);
+  const [editingVaccination, setEditingVaccination] = useState<any | null>(null);
+  const [editingBreeding, setEditingBreeding] = useState<any | null>(null);
+  const [confirmDeleteItem, setConfirmDeleteItem] = useState<{
+    title: string;
+    message: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
 
   const [showLifecycleModal, setShowLifecycleModal] = useState(false);
   const [lifecycleForm, setLifecycleForm] = useState({
@@ -341,13 +371,45 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
       else if (newRepro === 'Dry') updates.milkStatus = 'Dry';
       await api.updateAnimal(curAnimal.id, updates);
       setCurAnimal((prev: any) => ({ ...prev, ...updates }));
-      if (newRepro === 'Pregnant' && latestInsemination?.id) {
-        await api.updateBreedingRecord(latestInsemination.id, { status: 'Confirmed Pregnant' });
-      } else if (newRepro !== 'Pregnant' && latestInsemination?.id && ['Confirmed Pregnant', 'Pregnant'].includes(latestInsemination?.status || '')) {
+
+      if (newRepro === 'Pregnant') {
+        if (latestInsemination?.id) {
+          const baseDate = latestInsemination.date || new Date().toISOString().slice(0, 10);
+          const expCalv = latestInsemination.expectedCalvingDate || addDays(baseDate, 283);
+          const recDry = latestInsemination.recommendedDryOffDate || addDays(expCalv, -60);
+          await api.updateBreedingRecord(latestInsemination.id, {
+            status: 'Confirmed Pregnant',
+            expectedCalvingDate: expCalv,
+            recommendedDryOffDate: recDry,
+          });
+        } else {
+          await api.recordBreedingEvent({
+            animalId: curAnimal.id,
+            date: new Date().toISOString().slice(0, 10),
+            event: 'Pregnant',
+            status: 'Confirmed Pregnant',
+            notes: 'Marked Confirmed Pregnant from Cow Profile',
+          });
+        }
+      } else if (newRepro === 'Repeat Heat' || newRepro === 'Repeat') {
+        if (latestInsemination?.id) {
+          await api.updateBreedingRecord(latestInsemination.id, { status: 'Repeat Heat' });
+        }
+        if (onAnimalUpdated) onAnimalUpdated();
+        if (onOpenBreedingForRepeatHeat) {
+          onClose();
+          onOpenBreedingForRepeatHeat(curAnimal.id);
+          return;
+        }
+      } else if (
+        latestInsemination?.id &&
+        ['Confirmed Pregnant', 'Pregnant'].includes(latestInsemination?.status || '')
+      ) {
         await api.updateBreedingRecord(latestInsemination.id, {
           status: newRepro === 'Pending' ? 'Pending Check' : 'Failed / Open',
         });
       }
+
       const [recs, anim] = await Promise.all([
         api.getBreedingRecords(curAnimal.id),
         api.getAnimal(curAnimal.id),
@@ -365,11 +427,31 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
   const handleUpdateBreedingStatus = async (recId: string, status: string) => {
     setUpdatingRepro(true);
     try {
-      await api.updateBreedingRecord(recId, { status });
-      const newRepro = status === 'Confirmed Pregnant' || status === 'Pregnant' ? 'Pregnant' : (status === 'Failed / Open' || status === 'Open') ? 'Open' : curAnimal.reproStatus;
+      const updates: any = { status };
+      if (status === 'Confirmed Pregnant' && latestInsemination?.id === recId) {
+        const baseDate = latestInsemination.date || new Date().toISOString().slice(0, 10);
+        const expCalv = latestInsemination.expectedCalvingDate || addDays(baseDate, 283);
+        updates.expectedCalvingDate = expCalv;
+        updates.recommendedDryOffDate = latestInsemination.recommendedDryOffDate || addDays(expCalv, -60);
+      }
+      await api.updateBreedingRecord(recId, updates);
+      const newRepro =
+        status === 'Confirmed Pregnant' || status === 'Pregnant'
+          ? 'Pregnant'
+          : status === 'Repeat Heat'
+          ? 'Repeat Heat'
+          : status === 'Failed / Open' || status === 'Open'
+          ? 'Open'
+          : curAnimal.reproStatus;
       if (newRepro !== curAnimal.reproStatus) {
         await api.updateAnimal(curAnimal.id, { reproStatus: newRepro });
         setCurAnimal((prev: any) => ({ ...prev, reproStatus: newRepro }));
+      }
+      if (status === 'Repeat Heat' && onOpenBreedingForRepeatHeat) {
+        if (onAnimalUpdated) onAnimalUpdated();
+        onClose();
+        onOpenBreedingForRepeatHeat(curAnimal.id);
+        return;
       }
       const [recs, anim] = await Promise.all([
         api.getBreedingRecords(curAnimal.id),
@@ -380,6 +462,36 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
       if (onAnimalUpdated) onAnimalUpdated();
     } catch (err: any) {
       alert(err.message || 'Failed to update breeding record status');
+    } finally {
+      setUpdatingRepro(false);
+    }
+  };
+
+  const handleRecordAbortion = async () => {
+    const lossDate = window.prompt(
+      'Enter Abortion / Pregnancy Loss date (YYYY-MM-DD):',
+      new Date().toISOString().slice(0, 10)
+    );
+    if (!lossDate) return;
+    const notes = window.prompt('Notes / Month of pregnancy lost (optional):', 'Pregnancy loss / miscarriage') || 'Pregnancy loss / miscarriage';
+    setUpdatingRepro(true);
+    try {
+      await api.recordBreedingEvent({
+        animalId: curAnimal.id,
+        date: lossDate,
+        event: 'Abortion',
+        status: 'Abortion / Loss',
+        notes,
+      });
+      const [recs, anim] = await Promise.all([
+        api.getBreedingRecords(curAnimal.id),
+        api.getAnimal(curAnimal.id),
+      ]);
+      if (recs) setBreedingRecords(recs);
+      if (anim) setCurAnimal(anim);
+      if (onAnimalUpdated) onAnimalUpdated();
+    } catch (err: any) {
+      alert(err.message || 'Failed to record abortion');
     } finally {
       setUpdatingRepro(false);
     }
@@ -399,8 +511,15 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="sticky top-0 z-10 bg-gradient-to-r from-[#103b2a] to-[#1a5c40] text-white p-4 sm:p-5 flex flex-wrap items-start gap-3">
-          <button onClick={onClose} className="mt-0.5 p-1.5 rounded-lg hover:bg-white/20 transition-colors cursor-pointer">
+        <div
+          style={{ paddingTop: 'max(env(safe-area-inset-top, 20px), 20px)' }}
+          className="sticky top-0 z-10 bg-gradient-to-r from-[#103b2a] to-[#1a5c40] text-white px-4 pb-4 sm:px-5 sm:pb-5 flex flex-wrap items-start gap-2.5"
+        >
+          <button
+            onClick={onClose}
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-white/20 transition-colors cursor-pointer shrink-0"
+            aria-label="Back"
+          >
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div className="flex-1 min-w-0">
@@ -431,11 +550,14 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
                   breed: curAnimal.breed || '',
                   dob: curAnimal.dob || '',
                   group: curAnimal.group || 'High',
+                  lactationNumber: String(curAnimal.lactationNumber ?? 1),
+                  damId: curAnimal.damId || '',
+                  semenName: curAnimal.semenName || '',
                   notes: curAnimal.notes || '',
                 });
                 setShowFullEditModal(true);
               }}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold cursor-pointer"
+              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center gap-1 px-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold cursor-pointer"
               title="Edit Full Profile"
             >
               <Pencil className="w-3.5 h-3.5" />
@@ -455,7 +577,7 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
                 });
                 setShowLifecycleModal(true);
               }}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold cursor-pointer"
+              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center gap-1 px-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold cursor-pointer"
               title="Change Status (Active / Sold / Deceased)"
             >
               <ShieldAlert className="w-3.5 h-3.5" />
@@ -464,7 +586,7 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
             <button
               type="button"
               onClick={() => setShowDeleteModal(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/80 hover:bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
+              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center px-2.5 rounded-xl bg-rose-500/80 hover:bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
               title="Delete Animal"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -508,10 +630,11 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
                       onClick={async () => {
                         setSavingStats(true);
                         try {
+                          const parsedLac = parseInt(editLactation, 10);
                           const updated = await api.updateAnimal(
                             curAnimal.id,
                             {
-                              ...(curAnimal.sex === 'Female' ? { lactationNumber: Math.max(0, parseInt(editLactation || '0', 10) || 0) } : {}),
+                              ...(curAnimal.sex === 'Female' ? { lactationNumber: isNaN(parsedLac) ? 0 : Math.max(0, parsedLac) } : {}),
                               group: editGroup,
                               stage: editStage,
                             }
@@ -649,18 +772,96 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
                         className="text-xs bg-white border border-stone-300 rounded-lg px-2.5 py-1 font-semibold text-stone-800 shadow-xs focus:outline-none focus:border-emerald-600 cursor-pointer disabled:opacity-50"
                       >
                         <option value="Milking">Milking</option>
-                        <option value="Pregnant">Pregnant</option>
+                        <option value="Pregnant">Confirmed Pregnant</option>
                         <option value="Pending">Pending Check</option>
                         <option value="Open">Open</option>
-                        <option value="Repeat">Repeat</option>
+                        <option value="Repeat Heat">Repeat Heat</option>
                         <option value="Dry">Dry</option>
                         <option value="Heifer">Heifer</option>
                       </select>
                     </div>
+                    {curAnimal.status === 'Active' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeliveryForm({
+                            date: new Date().toISOString().slice(0, 10),
+                            calfSex: 'Female',
+                            notes: 'Normal delivery',
+                          });
+                          setShowDeliveryModal(true);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#124B38] hover:bg-[#0C382B] text-white rounded-lg text-[11px] font-bold shadow-2xs cursor-pointer transition-colors"
+                      >
+                        <Sparkles className="w-3 h-3 text-[#DDF5E9]" />
+                        <span>Record Delivery</span>
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
             </div>
+
+            {/* ─── TWO-WAY MOTHER, SIRE / SEMEN & OFFSPRING LINEAGE ─────────────────────── */}
+            {(curAnimal.damId || curAnimal.semenName || curAnimal.sireId || allAnimals.some(a => a.damId === curAnimal.id)) && (() => {
+              const mother = curAnimal.damId ? allAnimals.find(a => a.id === curAnimal.damId) : null;
+              const offspring = allAnimals.filter(a => a.damId === curAnimal.id);
+              return (
+                <div className="bg-emerald-50/50 border border-emerald-200 rounded-xl p-3.5 space-y-2.5">
+                  <div className="text-xs font-extrabold text-[#124B38] uppercase tracking-wider">
+                    Family Lineage (Mother, Sire &amp; Offspring)
+                  </div>
+                  {curAnimal.damId && (
+                    <div className="flex items-center justify-between bg-white px-3 py-2 rounded-lg border border-emerald-100 text-xs">
+                      <span className="text-stone-500 font-semibold">Mother (Dam):</span>
+                      <button
+                        type="button"
+                        onClick={() => onSelectAnimalById?.(curAnimal.damId)}
+                        className="font-extrabold text-[#124B38] hover:underline cursor-pointer"
+                      >
+                        {mother ? `${mother.cowNumber || mother.tag1 || mother.id}${mother.name ? ` (${mother.name})` : ''}` : curAnimal.damId} →
+                      </button>
+                    </div>
+                  )}
+                  {(curAnimal.semenName || curAnimal.sireId) && (
+                    <div className="flex items-center justify-between bg-white px-3 py-2 rounded-lg border border-emerald-100 text-xs">
+                      <span className="text-stone-500 font-semibold">Semen / Sire Name:</span>
+                      <span className="font-extrabold text-purple-900">{curAnimal.semenName || curAnimal.sireId}</span>
+                    </div>
+                  )}
+                  {offspring.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-bold text-stone-600">
+                        Offspring / Calves ({offspring.length})
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                        {offspring.map(calf => (
+                          <button
+                            key={calf.id}
+                            type="button"
+                            onClick={() => onSelectAnimalById?.(calf.id)}
+                            className="flex items-center justify-between bg-white hover:bg-emerald-50 px-2.5 py-2 rounded-lg border border-emerald-100 text-xs text-left cursor-pointer transition-colors"
+                          >
+                            <div>
+                              <div className="font-extrabold text-[#124B38]">
+                                {calf.cowNumber || calf.tag1 || calf.id}
+                                {calf.name ? ` (${calf.name})` : ''}
+                              </div>
+                              <div className="text-[10px] text-stone-500">
+                                {calf.sex} · {calf.stage}
+                              </div>
+                            </div>
+                            <span className="text-[10px] font-bold text-stone-600 bg-stone-100 px-2 py-0.5 rounded">
+                              DOB: {calf.dob}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* ─── BREEDING & PREGNANCY DOSSIER ────────────────────────────────────────── */}
             {curAnimal.sex === 'Female' && (
@@ -752,6 +953,17 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
                             <div className="text-[10px] text-stone-500">Stop milking 60d prior</div>
                           </div>
                         </div>
+                        <div className="pt-1 flex justify-end">
+                          <button
+                            type="button"
+                            disabled={updatingRepro}
+                            onClick={handleRecordAbortion}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <AlertCircle className="w-3.5 h-3.5" />
+                            <span>Record Abortion / Pregnancy Loss</span>
+                          </button>
+                        </div>
                       </div>
                     ) : (
                       /* Not Confirmed Pregnant: 60-Day Pregnancy Check Alert & Quick Action Buttons */
@@ -790,7 +1002,16 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
                               className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 px-3 py-1.5 bg-stone-200 hover:bg-stone-300 text-stone-800 rounded-lg text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
                             >
                               <X className="w-3.5 h-3.5" />
-                              <span>Repeat Heat / Open</span>
+                              <span>Open</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={updatingRepro}
+                              onClick={() => handleUpdateBreedingStatus(latestInsemination.id, 'Repeat Heat')}
+                              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <Sparkles className="w-3.5 h-3.5" />
+                              <span>Repeat Heat</span>
                             </button>
                           </div>
                         </div>
@@ -803,13 +1024,36 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
                         <div className="text-[11px] font-bold text-stone-500 mb-1.5 uppercase">Past Breeding History</div>
                         <div className="space-y-1.5 max-h-32 overflow-y-auto pr-1">
                           {sortedBreeding.slice(1).map((b, i) => (
-                            <div key={i} className="flex items-center justify-between text-xs p-2 bg-stone-50 rounded-lg border border-stone-100">
-                              <div>
+                            <div key={b.id || i} className="flex items-center justify-between gap-2 text-xs p-2 bg-stone-50 rounded-lg border border-stone-100">
+                              <div className="min-w-0">
                                 <span className="font-semibold text-stone-800">{b.event || 'A.I.'}</span>
+                                {b.companyName && <span className="text-purple-700 ml-1">[{b.companyName}]</span>}
                                 {b.sireBreedOrId && <span className="text-stone-500"> ({b.sireBreedOrId})</span>}
                               </div>
-                              <div className="text-stone-500 text-[11px]">
-                                {b.date || b.breedingDate} · <span className="font-medium text-stone-700">{b.status || 'Done'}</span>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span className="text-stone-500 text-[11px]">
+                                  {b.date || b.breedingDate} · <span className="font-medium text-stone-700">{b.status || 'Done'}</span>
+                                </span>
+                                {b.id && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setConfirmDeleteItem({
+                                        title: 'Delete Breeding Record',
+                                        message: 'Are you sure you want to delete this record? This action cannot be undone.',
+                                        onConfirm: async () => {
+                                          await api.deleteBreedingRecord(b.id);
+                                          await loadData();
+                                          onAnimalUpdated?.();
+                                        },
+                                      })
+                                    }
+                                    className="p-1 text-stone-400 hover:text-rose-600 rounded cursor-pointer"
+                                    title="Delete Breeding Record"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
                               </div>
                             </div>
                           ))}
@@ -1246,6 +1490,46 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
                             </div>
                           )}
                         </div>
+
+                        {/* Individual Cow Per-Entry Feed Share Breakdown */}
+                        <div className="border border-stone-200 rounded-xl overflow-hidden bg-white">
+                          <div className="px-3 py-1.5 bg-stone-50 border-b border-stone-200 text-[10px] font-extrabold uppercase text-stone-600 flex justify-between">
+                            <span>Individual Cow Feed Share Breakdown</span>
+                            <span>{filteredFeed.length} entries</span>
+                          </div>
+                          <div className="max-h-40 overflow-y-auto">
+                            <table className="w-full text-left text-[11px]">
+                              <thead className="bg-stone-50/70 text-[9.5px] uppercase text-stone-500 border-b border-stone-100">
+                                <tr>
+                                  <th className="px-2.5 py-1.5">Date</th>
+                                  <th className="px-2.5 py-1.5">Feed Item</th>
+                                  <th className="px-2.5 py-1.5">Cow Share</th>
+                                  <th className="px-2.5 py-1.5 text-right">Cow Cost</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-stone-100">
+                                {filteredFeed.map((f: any, idx: number) => {
+                                  const headcount = f.cowCount > 0 ? f.cowCount : (groupCowCount || 1);
+                                  const cowKg = (Number(f.kg || (f.maund || 0) * 40)) / headcount;
+                                  const cowMaund = (Number(f.maund || 0)) / headcount;
+                                  const cowCost = (Number(f.totalCost || 0)) / headcount;
+                                  return (
+                                    <tr key={f.id || idx}>
+                                      <td className="px-2.5 py-1.5 font-semibold text-stone-700">{f.date}</td>
+                                      <td className="px-2.5 py-1.5 font-bold text-stone-900">{f.feedType}</td>
+                                      <td className="px-2.5 py-1.5 text-emerald-800 font-bold">
+                                        {cowKg.toFixed(1)} KG <span className="text-[9.5px] text-stone-400">({cowMaund.toFixed(2)} M · 1/{headcount})</span>
+                                      </td>
+                                      <td className="px-2.5 py-1.5 text-right font-extrabold text-stone-900">
+                                        ₨ {cowCost.toFixed(0)}
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
                       </div>
                     ) : (
                       <div className="text-center py-4 text-xs text-stone-400 bg-stone-50 rounded-lg border border-dashed border-stone-200">
@@ -1290,17 +1574,45 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
                             )}
                           </div>
                         </div>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                            h.status === 'Recovered' || h.status === 'Closed'
-                              ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                              : h.status === 'Under Treatment'
-                              ? 'bg-amber-100 text-amber-800 border border-amber-200'
-                              : 'bg-rose-100 text-rose-800 border border-rose-200'
-                          }`}
-                        >
-                          {h.status || 'Active'}
-                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              h.status === 'Recovered' || h.status === 'Closed'
+                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                : h.status === 'Under Treatment'
+                                ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                                : 'bg-rose-100 text-rose-800 border border-rose-200'
+                            }`}
+                          >
+                            {h.status || 'Active'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setEditingHealth({ ...h })}
+                            className="p-1 text-stone-400 hover:text-[#124B38] rounded cursor-pointer"
+                            title="Edit Health Case"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmDeleteItem({
+                                title: 'Delete Health Case',
+                                message: 'Are you sure you want to delete this record? This action cannot be undone.',
+                                onConfirm: async () => {
+                                  await api.deleteHealthCase(h.id);
+                                  await loadData();
+                                  onAnimalUpdated?.();
+                                },
+                              })
+                            }
+                            className="p-1 text-stone-400 hover:text-rose-600 rounded cursor-pointer"
+                            title="Delete Health Case"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
 
                       {/* Medicine, Dosage & Doctor */}
@@ -1358,14 +1670,46 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
                   </div>
                   <div className="space-y-1.5 max-h-32 overflow-y-auto pr-1">
                     {vaccinations.map((v, i) => (
-                      <div key={i} className="flex items-center justify-between text-xs p-2 bg-blue-50/50 rounded-lg border border-blue-100">
+                      <div key={v.id || i} className="flex items-center justify-between gap-2 text-xs p-2 bg-blue-50/50 rounded-lg border border-blue-100">
                         <div>
-                          <span className="font-semibold text-stone-800">{v.vaccineName || v.vaccine || 'Vaccine'}</span>
+                          <span className="font-semibold text-stone-800">{v.vaccineType || v.vaccineName || v.vaccine || 'Vaccine'}</span>
                           {v.product && <span className="text-stone-500"> ({v.product})</span>}
                         </div>
-                        <div className="text-stone-500 text-[11px]">
-                          Administered: <strong className="text-stone-700">{v.date || v.administeredDate}</strong>
-                          {v.nextDueDate && <span className="text-blue-700 ml-1">· Next Due: {v.nextDueDate}</span>}
+                        <div className="flex items-center gap-2 shrink-0">
+                          <div className="text-stone-500 text-[11px]">
+                            Administered: <strong className="text-stone-700">{v.lastDate || v.date || v.administeredDate}</strong>
+                            {v.nextDueDate && <span className="text-blue-700 ml-1">· Next Due: {v.nextDueDate}</span>}
+                          </div>
+                          {v.id && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => setEditingVaccination({ ...v })}
+                                className="p-1 text-stone-400 hover:text-[#124B38] rounded cursor-pointer"
+                                title="Edit Vaccination"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setConfirmDeleteItem({
+                                    title: 'Delete Vaccination Record',
+                                    message: 'Are you sure you want to delete this record? This action cannot be undone.',
+                                    onConfirm: async () => {
+                                      await api.deleteVaccination(v.id);
+                                      await loadData();
+                                      onAnimalUpdated?.();
+                                    },
+                                  })
+                                }
+                                className="p-1 text-stone-400 hover:text-rose-600 rounded cursor-pointer"
+                                title="Delete Vaccination"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -1378,6 +1722,9 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
             {(() => {
               const unifiedEvents: Array<{
                 id: string;
+                rawId?: string;
+                rawRecord?: any;
+                sourceType?: 'breeding' | 'health' | 'vaccination' | 'timeline';
                 category: 'breeding' | 'clinical' | 'medicines';
                 date: string;
                 title: string;
@@ -1390,6 +1737,9 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
                 const dt = b.date || b.breedingDate || b.createdAt || '';
                 unifiedEvents.push({
                   id: `br_${b.id || dt}_${Math.random()}`,
+                  rawId: b.id,
+                  rawRecord: b,
+                  sourceType: 'breeding',
                   category: 'breeding',
                   date: String(dt).slice(0, 10),
                   title: b.event || b.method || 'Breeding Event',
@@ -1403,6 +1753,9 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
                 const dt = h.date || h.reportedDate || h.createdAt || '';
                 unifiedEvents.push({
                   id: `hc_${h.id || dt}_${Math.random()}`,
+                  rawId: h.id,
+                  rawRecord: h,
+                  sourceType: 'health',
                   category: 'clinical',
                   date: String(dt).slice(0, 10),
                   title: h.diagnosis || h.issue || h.symptoms || 'Clinical Case',
@@ -1413,6 +1766,9 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
                 if (h.treatment || h.medicine) {
                   unifiedEvents.push({
                     id: `med_${h.id || dt}_${Math.random()}`,
+                    rawId: h.id,
+                    rawRecord: h,
+                    sourceType: 'health',
                     category: 'medicines',
                     date: String(dt).slice(0, 10),
                     title: `Treatment: ${h.medicine || h.treatment}`,
@@ -1430,6 +1786,9 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
                 const dt = v.date || v.administeredDate || v.nextDueDate || '';
                 unifiedEvents.push({
                   id: `vac_${v.id || dt}_${Math.random()}`,
+                  rawId: v.id,
+                  rawRecord: v,
+                  sourceType: 'vaccination',
                   category: 'medicines',
                   date: String(dt).slice(0, 10),
                   title: `Vaccine / Dose: ${v.vaccineName || v.medicine || 'Immunization'}`,
@@ -1443,6 +1802,8 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
                 const dt = t.date || t.createdAt || '';
                 unifiedEvents.push({
                   id: `tl_${t.id || dt}_${Math.random()}`,
+                  rawId: t.id,
+                  sourceType: 'timeline',
                   category: 'clinical',
                   date: String(dt).slice(0, 10),
                   title: t.changeType || t.eventType || 'Status Update',
@@ -1498,6 +1859,42 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
                             {ev.detail && <div className="text-stone-500 text-[11px]">{ev.detail}</div>}
                           </div>
                           <div className="text-[10px] font-semibold text-stone-400 whitespace-nowrap shrink-0">{ev.date || '—'}</div>
+                          {ev.rawRecord && (ev.sourceType === 'health' || ev.sourceType === 'vaccination' || ev.sourceType === 'breeding') && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (ev.sourceType === 'health') setEditingHealth({ ...ev.rawRecord });
+                                else if (ev.sourceType === 'vaccination') setEditingVaccination({ ...ev.rawRecord });
+                                else if (ev.sourceType === 'breeding') setEditingBreeding({ ...ev.rawRecord });
+                              }}
+                              className="p-1 text-stone-400 hover:text-emerald-700 rounded cursor-pointer shrink-0"
+                              title="Edit Record"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          {ev.rawId && (ev.sourceType === 'timeline' || ev.sourceType === 'health' || ev.sourceType === 'vaccination' || ev.sourceType === 'breeding') && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setConfirmDeleteItem({
+                                  title: 'Delete Timeline Entry',
+                                  message: 'Are you sure you want to delete this record? This action cannot be undone.',
+                                  onConfirm: async () => {
+                                    if (ev.sourceType === 'timeline') await api.deleteStatusHistory(curAnimal.id, ev.rawId!);
+                                    else if (ev.sourceType === 'health') await api.deleteHealthCase(ev.rawId!);
+                                    else if (ev.sourceType === 'vaccination') await api.deleteVaccination(ev.rawId!);
+                                    else if (ev.sourceType === 'breeding') await api.deleteBreedingRecord(ev.rawId!);
+                                    await loadData();
+                                  },
+                                })
+                              }
+                              className="p-1 text-stone-400 hover:text-rose-600 rounded cursor-pointer shrink-0"
+                              title="Delete Entry"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -1596,6 +1993,13 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
                     breed: editProfileForm.breed,
                     dob: editProfileForm.dob,
                     group: editProfileForm.group,
+                    ...(curAnimal.sex === 'Female'
+                      ? {
+                          lactationNumber: Math.max(0, parseInt(editProfileForm.lactationNumber || '0', 10) || 0),
+                        }
+                      : {}),
+                    damId: editProfileForm.damId || undefined,
+                    semenName: editProfileForm.semenName?.trim() || undefined,
                     notes: editProfileForm.notes,
                     reason: 'Full Profile Edit',
                   });
@@ -1614,7 +2018,17 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
           </>
         }
       >
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <div
+          className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs"
+          onKeyDown={e => {
+            if (e.key === 'Enter' && (e.target as HTMLElement)?.tagName === 'INPUT') {
+              e.preventDefault();
+              (document.activeElement as HTMLElement)?.blur();
+              const btn = e.currentTarget.closest('.fixed')?.querySelector('button.bg-\\[\\#124B38\\]') as HTMLButtonElement | null;
+              btn?.click();
+            }
+          }}
+        >
           <div>
             <label className="block font-bold text-stone-600 mb-1">Tag Number</label>
             <input
@@ -1662,6 +2076,59 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
               onChange={e => setEditProfileForm({ ...editProfileForm, dob: e.target.value })}
               className="w-full px-3 py-2 border border-stone-200 rounded-xl"
             />
+          </div>
+          {curAnimal.sex === 'Female' && (
+            <div>
+              <label className="block font-bold text-stone-600 mb-1">Lactation Number</label>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={editProfileForm.lactationNumber}
+                onChange={e => setEditProfileForm({ ...editProfileForm, lactationNumber: e.target.value })}
+                className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+              />
+            </div>
+          )}
+          {editProfileForm.origin === 'Farm Born' && (
+            <div>
+              <label className="block font-bold text-stone-600 mb-1">Mother (Dam) Tag No</label>
+              <select
+                value={editProfileForm.damId || ''}
+                onChange={e => setEditProfileForm({ ...editProfileForm, damId: e.target.value })}
+                className="w-full px-3 py-2 border border-stone-200 rounded-xl bg-white"
+              >
+                <option value="">-- Optional: Select Mother --</option>
+                {allAnimals
+                  .filter(a => a.sex === 'Female' && a.id !== curAnimal.id)
+                  .map(m => (
+                    <option key={m.id} value={m.id}>
+                      {m.cowNumber || m.tag1 || m.id}{m.name ? ` (${m.name})` : ''}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          )}
+          <div>
+            <label className="block font-bold text-stone-600 mb-1">Semen / Sire Name (Optional)</label>
+            <input
+              type="text"
+              list="edit-semen-options"
+              placeholder="Select or type Semen / Sire Name..."
+              value={editProfileForm.semenName || ''}
+              onChange={e => setEditProfileForm({ ...editProfileForm, semenName: e.target.value })}
+              className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+            />
+            <datalist id="edit-semen-options">
+              {Array.from(
+                new Set([
+                  ...breedingRecords.map(b => b.semenName || b.sireBreedOrId).filter(Boolean),
+                  ...allAnimals.map(a => a.semenName).filter(Boolean),
+                ])
+              ).map(s => (
+                <option key={String(s)} value={String(s)} />
+              ))}
+            </datalist>
           </div>
           <div>
             <label className="block font-bold text-stone-600 mb-1">Group</label>
@@ -1886,6 +2353,346 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
           </ul>
         </div>
       </Modal>
+
+      {/* Edit Health Case Modal */}
+      <Modal
+        title="Edit Health / Treatment Record"
+        isOpen={Boolean(editingHealth)}
+        onClose={() => setEditingHealth(null)}
+        maxWidth="md"
+        footer={
+          <>
+            <button onClick={() => setEditingHealth(null)} className="px-4 py-2 text-xs font-bold text-stone-500 hover:bg-stone-100 rounded-xl cursor-pointer">
+              Cancel
+            </button>
+            <button
+              onClick={async () => {
+                if (!editingHealth) return;
+                try {
+                  await api.updateHealthCase(editingHealth.id, editingHealth);
+                  setEditingHealth(null);
+                  await loadData();
+                  onAnimalUpdated?.();
+                } catch (err: any) {
+                  alert(err.message || 'Failed to update health case');
+                }
+              }}
+              className="px-5 py-2 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl cursor-pointer"
+            >
+              Save Changes
+            </button>
+          </>
+        }
+      >
+        {editingHealth && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div>
+              <label className="block font-bold text-stone-600 mb-1">Problem / Diagnosis</label>
+              <input
+                type="text"
+                value={editingHealth.problem || ''}
+                onChange={e => setEditingHealth({ ...editingHealth, problem: e.target.value, diagnosis: e.target.value })}
+                className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-stone-600 mb-1">Status</label>
+              <select
+                value={editingHealth.status || 'Open'}
+                onChange={e => setEditingHealth({ ...editingHealth, status: e.target.value })}
+                className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+              >
+                <option value="Open">Open</option>
+                <option value="Under Treatment">Under Treatment</option>
+                <option value="Follow-up">Follow-up</option>
+                <option value="Recovered">Recovered</option>
+                <option value="Closed">Closed</option>
+              </select>
+            </div>
+            <div>
+              <label className="block font-bold text-stone-600 mb-1">Medicine</label>
+              <input
+                type="text"
+                value={editingHealth.medicine || ''}
+                onChange={e => setEditingHealth({ ...editingHealth, medicine: e.target.value })}
+                className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-stone-600 mb-1">Dose / Injection</label>
+              <input
+                type="text"
+                value={editingHealth.dose || ''}
+                onChange={e => setEditingHealth({ ...editingHealth, dose: e.target.value })}
+                className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block font-bold text-stone-600 mb-1">Notes</label>
+              <input
+                type="text"
+                value={editingHealth.notes || ''}
+                onChange={e => setEditingHealth({ ...editingHealth, notes: e.target.value })}
+                className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+              />
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Edit Breeding Record Modal */}
+      <Modal
+        title="Edit Breeding Record"
+        isOpen={Boolean(editingBreeding)}
+        onClose={() => setEditingBreeding(null)}
+        footer={
+          <>
+            <button onClick={() => setEditingBreeding(null)} className="px-4 py-2 text-xs font-bold text-stone-500 hover:bg-stone-100 rounded-xl cursor-pointer">
+              Cancel
+            </button>
+            <button
+              onClick={async () => {
+                if (!editingBreeding) return;
+                try {
+                  await api.updateBreedingRecord(editingBreeding.id, editingBreeding);
+                  setEditingBreeding(null);
+                  await loadData();
+                } catch (err: any) {
+                  alert(err.message || 'Failed to update breeding record');
+                }
+              }}
+              className="px-4 py-2 text-xs font-bold bg-[#124B38] text-white rounded-xl cursor-pointer"
+            >
+              Save Changes
+            </button>
+          </>
+        }
+      >
+        {editingBreeding && (
+          <div className="space-y-3 text-xs">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold text-stone-600 mb-1">Date</label>
+                <input
+                  type="date"
+                  value={editingBreeding.date || ''}
+                  onChange={e => setEditingBreeding({ ...editingBreeding, date: e.target.value })}
+                  className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-stone-600 mb-1">Status</label>
+                <select
+                  value={editingBreeding.status || 'Pending / Unconfirmed'}
+                  onChange={e => setEditingBreeding({ ...editingBreeding, status: e.target.value })}
+                  className="w-full px-3 py-2 border border-stone-200 rounded-xl bg-white"
+                >
+                  <option value="Pending / Unconfirmed">Pending / Unconfirmed</option>
+                  <option value="Confirmed Pregnant">Confirmed Pregnant</option>
+                  <option value="Open">Open</option>
+                  <option value="Repeat Heat">Repeat Heat</option>
+                  <option value="Completed">Completed</option>
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold text-stone-600 mb-1">Company Name</label>
+                <input
+                  type="text"
+                  value={editingBreeding.companyName || ''}
+                  onChange={e => setEditingBreeding({ ...editingBreeding, companyName: e.target.value })}
+                  className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-stone-600 mb-1">Semen / Sire Name</label>
+                <input
+                  type="text"
+                  value={editingBreeding.semenName || editingBreeding.sireBreedOrId || ''}
+                  onChange={e => setEditingBreeding({ ...editingBreeding, semenName: e.target.value, sireBreedOrId: e.target.value })}
+                  className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block font-bold text-stone-600 mb-1">Notes</label>
+              <textarea
+                rows={2}
+                value={editingBreeding.notes || ''}
+                onChange={e => setEditingBreeding({ ...editingBreeding, notes: e.target.value })}
+                className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+              />
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Edit Vaccination Modal */}
+      <Modal
+        title="Edit Vaccination Record"
+        isOpen={Boolean(editingVaccination)}
+        onClose={() => setEditingVaccination(null)}
+        maxWidth="sm"
+        footer={
+          <>
+            <button onClick={() => setEditingVaccination(null)} className="px-4 py-2 text-xs font-bold text-stone-500 hover:bg-stone-100 rounded-xl cursor-pointer">
+              Cancel
+            </button>
+            <button
+              onClick={async () => {
+                if (!editingVaccination) return;
+                try {
+                  await api.updateVaccination(editingVaccination.id, editingVaccination);
+                  setEditingVaccination(null);
+                  await loadData();
+                  onAnimalUpdated?.();
+                } catch (err: any) {
+                  alert(err.message || 'Failed to update vaccination');
+                }
+              }}
+              className="px-5 py-2 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl cursor-pointer"
+            >
+              Save Changes
+            </button>
+          </>
+        }
+      >
+        {editingVaccination && (
+          <div className="space-y-3 text-xs">
+            <div>
+              <label className="block font-bold text-stone-600 mb-1">Vaccine Type</label>
+              <input
+                type="text"
+                value={editingVaccination.vaccineType || ''}
+                onChange={e => setEditingVaccination({ ...editingVaccination, vaccineType: e.target.value })}
+                className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-stone-600 mb-1">Last Date</label>
+              <input
+                type="date"
+                value={editingVaccination.lastDate || ''}
+                onChange={e => setEditingVaccination({ ...editingVaccination, lastDate: e.target.value })}
+                className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-stone-600 mb-1">Next Due Date</label>
+              <input
+                type="date"
+                value={editingVaccination.nextDueDate || ''}
+                onChange={e => setEditingVaccination({ ...editingVaccination, nextDueDate: e.target.value })}
+                className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+              />
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmDeleteItem)}
+        title={confirmDeleteItem?.title}
+        message={confirmDeleteItem?.message}
+        onCancel={() => setConfirmDeleteItem(null)}
+        onConfirm={async () => {
+          if (!confirmDeleteItem) return;
+          await confirmDeleteItem.onConfirm();
+          setConfirmDeleteItem(null);
+        }}
+      />
+
+      {/* Record Delivery (Calving) Modal -> Increments Lactation +1 & Opens Pre-filled Add Calf */}
+      <Modal
+        title={`Record Delivery — ${curAnimal.cowNumber || curAnimal.id}`}
+        subtitle="Increments lactation count by +1 and opens Add Calf form pre-filled with Mother & Sire details"
+        isOpen={showDeliveryModal}
+        onClose={() => setShowDeliveryModal(false)}
+        maxWidth="sm"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setShowDeliveryModal(false)}
+              className="px-4 py-2 text-xs font-bold text-stone-500 hover:bg-stone-100 rounded-xl cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={savingDelivery}
+              onClick={async () => {
+                setSavingDelivery(true);
+                try {
+                  await api.recordBreedingEvent({
+                    animalId: curAnimal.id,
+                    date: deliveryForm.date,
+                    event: 'Calving',
+                    status: 'Completed',
+                    notes: `${deliveryForm.calfSex} calf delivered. ${deliveryForm.notes}`.trim(),
+                  });
+                  const sireFromBreeding =
+                    latestInsemination?.semenName || latestInsemination?.sireBreedOrId || '';
+                  setShowDeliveryModal(false);
+                  onAnimalUpdated?.();
+                  if (onRecordDeliveryAddCalf) {
+                    onClose();
+                    onRecordDeliveryAddCalf({
+                      motherId: curAnimal.id,
+                      dob: deliveryForm.date,
+                      sex: deliveryForm.calfSex,
+                      semenName: sireFromBreeding,
+                    });
+                  } else {
+                    await loadData();
+                  }
+                } catch (err: any) {
+                  alert(err.message || 'Failed to record delivery');
+                } finally {
+                  setSavingDelivery(false);
+                }
+              }}
+              className="px-5 py-2 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl cursor-pointer disabled:opacity-50"
+            >
+              {savingDelivery ? 'Saving...' : 'Save Delivery & Add Calf →'}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          <div>
+            <label className="block font-bold text-stone-600 mb-1">Delivery Date *</label>
+            <input
+              type="date"
+              value={deliveryForm.date}
+              onChange={e => setDeliveryForm({ ...deliveryForm, date: e.target.value })}
+              className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+            />
+          </div>
+          <div>
+            <label className="block font-bold text-stone-600 mb-1">Calf Gender *</label>
+            <select
+              value={deliveryForm.calfSex}
+              onChange={e => setDeliveryForm({ ...deliveryForm, calfSex: e.target.value as any })}
+              className="w-full px-3 py-2 border border-stone-200 rounded-xl bg-white"
+            >
+              <option value="Female">♀ Female Calf</option>
+              <option value="Male">♂ Male Calf</option>
+            </select>
+          </div>
+          <div>
+            <label className="block font-bold text-stone-600 mb-1">Delivery Status / Notes</label>
+            <input
+              type="text"
+              value={deliveryForm.notes}
+              onChange={e => setDeliveryForm({ ...deliveryForm, notes: e.target.value })}
+              placeholder="e.g. Normal unassisted delivery"
+              className="w-full px-3 py-2 border border-stone-200 rounded-xl"
+            />
+          </div>
+        </div>
+      </Modal>
       </div>
     </div>
   );
@@ -1894,9 +2701,17 @@ const CowProfilePanel: React.FC<{ animal: any; onClose: () => void; onAnimalUpda
 // ─── Main Page ────────────────────────────────────────────────────────────────
 interface CowProfilesPageProps {
   autoOpenNonce?: number;
+  focusedAnimalId?: string | null;
+  onClearFocusedAnimal?: () => void;
+  onOpenBreedingForRepeatHeat?: (animalId: string) => void;
 }
 
-export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce }) => {
+export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({
+  autoOpenNonce,
+  focusedAnimalId,
+  onClearFocusedAnimal,
+  onOpenBreedingForRepeatHeat,
+}) => {
   const [animals, setAnimals] = useState<any[]>([]);
   const [groups, setGroups] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1920,19 +2735,31 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
     simpleState: 'Milking',
     maleState: 'Adult Sire',
     lactationNumber: '1',
+    damId: '',
+    semenName: '',
     notes: '',
     photoUrl: '',
   });
+  const [existingSemenOptions, setExistingSemenOptions] = useState<string[]>([]);
 
   const loadAll = async () => {
     setLoading(true);
     try {
-      const [data, grpList] = await Promise.all([
+      const [data, grpList, breedList] = await Promise.all([
         api.getAnimals({ status: statusFilter || undefined }),
         api.getGroups().catch(() => ['High', 'Medium', 'Low', 'Dry']),
+        api.getBreedingRecords().catch(() => []),
       ]);
       setAnimals(data);
       setGroups(grpList);
+      setExistingSemenOptions(
+        Array.from(
+          new Set([
+            ...(breedList || []).map((b: any) => b.semenName || b.sireBreedOrId).filter(Boolean),
+            ...(data || []).map((a: any) => a.semenName).filter(Boolean),
+          ])
+        ) as string[]
+      );
       if (grpList.length > 0 && !formData.group) {
         setFormData(prev => ({ ...prev, group: grpList[0] }));
       }
@@ -1946,6 +2773,26 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
   useEffect(() => {
     loadAll();
   }, [statusFilter]);
+
+  useEffect(() => {
+    const onSync = () => loadAll();
+    window.addEventListener('farm-sync-updated', onSync);
+    return () => window.removeEventListener('farm-sync-updated', onSync);
+  }, [statusFilter]);
+
+  useEffect(() => {
+    if (!focusedAnimalId) return;
+    const match = animals.find(a => a.id === focusedAnimalId || a.cowNumber === focusedAnimalId || a.tag1 === focusedAnimalId);
+    if (match) {
+      setSelectedAnimal(match);
+      onClearFocusedAnimal?.();
+    } else {
+      api.getAnimal(focusedAnimalId).then(anim => {
+        if (anim) setSelectedAnimal(anim);
+        onClearFocusedAnimal?.();
+      }).catch(() => onClearFocusedAnimal?.());
+    }
+  }, [focusedAnimalId, animals]);
 
   useEffect(() => {
     if (autoOpenNonce) {
@@ -2035,19 +2882,23 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
       }
     }
 
+    const isFarmBornCalf = formData.originType === 'Farm Born' && (stage === 'Calf' || formData.simpleState === 'Calf');
     const payload: any = {
       id: tag,
       cowNumber: tag,
       tag1: tag,
+      origin: formData.originType,
       sex: formData.sex,
       dob: formData.dob || new Date().toISOString().slice(0, 10),
       breed: formData.breed?.trim() || 'Cross',
-      group: formData.group || (groups[0] || 'High'),
+      group: isFarmBornCalf ? 'Calf' : (formData.group || (groups[0] || 'High')),
       stage,
       reproStatus,
       milkStatus,
       status: 'Active',
       lactationNumber: formData.sex === 'Female' ? Math.max(0, parseInt(formData.lactationNumber || '0', 10)) : 0,
+      damId: formData.originType === 'Farm Born' && formData.damId ? formData.damId : undefined,
+      semenName: formData.semenName?.trim() || undefined,
       notes: formData.notes?.trim() || undefined,
       photoUrl: formData.photoUrl || undefined,
     };
@@ -2077,6 +2928,8 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
         simpleState: 'Milking',
         maleState: 'Adult Sire',
         lactationNumber: '1',
+        damId: '',
+        semenName: '',
         notes: '',
         photoUrl: '',
       });
@@ -2101,7 +2954,7 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
   });
 
   return (
-    <div className="min-h-full lg:h-full flex flex-col overflow-y-auto overflow-x-hidden lg:overflow-hidden gap-3 animate-in fade-in duration-150">
+    <div className="lg:h-full flex flex-col lg:overflow-hidden gap-3 animate-in fade-in duration-150">
       {/* Toolbar */}
       <div className="shrink-0 bg-white border border-[#E7ECE8] rounded-[16px] p-3 shadow-2xs flex flex-wrap items-center gap-2.5">
         <div className="relative flex-1 min-w-[200px] max-w-sm">
@@ -2174,7 +3027,7 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
       </div>
 
       {/* Grid Container */}
-      <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+      <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto pr-1">
         {loading ? (
           <div className="flex items-center justify-center h-48">
             <div className="animate-spin rounded-full h-8 w-8 border-3 border-[#124B38] border-t-transparent" />
@@ -2222,7 +3075,15 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
           </>
         }
       >
-        <div className="space-y-3.5 text-xs max-h-[72vh] overflow-y-auto pr-1">
+        <div
+          className="space-y-3.5 text-xs max-h-[72vh] overflow-y-auto pr-1"
+          onKeyDown={e => {
+            if (e.key === 'Enter' && (e.target as HTMLElement)?.tagName === 'INPUT') {
+              e.preventDefault();
+              handleSaveAnimal();
+            }
+          }}
+        >
           {/* Sex toggle */}
           <div>
             <label className="block text-[#202923] font-bold mb-1.5">Sex / Gender *</label>
@@ -2360,6 +3221,25 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
                 <option value="Purchased">Purchased</option>
               </select>
             </div>
+            {formData.originType === 'Farm Born' && (
+              <div>
+                <label className="block text-[#77827B] font-semibold mb-1">Mother (Dam) Tag No (Optional)</label>
+                <select
+                  value={formData.damId}
+                  onChange={e => setFormData({ ...formData, damId: e.target.value })}
+                  className="form-input-base bg-white font-semibold"
+                >
+                  <option value="">-- Optional: Select Mother Cow --</option>
+                  {animals
+                    .filter(a => a.sex === 'Female' && a.status === 'Active' && a.stage !== 'Calf')
+                    .map(m => (
+                      <option key={m.id} value={m.id}>
+                        {m.cowNumber || m.tag1 || m.id}{m.name ? ` (${m.name})` : ''}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            )}
             {formData.originType === 'Purchased' && (
               <div>
                 <label className="block text-[#77827B] font-semibold mb-1">Purchase Price (Rs.)</label>
@@ -2386,6 +3266,24 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
               />
             </div>
           )}
+
+          {/* Optional Semen / Sire Name */}
+          <div>
+            <label className="block text-[#77827B] font-semibold mb-1">Semen / Sire Name (Optional)</label>
+            <input
+              type="text"
+              list="add-semen-options"
+              placeholder="Select from existing breeding semen or type custom..."
+              value={formData.semenName}
+              onChange={e => setFormData({ ...formData, semenName: e.target.value })}
+              className="form-input-base"
+            />
+            <datalist id="add-semen-options">
+              {existingSemenOptions.map(s => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
+          </div>
 
           {/* Notes */}
           <div>
@@ -2420,8 +3318,38 @@ export const CowProfilesPage: React.FC<CowProfilesPageProps> = ({ autoOpenNonce 
       {selectedAnimal && (
         <CowProfilePanel
           animal={selectedAnimal}
+          allAnimals={animals}
           onClose={() => setSelectedAnimal(null)}
           onAnimalUpdated={loadAll}
+          onRecordDeliveryAddCalf={prefill => {
+            setSelectedAnimal(null);
+            setFormData(prev => ({
+              ...prev,
+              id: '',
+              sex: prefill.sex,
+              dob: prefill.dob,
+              originType: 'Farm Born',
+              group: groups.find(g => g.toLowerCase() === 'calf') || 'Calf',
+              simpleState: 'Calf',
+              maleState: 'Bull Calf',
+              lactationNumber: '0',
+              damId: prefill.motherId,
+              semenName: prefill.semenName || '',
+              notes: `Born to ${prefill.motherId}`,
+              photoUrl: '',
+            }));
+            setShowAddModal(true);
+          }}
+          onSelectAnimalById={async id => {
+            const found = animals.find(a => a.id === id);
+            if (found) {
+              setSelectedAnimal(found);
+            } else {
+              const anim = await api.getAnimal(id).catch(() => null);
+              if (anim) setSelectedAnimal(anim);
+            }
+          }}
+          onOpenBreedingForRepeatHeat={onOpenBreedingForRepeatHeat}
         />
       )}
     </div>

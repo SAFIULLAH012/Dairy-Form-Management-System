@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/api.ts';
 import { Modal } from '../components/Modal.tsx';
+import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
 import { AnimalSearchInput } from '../components/AnimalSearchInput.tsx';
 import {
   Stethoscope,
@@ -10,6 +11,8 @@ import {
   AlertTriangle,
   Search,
   X,
+  Pencil,
+  Trash2,
 } from 'lucide-react';
 
 interface HealthPageProps {
@@ -29,6 +32,12 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
   const [showCaseModal, setShowCaseModal] = useState(false);
   const [editingCase, setEditingCase] = useState<any | null>(null);
   const [showVacModal, setShowVacModal] = useState(false);
+  const [editingVac, setEditingVac] = useState<any | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{
+    title: string;
+    message: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
 
   // Health Case Form
   const [caseForm, setCaseForm] = useState({
@@ -165,6 +174,22 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
     }
   };
 
+  const handleOpenEditVac = (v: any) => {
+    setEditingVac(v);
+    setVacForm({
+      animalId: v.animalId || '',
+      vaccineType: v.vaccineType || v.vaccine || 'FMD',
+      lastDate: v.lastDate || v.administeredDate || new Date().toISOString().slice(0, 10),
+      nextDueDate: v.nextDueDate || '',
+      product: v.product || '',
+      dose: v.dose || '',
+      provider: v.provider || '',
+      cost: v.cost ? String(v.cost) : '',
+      notes: v.notes || '',
+    });
+    setShowVacModal(true);
+  };
+
   const handleSaveVaccination = async () => {
     if (vacForm.nextDueDate && vacForm.lastDate && vacForm.nextDueDate < vacForm.lastDate) {
       alert('Next due date cannot be earlier than the vaccination date.');
@@ -176,10 +201,16 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
       return;
     }
     try {
-      await api.recordVaccination({
+      const payload = {
         ...vacForm,
         cost: parsedCost != null ? Math.max(0, parsedCost) : undefined,
-      });
+      };
+      if (editingVac) {
+        await api.updateVaccination(editingVac.id, payload);
+      } else {
+        await api.recordVaccination(payload);
+      }
+      setEditingVac(null);
       setShowVacModal(false);
       loadData();
     } catch (err: any) {
@@ -227,7 +258,7 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
   };
 
   return (
-    <div className="min-h-full lg:h-full flex flex-col overflow-y-auto overflow-x-hidden lg:overflow-hidden gap-2.5 animate-in fade-in duration-150">
+    <div className="lg:h-full flex flex-col lg:overflow-hidden gap-2.5 animate-in fade-in duration-150">
 
       {/* Toolbar */}
       <div className="shrink-0 bg-white p-3.5 rounded-[18px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-wrap items-center justify-between gap-3">
@@ -352,9 +383,9 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
       </div>
 
       {/* Table Area */}
-      <div className="flex-1 min-h-0 bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden flex flex-col">
+      <div className="lg:flex-1 lg:min-h-0 bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden flex flex-col">
         {activeTab === 'clinical' ? (
-          <div className="flex-1 min-h-0 overflow-y-auto">
+          <div className="lg:flex-1 lg:min-h-0 overflow-x-auto lg:overflow-y-auto">
             <table className="w-full text-left text-xs text-[#202923]">
               <thead className="sticky top-0 z-10 bg-[#F5F7F6] border-b border-[#E7ECE8]">
                 <tr>
@@ -402,12 +433,31 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
                         </span>
                       </td>
                       <td className="p-3 text-right">
-                        <button
-                          onClick={() => handleOpenEditCase(c)}
-                          className="px-2.5 py-1 text-[10px] font-bold text-[#124B38] bg-[#DDF5E9] hover:bg-[#124B38] hover:text-white rounded-lg cursor-pointer transition-colors"
-                        >
-                          Update
-                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            onClick={() => handleOpenEditCase(c)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold text-[#124B38] bg-[#DDF5E9] hover:bg-[#124B38] hover:text-white rounded-lg cursor-pointer transition-colors"
+                            title="Edit Health Case"
+                          >
+                            <Pencil className="w-3 h-3" /> Edit
+                          </button>
+                          <button
+                            onClick={() =>
+                              setConfirmDelete({
+                                title: 'Delete Health Case',
+                                message: 'Are you sure you want to delete this record? This action cannot be undone.',
+                                onConfirm: async () => {
+                                  await api.deleteHealthCase(c.id);
+                                  loadData();
+                                },
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-600 hover:text-white rounded-lg cursor-pointer transition-colors"
+                            title="Delete Health Case"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -416,7 +466,7 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
             </table>
           </div>
         ) : (
-          <div className="flex-1 min-h-0 overflow-y-auto">
+          <div className="lg:flex-1 lg:min-h-0 overflow-x-auto lg:overflow-y-auto">
             <table className="w-full text-left text-xs text-[#202923]">
               <thead className="sticky top-0 z-10 bg-[#F5F7F6] border-b border-[#E7ECE8]">
                 <tr>
@@ -428,12 +478,13 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
                   <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Provider</th>
                   <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Cost</th>
                   <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B]">Status</th>
+                  <th className="p-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E7ECE8]">
                 {filteredVacs.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="p-12 text-center">
+                    <td colSpan={9} className="p-12 text-center">
                       <div className="flex flex-col items-center gap-2">
                         <div className="w-10 h-10 rounded-full bg-[#F5F7F6] flex items-center justify-center">
                           <Syringe className="w-5 h-5 text-[#77827B]" />
@@ -472,6 +523,33 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
                               <CheckCircle className="w-3 h-3" /> Up-to-date
                             </span>
                           )}
+                        </td>
+                        <td className="p-3 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              onClick={() => handleOpenEditVac(v)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold text-[#124B38] bg-[#DDF5E9] hover:bg-[#124B38] hover:text-white rounded-lg cursor-pointer transition-colors"
+                              title="Edit Vaccination"
+                            >
+                              <Pencil className="w-3 h-3" /> Edit
+                            </button>
+                            <button
+                              onClick={() =>
+                                setConfirmDelete({
+                                  title: 'Delete Vaccination Record',
+                                  message: 'Are you sure you want to delete this record? This action cannot be undone.',
+                                  onConfirm: async () => {
+                                    await api.deleteVaccination(v.id);
+                                    loadData();
+                                  },
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-600 hover:text-white rounded-lg cursor-pointer transition-colors"
+                              title="Delete Vaccination"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -628,14 +706,20 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
 
       {/* Record Vaccination Modal */}
       <Modal
-        title="Record Vaccination or Deworming"
-        subtitle="Administered to animal — schedule next due date"
+        title={editingVac ? 'Edit Vaccination Record' : 'Record Vaccination or Deworming'}
+        subtitle={editingVac ? editingVac.animalId : 'Administered to animal — schedule next due date'}
         isOpen={showVacModal}
-        onClose={() => setShowVacModal(false)}
+        onClose={() => {
+          setEditingVac(null);
+          setShowVacModal(false);
+        }}
         footer={
           <>
             <button
-              onClick={() => setShowVacModal(false)}
+              onClick={() => {
+                setEditingVac(null);
+                setShowVacModal(false);
+              }}
               className="px-4 py-2.5 text-xs font-semibold text-[#77827B] hover:bg-[#F5F7F6] hover:text-[#202923] rounded-xl transition-colors cursor-pointer"
             >
               Cancel
@@ -644,7 +728,7 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
               onClick={handleSaveVaccination}
               className="px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-sm transition-colors cursor-pointer"
             >
-              Save Vaccination
+              {editingVac ? 'Update Vaccination' : 'Save Vaccination'}
             </button>
           </>
         }
@@ -757,6 +841,19 @@ export const HealthPage: React.FC<HealthPageProps> = ({ autoOpenNonce }) => {
           </div>
         </div>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmDelete)}
+        title={confirmDelete?.title || 'Delete Record'}
+        message={confirmDelete?.message || 'Are you sure?'}
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={async () => {
+          if (confirmDelete) {
+            await confirmDelete.onConfirm();
+            setConfirmDelete(null);
+          }
+        }}
+      />
     </div>
   );
 };

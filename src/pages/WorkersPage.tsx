@@ -252,7 +252,7 @@ export const WorkersPage: React.FC<WorkersPageProps> = ({ autoOpenNonce }) => {
   const activeWorkers = workers.filter(w => w.status === 'Active').length;
 
   return (
-    <div className="min-h-full lg:h-full flex flex-col space-y-3.5 animate-in fade-in duration-150 overflow-y-auto overflow-x-hidden lg:overflow-hidden">
+    <div className="lg:h-full flex flex-col space-y-3.5 animate-in fade-in duration-150 lg:overflow-hidden">
       {/* Top action toolbar */}
       <div className="bg-white rounded-[18px] p-3.5 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2 text-sm font-black text-[#202923] tracking-tight">
@@ -327,7 +327,7 @@ export const WorkersPage: React.FC<WorkersPageProps> = ({ autoOpenNonce }) => {
       </div>
 
       {/* Workers Table */}
-      <div className="flex-1 min-h-0 bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col overflow-hidden">
+      <div className="lg:flex-1 lg:min-h-0 bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col overflow-hidden">
         <div className="flex-1 overflow-y-auto">
           <table className="w-full text-left text-xs text-[#202923]">
             <thead className="bg-[#F5F7F6] text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] border-b border-[#E7ECE8] sticky top-0 z-10 shadow-2xs">

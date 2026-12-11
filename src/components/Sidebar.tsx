@@ -112,7 +112,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
         }`}
       >
         {/* Brand Header */}
-        <div className="p-4.5 border-b border-white/10 flex items-center justify-between">
+        <div
+          style={{ paddingTop: 'max(env(safe-area-inset-top, 20px), 20px)' }}
+          className="px-4.5 pb-4.5 border-b border-white/10 flex items-center justify-between"
+        >
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#1A7254] to-[#124B38] border border-[#DDF5E9]/20 flex items-center justify-center shadow-md shrink-0">
               <span className="text-white font-black text-base tracking-wider font-mono">BA</span>

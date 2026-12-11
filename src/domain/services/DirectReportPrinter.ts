@@ -317,7 +317,11 @@ export const DirectReportPrinter = {
   },
 
   // ── 2. HERD REPORT ────────────────────────────────────────────────────────
-  async printHerdReport(fromDate?: string, toDate?: string) {
+  async printHerdReport(
+    fromDate?: string,
+    toDate?: string,
+    filters?: { group?: string; milkStatus?: string }
+  ) {
     const today = new Date().toISOString().slice(0, 10);
     const start = fromDate || addDays(today, -30);
     const end = toDate || today;
@@ -329,7 +333,14 @@ export const DirectReportPrinter = {
     ]);
 
     const farmName = settings?.farmName || 'BA Dairy Farm';
-    const active = animals.filter((a: any) => a.status === 'Active');
+    const filterGroup = filters?.group && filters.group !== 'All' ? filters.group : '';
+    const filterMilk = filters?.milkStatus && filters.milkStatus !== 'All' ? filters.milkStatus : '';
+    const active = animals.filter((a: any) => {
+      if (a.status !== 'Active') return false;
+      if (filterGroup && (a.group || '').toLowerCase() !== filterGroup.toLowerCase()) return false;
+      if (filterMilk && (a.milkStatus || '').toLowerCase() !== filterMilk.toLowerCase()) return false;
+      return true;
+    });
     const milking = active.filter((a: any) => a.reproStatus === 'Milking' || a.milkStatus === 'Milking');
     const pregnant = active.filter((a: any) => a.reproStatus === 'Pregnant');
     const dry = active.filter((a: any) => a.reproStatus === 'Dry' || a.milkStatus === 'Dry');

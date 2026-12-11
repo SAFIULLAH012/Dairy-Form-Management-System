@@ -88,6 +88,15 @@ export function createAnimalRoutes(container: AppContainer): Router {
     }
   });
 
+  router.delete('/:id/timeline/:histId', async (req: Request, res: Response) => {
+    try {
+      await container.repos.animal.deleteStatusHistory?.(req.params.histId);
+      res.json({ success: true, id: req.params.histId });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
   router.post('/bulk/group', async (req: Request, res: Response) => {
     try {
       const { animalIds, newGroup, reason } = req.body;

@@ -72,6 +72,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
   const [reportToDate, setReportToDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [reportPreset, setReportPreset] = useState<'30d' | 'this_month' | 'last_month' | '90d' | 'custom'>('30d');
   const [printingReport, setPrintingReport] = useState<string | null>(null);
+  const [availableGroups, setAvailableGroups] = useState<string[]>([]);
+  const [herdReportGroup, setHerdReportGroup] = useState<string>('All');
+  const [herdReportMilkStatus, setHerdReportMilkStatus] = useState<string>('All');
 
   const todayStr = new Date().toISOString().slice(0, 10);
 
@@ -104,17 +107,19 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
       setLoading(true);
       const bounds = getDateBounds();
 
-      const [hStats, fStats, healthCases, inv] = await Promise.all([
+      const [hStats, fStats, healthCases, inv, grps] = await Promise.all([
         api.getHerdStatistics(),
         api.getFinancialReport(bounds.from, bounds.to),
         api.getHealthCases(undefined, 'Open'),
         api.getInventoryItems(),
+        api.getGroups().catch(() => ['High', 'Medium', 'Low', 'Dry']),
       ]);
 
-      setHerdStats(hStats);
-      setFinancialStats(fStats);
-      setOpenHealthCases(healthCases.length);
-      setInventoryItems(inv || []);
+      setHerdStats(hStats || null);
+      setFinancialStats(fStats || null);
+      setOpenHealthCases(Array.isArray(healthCases) ? healthCases.length : 0);
+      setInventoryItems(Array.isArray(inv) ? inv : []);
+      setAvailableGroups(Array.isArray(grps) ? grps : []);
     } catch (err) {
       console.error('Error loading dashboard data:', err);
     } finally {
@@ -124,6 +129,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
 
   useEffect(() => {
     loadData();
+  }, [dateRange, customDashboardFrom, customDashboardTo]);
+
+  useEffect(() => {
+    const onSync = () => loadData();
+    window.addEventListener('farm-sync-updated', onSync);
+    return () => window.removeEventListener('farm-sync-updated', onSync);
   }, [dateRange, customDashboardFrom, customDashboardTo]);
 
   const handleApplyReportPreset = (preset: '30d' | 'this_month' | 'last_month' | '90d' | 'custom') => {
@@ -185,7 +196,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
     setPrintingReport(type);
     try {
       if (type === 'financial') await DirectReportPrinter.printFinancialReport(reportFromDate, reportToDate);
-      else if (type === 'herd') await DirectReportPrinter.printHerdReport(reportFromDate, reportToDate);
+      else if (type === 'herd')
+        await DirectReportPrinter.printHerdReport(reportFromDate, reportToDate, {
+          group: herdReportGroup,
+          milkStatus: herdReportMilkStatus,
+        });
       else if (type === 'audit') await DirectReportPrinter.printFarmAuditReport(reportFromDate, reportToDate);
       else if (type === 'allcows') await DirectReportPrinter.printAllCowsReport(reportFromDate, reportToDate);
       else if (type === 'inventory') await DirectReportPrinter.printInventoryReport(reportFromDate, reportToDate);
@@ -199,7 +214,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
   };
 
   return (
-    <div className="h-full flex flex-col overflow-y-auto lg:overflow-hidden gap-2.5 animate-in fade-in duration-150">
+    <div className="lg:h-full flex flex-col lg:overflow-hidden gap-2.5 animate-in fade-in duration-150">
       {/* ── Top Bar: Quick Actions first on mobile + Date Filter ── */}
       <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2 bg-white px-3 py-2 rounded-[14px] border border-[#E7ECE8] shadow-2xs shrink-0">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -822,6 +837,40 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                   }}
                   className="w-full bg-white border border-[#E7ECE8] rounded-xl px-2.5 py-1.5 text-xs font-bold text-[#202923] focus:border-[#124B38] focus:outline-none"
                 />
+              </div>
+            </div>
+
+            {/* Herd Report Filters: Group & Milk Status */}
+            <div className="grid grid-cols-2 gap-2.5 mt-2.5 pt-2.5 border-t border-[#E7ECE8]">
+              <div>
+                <label className="block text-[10px] font-bold text-[#77827B] uppercase mb-1">
+                  Herd Group Filter
+                </label>
+                <select
+                  value={herdReportGroup}
+                  onChange={e => setHerdReportGroup(e.target.value)}
+                  className="w-full bg-white border border-[#E7ECE8] rounded-xl px-2.5 py-1.5 text-xs font-bold text-[#202923] focus:border-[#124B38] focus:outline-none"
+                >
+                  <option value="All">All Groups</option>
+                  {availableGroups.map(g => (
+                    <option key={g} value={g}>{g}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-[#77827B] uppercase mb-1">
+                  Milk Status Filter
+                </label>
+                <select
+                  value={herdReportMilkStatus}
+                  onChange={e => setHerdReportMilkStatus(e.target.value)}
+                  className="w-full bg-white border border-[#E7ECE8] rounded-xl px-2.5 py-1.5 text-xs font-bold text-[#202923] focus:border-[#124B38] focus:outline-none"
+                >
+                  <option value="All">All Statuses</option>
+                  <option value="Milking">Milking</option>
+                  <option value="Dry">Dry</option>
+                  <option value="Not Milking">Not Milking</option>
+                </select>
               </div>
             </div>
           </div>

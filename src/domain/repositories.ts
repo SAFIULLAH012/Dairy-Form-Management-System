@@ -11,6 +11,7 @@ import {
   MilkIndividualEntry,
   MilkDailyTotal,
   MilkIndividualDaily,
+  MilkAllocation,
   DailyEntryAudit,
   FeedTransaction,
   InventoryItem,
@@ -41,6 +42,7 @@ export interface IAnimalRepository {
   update(animal: Animal): Promise<Animal>;
   addStatusHistory(history: StatusHistory): Promise<void>;
   getStatusHistory(animalId?: string): Promise<StatusHistory[]>;
+  deleteStatusHistory?(id: string): Promise<void>;
   addIdentifier(identifier: AnimalIdentifier): Promise<void>;
   getIdentifiers(animalId: string): Promise<AnimalIdentifier[]>;
   purgeAnimalCompletely(id: string): Promise<void>;
@@ -71,10 +73,16 @@ export interface IMilkRepository {
   deleteShift?(id: string): Promise<boolean>;
   recordCorrection(record: MilkCorrectionRecord): Promise<void>;
   listCorrections(date?: string, shift?: string): Promise<MilkCorrectionRecord[]>;
+  deleteDailyTotal?(date: string): Promise<void>;
+  deleteIndividualDaily?(date: string, animalId: string): Promise<void>;
+  saveAllocation?(allocation: MilkAllocation): Promise<MilkAllocation>;
+  listAllocations?(fromDate?: string, toDate?: string): Promise<MilkAllocation[]>;
+  deleteAllocation?(date: string): Promise<void>;
 }
 
 export interface IFeedRepository {
   listTransactions(fromDate?: string, toDate?: string, group?: string): Promise<FeedTransaction[]>;
+  findTransactionById?(id: string): Promise<FeedTransaction | null>;
   createTransaction(tx: FeedTransaction): Promise<FeedTransaction>;
   deleteTransaction(id: string): Promise<void>;
 }
@@ -95,23 +103,28 @@ export interface IHealthRepository {
   findCaseById(id: string): Promise<HealthCase | null>;
   createCase(healthCase: HealthCase): Promise<HealthCase>;
   updateCase(healthCase: HealthCase): Promise<HealthCase>;
+  deleteCase?(id: string): Promise<void>;
 }
 
 export interface IVaccinationRepository {
   listRecords(filters?: { animalId?: string; status?: string; type?: string }): Promise<VaccinationRecord[]>;
   createRecord(record: VaccinationRecord): Promise<VaccinationRecord>;
   updateRecord(record: VaccinationRecord): Promise<VaccinationRecord>;
+  deleteRecord?(id: string): Promise<void>;
 }
 
 export interface IBreedingRepository {
   listRecords(animalId?: string): Promise<BreedingRecord[]>;
   createRecord(record: BreedingRecord): Promise<BreedingRecord>;
   updateRecord(record: BreedingRecord): Promise<BreedingRecord>;
+  deleteRecord?(id: string): Promise<void>;
 }
 
 export interface IGrowthRepository {
   listByAnimal(animalId?: string): Promise<GrowthMeasurement[]>;
   createMeasurement(measurement: GrowthMeasurement): Promise<GrowthMeasurement>;
+  updateMeasurement?(measurement: GrowthMeasurement): Promise<GrowthMeasurement>;
+  deleteMeasurement?(id: string): Promise<void>;
 }
 
 export interface ICustomerRepository {
@@ -124,6 +137,7 @@ export interface IDeliveryRepository {
   listInvoices(filters?: { customerId?: string; fromDate?: string; toDate?: string; status?: string }): Promise<DeliveryInvoice[]>;
   findById(id: string): Promise<DeliveryInvoice | null>;
   saveInvoice(invoice: DeliveryInvoice): Promise<DeliveryInvoice>;
+  deleteInvoice?(id: string): Promise<void>;
 }
 
 export interface IPaymentRepository {
@@ -144,8 +158,10 @@ export interface IWorkerRepository {
 
 export interface IExpenseRepository {
   listExpenses(filters?: { category?: string; fromDate?: string; toDate?: string }): Promise<ExpenseRecord[]>;
+  findExpenseById?(id: string): Promise<ExpenseRecord | null>;
   createExpense(expense: ExpenseRecord): Promise<ExpenseRecord>;
   updateExpense(expense: ExpenseRecord): Promise<ExpenseRecord>;
+  deleteExpense?(id: string): Promise<void>;
 }
 
 export interface IReminderRepository {

@@ -9,9 +9,18 @@ function getLanUrls(port: number): string[] {
   const nets = os.networkInterfaces();
   for (const name of Object.keys(nets)) {
     const lower = name.toLowerCase();
-    const isVirtual = lower.includes('vethernet') || lower.includes('virtualbox') || lower.includes('vmware') || lower.includes('wsl');
+    const isVirtual =
+      lower.includes('vethernet') ||
+      lower.includes('virtualbox') ||
+      lower.includes('vmware') ||
+      lower.includes('wsl') ||
+      lower.includes('tailscale') ||
+      lower.includes('zerotier') ||
+      lower.includes('hamachi') ||
+      lower.includes('docker') ||
+      lower.includes('bluetooth');
     for (const net of nets[name] || []) {
-      if (net.family === 'IPv4' && !net.internal) {
+      if (net.family === 'IPv4' && !net.internal && !net.address.startsWith('169.254.')) {
         const url = `http://${net.address}:${port}`;
         if (!isVirtual && (lower.includes('wi-fi') || lower.includes('wlan') || lower.includes('wireless'))) {
           preferred.unshift(url);
@@ -43,6 +52,26 @@ export function createSyncRoutes(container: AppContainer): Router {
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
+  });
+
+  // Real-Time Server-Sent Events (SSE) stream for 2-second live sync across Wi-Fi peers
+  router.get('/events', (req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+    let lastVersion = getLastLocalDbMutationAt();
+    res.write(`data: ${JSON.stringify({ dataVersion: lastVersion })}\n\n`);
+    const timer = setInterval(() => {
+      const currentVersion = getLastLocalDbMutationAt();
+      if (currentVersion !== lastVersion) {
+        lastVersion = currentVersion;
+        res.write(`data: ${JSON.stringify({ dataVersion: currentVersion })}\n\n`);
+      }
+    }, 1500);
+    req.on('close', () => {
+      clearInterval(timer);
+    });
   });
 
   router.put('/config', (req: Request, res: Response) => {

@@ -27,6 +27,35 @@ export function createFinanceRoutes(container: AppContainer): Router {
     }
   });
 
+  router.put('/expenses/:id', async (req: Request, res: Response) => {
+    try {
+      const id = req.params.id as string;
+      const existing = expenseRepo.findExpenseById ? await expenseRepo.findExpenseById(id) : null;
+      if (!existing) return res.status(404).json({ error: 'Expense not found' });
+      const updated = await expenseRepo.updateExpense({
+        ...existing,
+        ...req.body,
+        id,
+        amount: req.body.amount != null ? Number(req.body.amount) : existing.amount,
+      });
+      res.json(updated);
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  router.delete('/expenses/:id', async (req: Request, res: Response) => {
+    try {
+      const id = req.params.id as string;
+      if (expenseRepo.deleteExpense) {
+        await expenseRepo.deleteExpense(id);
+      }
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
   return router;
 }
 

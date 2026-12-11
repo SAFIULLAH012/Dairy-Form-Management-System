@@ -39,6 +39,32 @@ export function createFeedRoutes(container: AppContainer): Router {
     }
   });
 
+  router.put('/transactions/:id', async (req: Request, res: Response) => {
+    try {
+      const id = req.params.id as string;
+      const group = req.body.group;
+      let cowCount = req.body.cowCount;
+      if (group && cowCount == null) {
+        const animals = await animalRepo.listAll({ status: 'Active', group });
+        cowCount = animals.length;
+      }
+      const updated = await feedInventoryService.updateFeedConsumption(id, { ...req.body, cowCount });
+      res.json(updated);
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  router.delete('/transactions/:id', async (req: Request, res: Response) => {
+    try {
+      const id = req.params.id as string;
+      await feedInventoryService.deleteFeedConsumption(id);
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
   return router;
 }
 

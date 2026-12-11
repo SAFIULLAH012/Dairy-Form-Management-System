@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/api.ts';
 import { Modal } from '../components/Modal.tsx';
-import { Wheat, Plus, Calculator, Users, Package, AlertTriangle, CheckCircle, Scale, Coins, Calendar, Printer } from 'lucide-react';
+import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
+import { Wheat, Plus, Calculator, Users, Package, AlertTriangle, CheckCircle, Scale, Coins, Calendar, Printer, Pencil, Trash2 } from 'lucide-react';
 import { maundToKg, calculateFeedCost } from '../domain/calculations.ts';
 import { DirectReportPrinter } from '../domain/services/DirectReportPrinter.ts';
 
@@ -18,6 +19,8 @@ export const FeedPage: React.FC<FeedPageProps> = ({ autoOpenNonce }) => {
   const [fromDate, setFromDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [toDate, setToDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [showAddModal, setShowAddModal] = useState(false);
+  const [editingFeed, setEditingFeed] = useState<any | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{ title: string; message: string; onConfirm: () => Promise<void> } | null>(null);
   const [cowCountInGroup, setCowCountInGroup] = useState<number>(0);
 
   // Form state
@@ -61,7 +64,48 @@ export const FeedPage: React.FC<FeedPageProps> = ({ autoOpenNonce }) => {
     }
   };
 
+  const loadLastFeedForGroup = async (group: string) => {
+    try {
+      const history = await api.getFeedTransactions(undefined, undefined, group);
+      if (Array.isArray(history) && history.length > 0) {
+        const sorted = [...history].sort((a, b) =>
+          (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || '')
+        );
+        const last = sorted[0];
+        setFeedForm(prev => {
+          if (prev.group !== group) return prev;
+          return {
+            ...prev,
+            feedType: last.feedType || prev.feedType,
+            maund: last.maund != null ? String(last.maund) : '',
+            pricePerKg: last.pricePerKg != null ? String(last.pricePerKg) : prev.pricePerKg,
+            supplier: last.supplier || '',
+            notes: last.notes || '',
+          };
+        });
+      } else {
+        setFeedForm(prev => {
+          if (prev.group !== group) return prev;
+          return {
+            ...prev,
+            maund: '',
+            supplier: '',
+            notes: '',
+          };
+        });
+      }
+    } catch {
+      // ignore fetch error
+    }
+  };
+
   useEffect(() => { loadData(); }, [groupFilter, fromDate, toDate]);
+
+  useEffect(() => {
+    const onSync = () => loadData();
+    window.addEventListener('farm-sync-updated', onSync);
+    return () => window.removeEventListener('farm-sync-updated', onSync);
+  }, [groupFilter, fromDate, toDate]);
 
   useEffect(() => {
     if (autoOpenNonce) {
@@ -72,8 +116,11 @@ export const FeedPage: React.FC<FeedPageProps> = ({ autoOpenNonce }) => {
   useEffect(() => {
     if (showAddModal && feedForm.group) {
       loadCowCount(feedForm.group);
+      if (!editingFeed) {
+        loadLastFeedForGroup(feedForm.group);
+      }
     }
-  }, [showAddModal, feedForm.group]);
+  }, [showAddModal, feedForm.group, editingFeed]);
 
   // Auto-match inventory item and fill price when feedType changes
   useEffect(() => {
@@ -99,6 +146,20 @@ export const FeedPage: React.FC<FeedPageProps> = ({ autoOpenNonce }) => {
   const perCowKg        = perCowMaund * 40;
   const perCowCost      = perCowKg * priceNum;
 
+  const handleOpenEditFeed = (log: any) => {
+    setEditingFeed(log);
+    setFeedForm({
+      date: log.date || new Date().toISOString().slice(0, 10),
+      group: log.group || groups[0] || 'High',
+      feedType: log.feedType || '',
+      maund: log.maund != null ? String(log.maund) : '',
+      pricePerKg: log.pricePerKg != null ? String(log.pricePerKg) : '',
+      supplier: log.supplier || '',
+      notes: log.notes || '',
+    });
+    setShowAddModal(true);
+  };
+
   const handleSaveFeed = async () => {
     if (!feedForm.feedType.trim()) { alert('Please select or enter a Feed Type.'); return; }
     const today = new Date().toISOString().slice(0, 10);
@@ -116,12 +177,19 @@ export const FeedPage: React.FC<FeedPageProps> = ({ autoOpenNonce }) => {
       supplier: feedForm.supplier,
       notes: feedForm.notes,
     };
+    const wasEditing = editingFeed;
+    setEditingFeed(null);
     setShowAddModal(false);
     try {
-      await api.recordFeed(payload);
-      loadData();
+      if (wasEditing) {
+        await api.updateFeedTransaction(wasEditing.id, payload);
+      } else {
+        await api.recordFeed(payload);
+      }
+      await loadData();
+      window.dispatchEvent(new CustomEvent('farm-sync-updated'));
     } catch (err: any) {
-      alert(err.message || 'Error recording feed');
+      alert(err.message || 'Error saving feed record');
     }
   };
 
@@ -138,7 +206,7 @@ export const FeedPage: React.FC<FeedPageProps> = ({ autoOpenNonce }) => {
   const totalCostAll = feedLogs.reduce((s, l) => s + (l.totalCost || 0), 0);
 
   return (
-    <div className="min-h-full lg:h-full flex flex-col space-y-3.5 animate-in fade-in duration-150 overflow-y-auto overflow-x-hidden lg:overflow-hidden">
+    <div className="lg:h-full flex flex-col space-y-3.5 animate-in fade-in duration-150 lg:overflow-hidden">
       {/* Toolbar */}
       <div className="bg-white rounded-[18px] p-3.5 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex flex-wrap items-center gap-2.5">
@@ -251,7 +319,7 @@ export const FeedPage: React.FC<FeedPageProps> = ({ autoOpenNonce }) => {
       </div>
 
       {/* Feed Log — grouped by date */}
-      <div className="flex-1 min-h-0 overflow-y-auto space-y-3.5 pr-0.5">
+      <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto space-y-3.5 pr-0.5">
         {loading ? (
           <div className="p-12 text-center text-[#77827B] text-xs bg-white rounded-[20px] border border-[#E7ECE8]">Loading feed records...</div>
         ) : sortedDates.length === 0 ? (
@@ -293,6 +361,7 @@ export const FeedPage: React.FC<FeedPageProps> = ({ autoOpenNonce }) => {
                         <th className="px-4 py-2">Total Cost</th>
                         <th className="px-4 py-2">Daily Per Cow</th>
                         <th className="px-4 py-2">Supplier / Batch</th>
+                        <th className="px-4 py-2 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#E7ECE8]">
@@ -317,6 +386,34 @@ export const FeedPage: React.FC<FeedPageProps> = ({ autoOpenNonce }) => {
                             ) : <span className="text-[#77827B]">—</span>}
                           </td>
                           <td className="px-4 py-2.5 text-[#77827B] text-xs">{log.supplier || '—'}</td>
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                onClick={() => handleOpenEditFeed(log)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold text-[#124B38] bg-[#DDF5E9] hover:bg-[#124B38] hover:text-white rounded-lg cursor-pointer transition-colors"
+                                title="Edit Feed Entry"
+                              >
+                                <Pencil className="w-3 h-3" /> Edit
+                              </button>
+                              <button
+                                onClick={() =>
+                                  setConfirmDelete({
+                                    title: 'Delete Feed Entry',
+                                    message: 'Are you sure you want to delete this record? Linked inventory stock will be restored and daily totals recalculated.',
+                                    onConfirm: async () => {
+                                      await api.deleteFeedTransaction(log.id);
+                                      await loadData();
+                                      window.dispatchEvent(new CustomEvent('farm-sync-updated'));
+                                    },
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-600 hover:text-white rounded-lg cursor-pointer transition-colors"
+                                title="Delete Feed Entry"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -328,21 +425,32 @@ export const FeedPage: React.FC<FeedPageProps> = ({ autoOpenNonce }) => {
         )}
       </div>
 
-      {/* Add Feed Modal */}
+      {/* Add / Edit Feed Modal */}
       <Modal
-        title="Record Feed Consumption"
-        subtitle="Distribute daily ration to herd groups with automated cost & per-cow share calculation"
+        title={editingFeed ? 'Update Feed Entry' : 'Record Feed Consumption'}
+        subtitle={editingFeed ? `${editingFeed.group} Group • ${editingFeed.date}` : 'Distribute daily ration to herd groups with automated cost & per-cow share calculation'}
         isOpen={showAddModal}
-        onClose={() => setShowAddModal(false)}
+        onClose={() => {
+          setEditingFeed(null);
+          setShowAddModal(false);
+        }}
         maxWidth="md"
         footer={
           <>
-            <button onClick={() => setShowAddModal(false)} className="px-4 py-2.5 text-xs font-bold text-[#77827B] hover:text-[#202923] hover:bg-[#E7ECE8] rounded-xl transition-colors cursor-pointer">Cancel</button>
-            <button onClick={handleSaveFeed} className="px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-xs transition-colors cursor-pointer">Save Feed Record</button>
+            <button onClick={() => { setEditingFeed(null); setShowAddModal(false); }} className="px-4 py-2.5 text-xs font-bold text-[#77827B] hover:text-[#202923] hover:bg-[#E7ECE8] rounded-xl transition-colors cursor-pointer">Cancel</button>
+            <button onClick={handleSaveFeed} className="px-5 py-2.5 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-xs transition-colors cursor-pointer">{editingFeed ? 'Update Feed Record' : 'Save Feed Record'}</button>
           </>
         }
       >
-        <div className="space-y-4 text-xs">
+        <div
+          className="space-y-4 text-xs"
+          onKeyDown={e => {
+            if (e.key === 'Enter' && (e.target as HTMLElement)?.tagName === 'INPUT') {
+              e.preventDefault();
+              handleSaveFeed();
+            }
+          }}
+        >
           {/* Date + Group */}
           <div className="grid grid-cols-2 gap-3.5">
             <div>
@@ -512,6 +620,19 @@ export const FeedPage: React.FC<FeedPageProps> = ({ autoOpenNonce }) => {
           </div>
         </div>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmDelete)}
+        title={confirmDelete?.title || 'Delete Feed Entry'}
+        message={confirmDelete?.message || 'Are you sure?'}
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={async () => {
+          if (confirmDelete) {
+            await confirmDelete.onConfirm();
+            setConfirmDelete(null);
+          }
+        }}
+      />
     </div>
   );
 };

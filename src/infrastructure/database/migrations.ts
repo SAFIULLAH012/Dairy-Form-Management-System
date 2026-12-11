@@ -692,6 +692,63 @@ export const migrations: Migration[] = [
       console.log('[Migration 010] Created sync_meta, sync_conflicts, and sync_logs tables.');
     },
   },
+  {
+    version: 11,
+    name: '011_lactation_and_breeding_company',
+    up: (db: IDatabaseAdapter) => {
+      try {
+        db.exec('ALTER TABLE animals ADD COLUMN lactation_number INTEGER DEFAULT 1;');
+      } catch {
+        // Column already exists
+      }
+      try {
+        db.exec('ALTER TABLE breeding_records ADD COLUMN company_name TEXT;');
+      } catch {
+        // Column already exists
+      }
+      console.log('[Migration 011] Added lactation_number to animals and company_name to breeding_records.');
+    },
+  },
+  {
+    version: 12,
+    name: '012_milk_allocations_breeding_lifecycle_sync_deletions',
+    up: (db: IDatabaseAdapter) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS milk_allocations (
+          id TEXT PRIMARY KEY,
+          date TEXT NOT NULL UNIQUE,
+          calf_litres REAL NOT NULL DEFAULT 0,
+          farm_use_litres REAL NOT NULL DEFAULT 0,
+          notes TEXT,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS sync_deletions (
+          id TEXT PRIMARY KEY,
+          entity_type TEXT NOT NULL,
+          entity_id TEXT NOT NULL,
+          deleted_at TEXT NOT NULL
+        );
+      `);
+      try {
+        db.exec('ALTER TABLE breeding_records ADD COLUMN repeat_count INTEGER DEFAULT 0;');
+      } catch {}
+      try {
+        db.exec('ALTER TABLE breeding_records ADD COLUMN expected_check_date TEXT;');
+      } catch {}
+      console.log('[Migration 012] Added milk_allocations, sync_deletions, repeat_count & expected_check_date.');
+    },
+  },
+  {
+    version: 13,
+    name: '013_animal_semen_name',
+    up: (db: IDatabaseAdapter) => {
+      try {
+        db.exec('ALTER TABLE animals ADD COLUMN semen_name TEXT;');
+      } catch {}
+      console.log('[Migration 013] Added semen_name to animals.');
+    },
+  },
 ];
 export class MigrationRunner {
   static runMigrations(db: IDatabaseAdapter): void {

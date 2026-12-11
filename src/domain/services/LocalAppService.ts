@@ -231,6 +231,12 @@ export class LocalAppService {
     return this.animalService.getTimeline(id);
   }
 
+  async deleteStatusHistory(histId: string) {
+    await this.ensureInit();
+    await this.animalRepo.deleteStatusHistory?.(histId);
+    return { success: true };
+  }
+
   async bulkUpdateGroup(animalIds: string[], newGroup: string, reason?: string) {
     await this.ensureInit();
     return this.animalService.bulkUpdateGroup(animalIds, newGroup, reason);
@@ -292,6 +298,41 @@ export class LocalAppService {
       notes: data.notes ?? existing?.notes,
       updatedAt: new Date().toISOString(),
     });
+  }
+
+  async deleteDailyMilk(date: string) {
+    await this.ensureInit();
+    await this.milkRepo.deleteDailyTotal?.(date);
+    return { success: true };
+  }
+
+  async deleteIndividualDailyMilk(date: string, animalId: string) {
+    await this.ensureInit();
+    await this.milkRepo.deleteIndividualDaily?.(date, animalId);
+    return { success: true };
+  }
+
+  async getMilkAllocations(fromDate?: string, toDate?: string) {
+    await this.ensureInit();
+    return (await this.milkRepo.listAllocations?.(fromDate, toDate)) || [];
+  }
+
+  async saveMilkAllocation(data: { date: string; calfLitres: number; farmUseLitres: number; notes?: string }) {
+    await this.ensureInit();
+    return this.milkRepo.saveAllocation?.({
+      id: `ALLOC_${data.date}`,
+      date: data.date,
+      calfLitres: Number(data.calfLitres || 0),
+      farmUseLitres: Number(data.farmUseLitres || 0),
+      notes: data.notes,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  async deleteMilkAllocation(date: string) {
+    await this.ensureInit();
+    await this.milkRepo.deleteAllocation?.(date);
+    return { success: true };
   }
 
   async updateIndividualDailyMilk(
@@ -393,7 +434,27 @@ export class LocalAppService {
 
   async recordFeed(data: any) {
     await this.ensureInit();
-    return this.feedService.recordFeedConsumption(data);
+    let cowCount = data.cowCount;
+    if (data.group && cowCount == null) {
+      const animals = await this.animalRepo.listAll({ status: 'Active', group: data.group });
+      cowCount = animals.length;
+    }
+    return this.feedService.recordFeedConsumption({ ...data, cowCount });
+  }
+
+  async updateFeedTransaction(id: string, data: any) {
+    await this.ensureInit();
+    let cowCount = data.cowCount;
+    if (data.group && cowCount == null) {
+      const animals = await this.animalRepo.listAll({ status: 'Active', group: data.group });
+      cowCount = animals.length;
+    }
+    return this.feedService.updateFeedConsumption(id, { ...data, cowCount });
+  }
+
+  async deleteFeedTransaction(id: string) {
+    await this.ensureInit();
+    return this.feedService.deleteFeedConsumption(id);
   }
 
   async getInventoryItems() {
@@ -448,6 +509,12 @@ export class LocalAppService {
     return this.healthBreedingService.updateHealthCase(id, data);
   }
 
+  async deleteHealthCase(id: string) {
+    await this.ensureInit();
+    await this.healthRepo.deleteCase?.(id);
+    return { success: true };
+  }
+
   async getVaccinations(animalId?: string) {
     await this.ensureInit();
     return this.vaccineRepo.listRecords({ animalId });
@@ -456,6 +523,19 @@ export class LocalAppService {
   async recordVaccination(data: any) {
     await this.ensureInit();
     return this.healthBreedingService.recordVaccination(data);
+  }
+
+  async updateVaccination(id: string, data: any) {
+    await this.ensureInit();
+    const existing = (await this.vaccineRepo.listRecords()).find(v => v.id === id);
+    if (!existing) throw new Error('Vaccination record not found');
+    return this.vaccineRepo.updateRecord({ ...existing, ...data, id });
+  }
+
+  async deleteVaccination(id: string) {
+    await this.ensureInit();
+    await this.vaccineRepo.deleteRecord?.(id);
+    return { success: true };
   }
 
   // --- BREEDING & CALVING ---
@@ -476,6 +556,12 @@ export class LocalAppService {
     return this.breedingRepo.updateRecord({ ...existing, ...data, id });
   }
 
+  async deleteBreedingRecord(id: string) {
+    await this.ensureInit();
+    await this.breedingRepo.deleteRecord?.(id);
+    return { success: true };
+  }
+
   async recordCalving(data: any) {
     await this.ensureInit();
     return this.healthBreedingService.recordCalvingWorkflow(data);
@@ -489,6 +575,19 @@ export class LocalAppService {
   async recordGrowth(animalId: string, data: any) {
     await this.ensureInit();
     return this.healthBreedingService.recordGrowthMeasurement({ animalId, ...data });
+  }
+
+  async updateGrowth(id: string, data: any) {
+    await this.ensureInit();
+    const existing = (await this.growthRepo.listByAnimal()).find(g => g.id === id);
+    if (!existing) throw new Error('Growth record not found');
+    return this.growthRepo.updateMeasurement?.({ ...existing, ...data, id });
+  }
+
+  async deleteGrowth(id: string) {
+    await this.ensureInit();
+    await this.growthRepo.deleteMeasurement?.(id);
+    return { success: true };
   }
 
   // --- CUSTOMERS & INVOICES ---
@@ -542,6 +641,36 @@ export class LocalAppService {
     return this.paymentRepo.listAll();
   }
 
+  async updateDelivery(id: string, data: any) {
+    await this.ensureInit();
+    const existing = await this.deliveryRepo.findById(id);
+    if (!existing) throw new Error('Invoice not found');
+    const litres = data.litres != null ? Number(data.litres) : existing.litres;
+    const ratePerL = data.ratePerL != null ? Number(data.ratePerL) : existing.ratePerL;
+    const totalAmount = data.totalAmount != null ? Number(data.totalAmount) : Math.round(litres * ratePerL * 100) / 100;
+    const paidAmount = data.paidAmount != null ? Number(data.paidAmount) : existing.paidAmount;
+    const remainingBalance = Math.max(0, Math.round((totalAmount - paidAmount) * 100) / 100);
+    const status = remainingBalance <= 0 ? 'Paid' : paidAmount > 0 ? 'Partially Paid' : 'Pending';
+    return this.deliveryRepo.saveInvoice({
+      ...existing,
+      ...data,
+      id,
+      litres,
+      ratePerL,
+      totalAmount,
+      paidAmount,
+      remainingBalance,
+      status,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  async deleteDelivery(id: string) {
+    await this.ensureInit();
+    await this.deliveryRepo.deleteInvoice?.(id);
+    return { success: true };
+  }
+
   // --- WORKERS & EXPENSES ---
   async getWorkers() {
     await this.ensureInit();
@@ -586,6 +715,26 @@ export class LocalAppService {
   async recordExpense(data: any) {
     await this.ensureInit();
     return this.salesService.recordExpense(data);
+  }
+
+  async updateExpense(id: string, data: any) {
+    await this.ensureInit();
+    const existing = this.expenseRepo.findExpenseById ? await this.expenseRepo.findExpenseById(id) : null;
+    if (!existing) throw new Error(`Expense ${id} not found.`);
+    return this.expenseRepo.updateExpense({
+      ...existing,
+      ...data,
+      id,
+      amount: data.amount != null ? Number(data.amount) : existing.amount,
+    });
+  }
+
+  async deleteExpense(id: string) {
+    await this.ensureInit();
+    if (this.expenseRepo.deleteExpense) {
+      await this.expenseRepo.deleteExpense(id);
+    }
+    return { success: true };
   }
 
   // --- REMINDERS & NOTIFICATIONS ---
@@ -829,18 +978,26 @@ export class LocalAppService {
             reminders: [],
           },
         };
-    const res = await fetch(`${activeUrl}/api/sync/exchange`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        pin: pin.trim(),
-        deviceId: identity.deviceId,
-        peerName: identity.deviceName,
-        peerUrl: activeUrl,
-        payload: localPayload,
-        since: since || undefined,
-      }),
-    });
+    const exCtrl = new AbortController();
+    const exTid = setTimeout(() => exCtrl.abort(), 15000);
+    let res: Response;
+    try {
+      res = await fetch(`${activeUrl}/api/sync/exchange`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          pin: pin.trim(),
+          deviceId: identity.deviceId,
+          peerName: identity.deviceName,
+          peerUrl: activeUrl,
+          payload: localPayload,
+          since: since || undefined,
+        }),
+        signal: exCtrl.signal,
+      });
+    } finally {
+      clearTimeout(exTid);
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       throw new Error(data.error || `Sync failed (HTTP ${res.status})`);

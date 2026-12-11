@@ -2,8 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { api } from '../api/api.ts';
 import { Modal } from './Modal.tsx';
 import { AnimalSearchInput } from './AnimalSearchInput.tsx';
+import { QuickAddMilkModal } from './QuickAddMilkModal.tsx';
 import { calculateSnfFromLrAndFat, calculateMilkPrice } from '../domain/calculations.ts';
-import { X, CheckCircle, AlertTriangle, ArrowLeft, Droplets, Sparkles, AlertCircle } from 'lucide-react';
+import { X, CheckCircle, AlertTriangle, ArrowLeft, Droplets, Sparkles, AlertCircle, Zap } from 'lucide-react';
 
 interface CowDraftEntry {
   litres: number | '';
@@ -47,6 +48,7 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
   const [quickSearchCowId, setQuickSearchCowId] = useState<string>('');
   const [shiftFatPercent, setShiftFatPercent] = useState<string>('');
   const [shiftLr, setShiftLr] = useState<string>('');
+  const [showQuickAdd, setShowQuickAdd] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -215,10 +217,6 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
     const lrVal = shiftLr !== '' ? Number(shiftLr) : undefined;
     const hasQuality = shiftFatPercent !== '' || shiftLr !== '';
     const snfVal = hasQuality ? calculateSnfFromLrAndFat(lrVal || 0, fatVal || 0, settings) : undefined;
-    const priceResult = calculateMilkPrice(
-      { fat: fatVal || 0, lr: lrVal || 0, snf: snfVal || 0, liters: Number(metrics.totalLitres) || 0 },
-      settings
-    );
 
     // Close immediately for instant UI response; save & refresh in background
     onClose();
@@ -230,9 +228,7 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
         entries,
         fatVal,
         snfVal,
-        lrVal,
-        priceResult.ratePerLiter,
-        priceResult.totalAmount
+        lrVal
       );
       onSuccess();
     } catch (err: any) {
@@ -249,11 +245,14 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#F5F7F6] overflow-hidden animate-in fade-in duration-150">
       {/* Top Header */}
-      <div className="flex items-center justify-between gap-2 px-3 sm:px-5 py-2.5 bg-gradient-to-r from-[#0C382B] to-[#124B38] text-white shrink-0 border-b border-[#1A7254] shadow-md">
+      <div
+        style={{ paddingTop: 'max(env(safe-area-inset-top, 20px), 20px)' }}
+        className="flex items-center justify-between gap-2 px-3 sm:px-5 pb-2.5 bg-gradient-to-r from-[#0C382B] to-[#124B38] text-white shrink-0 border-b border-[#1A7254] shadow-md"
+      >
         <div className="flex items-center gap-2 min-w-0">
           <button
             onClick={onClose}
-            className="p-1.5 text-[#DDF5E9] hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer shrink-0"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#DDF5E9] hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
@@ -262,8 +261,17 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
           </h2>
         </div>
 
-        {/* Date and Shift controls */}
+        {/* Date, Shift and Quick Add controls */}
         <div className="flex items-center gap-1.5 text-xs shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowQuickAdd(true)}
+            className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#E9A23B] hover:bg-[#d8922d] text-white rounded-xl text-[11px] font-extrabold shadow-xs cursor-pointer transition-colors"
+            title="Quick Add all cows for Morning, Afternoon & Evening"
+          >
+            <Zap className="w-3.5 h-3.5" />
+            <span>Quick Add</span>
+          </button>
           <input
             type="date"
             value={date}
@@ -512,7 +520,15 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
           </>
         }
       >
-        <div className="space-y-4 text-xs">
+        <div
+          className="space-y-4 text-xs"
+          onKeyDown={e => {
+            if (e.key === 'Enter' && (e.target as HTMLElement)?.tagName === 'INPUT') {
+              e.preventDefault();
+              handleSaveCowEntry();
+            }
+          }}
+        >
           <div className="p-3 bg-[#F5F7F6] rounded-[16px] border border-[#E7ECE8] flex items-center justify-between">
             <span className="font-extrabold text-[#202923] text-sm">Animal: {selectedCowId}</span>
             <span className="text-xs font-bold text-[#77827B]">
@@ -585,6 +601,16 @@ export const IndividualMilkModal: React.FC<IndividualMilkModalProps> = ({
           </div>
         </div>
       </Modal>
+      {/* Quick Add Bulk Milk Modal */}
+      <QuickAddMilkModal
+        isOpen={showQuickAdd}
+        initialDate={date}
+        onClose={() => setShowQuickAdd(false)}
+        onSuccess={() => {
+          loadInitialData();
+          onSuccess();
+        }}
+      />
     </div>
   );
 };

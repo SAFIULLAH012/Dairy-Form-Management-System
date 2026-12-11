@@ -67,6 +67,12 @@ export const RemindersPage: React.FC<RemindersPageProps> = ({ onNavigateToModule
   }, [statusFilter]);
 
   useEffect(() => {
+    const onSync = () => loadData();
+    window.addEventListener('farm-sync-updated', onSync);
+    return () => window.removeEventListener('farm-sync-updated', onSync);
+  }, [statusFilter]);
+
+  useEffect(() => {
     if (autoOpenNonce) {
       setShowAddModal(true);
     }
@@ -88,11 +94,13 @@ export const RemindersPage: React.FC<RemindersPageProps> = ({ onNavigateToModule
 
   const handleCompleteTask = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
+    setTasks(prev => prev.filter(t => t.id !== id));
     try {
-      await api.completeTask(id);
+      await api.deleteTask(id);
       loadData();
     } catch (err: any) {
       alert(err.message || 'Error completing task');
+      loadData();
     }
   };
 
@@ -115,7 +123,7 @@ export const RemindersPage: React.FC<RemindersPageProps> = ({ onNavigateToModule
   const inputCls = 'w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38]/20 outline-none text-xs text-[#202923]';
 
   return (
-    <div className="min-h-full lg:h-full flex flex-col overflow-y-auto overflow-x-hidden lg:overflow-hidden gap-2.5 animate-in fade-in duration-150">
+    <div className="lg:h-full flex flex-col lg:overflow-hidden gap-2.5 animate-in fade-in duration-150">
       {/* Toolbar */}
       <div className="shrink-0 bg-white p-3 rounded-[18px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-2.5">
         <div className="flex items-center justify-between gap-2">
@@ -216,8 +224,8 @@ export const RemindersPage: React.FC<RemindersPageProps> = ({ onNavigateToModule
 
       {/* Info Banner */}
       {/* Table */}
-      <div className="flex-1 min-h-0 bg-white rounded-[20px] border border-[#E7ECE8] overflow-hidden flex flex-col shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
-        <div className="flex-1 min-h-0 overflow-y-auto">
+      <div className="lg:flex-1 lg:min-h-0 bg-white rounded-[20px] border border-[#E7ECE8] overflow-hidden flex flex-col shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+        <div className="lg:flex-1 lg:min-h-0 overflow-x-auto lg:overflow-y-auto">
           <table className="w-full text-left text-xs text-[#202923]">
             <thead className="sticky top-0 z-10 bg-[#F5F7F6] border-b border-[#E7ECE8]">
               <tr>

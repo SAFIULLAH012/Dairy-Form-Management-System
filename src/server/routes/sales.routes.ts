@@ -57,6 +57,43 @@ export function createSalesRoutes(container: AppContainer): Router {
     }
   });
 
+  router.put('/deliveries/:id', async (req: Request, res: Response) => {
+    try {
+      const existing = await deliveryRepo.findById(req.params.id);
+      if (!existing) return res.status(404).json({ error: 'Invoice not found' });
+      const litres = req.body.litres != null ? Number(req.body.litres) : existing.litres;
+      const ratePerL = req.body.ratePerL != null ? Number(req.body.ratePerL) : existing.ratePerL;
+      const totalAmount = req.body.totalAmount != null ? Number(req.body.totalAmount) : Math.round(litres * ratePerL * 100) / 100;
+      const paidAmount = req.body.paidAmount != null ? Number(req.body.paidAmount) : existing.paidAmount;
+      const remainingBalance = Math.max(0, Math.round((totalAmount - paidAmount) * 100) / 100);
+      const status = remainingBalance <= 0 ? 'Paid' : paidAmount > 0 ? 'Partially Paid' : 'Pending';
+      const updated = await deliveryRepo.saveInvoice({
+        ...existing,
+        ...req.body,
+        id: req.params.id,
+        litres,
+        ratePerL,
+        totalAmount,
+        paidAmount,
+        remainingBalance,
+        status,
+        updatedAt: new Date().toISOString(),
+      });
+      res.json(updated);
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  router.delete('/deliveries/:id', async (req: Request, res: Response) => {
+    try {
+      await deliveryRepo.deleteInvoice?.(req.params.id);
+      res.json({ success: true, id: req.params.id });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
   router.post('/deliveries/:id/pay', async (req: Request, res: Response) => {
     try {
       const payment = await salesInvoiceService.recordPayment({

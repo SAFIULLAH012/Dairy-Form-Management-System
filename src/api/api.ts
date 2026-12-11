@@ -135,6 +135,16 @@ export const api = {
     }
   },
 
+  async deleteStatusHistory(animalId: string, histId: string) {
+    try {
+      return await fetchJson<any>(`/api/animals/${encodeURIComponent(animalId)}/timeline/${encodeURIComponent(histId)}`, {
+        method: 'DELETE',
+      });
+    } catch {
+      return getLocalApp().deleteStatusHistory(histId);
+    }
+  },
+
   async bulkUpdateGroup(animalIds: string[], newGroup: string, reason?: string) {
     try {
       return await fetchJson<any>('/api/animals/bulk/group', {
@@ -219,6 +229,58 @@ export const api = {
       });
     } catch {
       return getLocalApp().updateDailyMilk(date, data);
+    }
+  },
+
+  async deleteDailyMilk(date: string) {
+    try {
+      return await fetchJson<any>(`/api/milk/daily/${encodeURIComponent(date)}`, {
+        method: 'DELETE',
+      });
+    } catch {
+      return getLocalApp().deleteDailyMilk(date);
+    }
+  },
+
+  async deleteIndividualDailyMilk(date: string, animalId: string) {
+    try {
+      return await fetchJson<any>(`/api/milk/individual-daily?date=${encodeURIComponent(date)}&animalId=${encodeURIComponent(animalId)}`, {
+        method: 'DELETE',
+      });
+    } catch {
+      return getLocalApp().deleteIndividualDailyMilk(date, animalId);
+    }
+  },
+
+  async getMilkAllocations(fromDate?: string, toDate?: string) {
+    const q = new URLSearchParams();
+    if (fromDate) q.append('fromDate', fromDate);
+    if (toDate) q.append('toDate', toDate);
+    try {
+      return await fetchJson<any[]>(`/api/milk/allocations?${q.toString()}`);
+    } catch {
+      return getLocalApp().getMilkAllocations(fromDate, toDate);
+    }
+  },
+
+  async saveMilkAllocation(data: { date: string; calfLitres: number; farmUseLitres: number; notes?: string }) {
+    try {
+      return await fetchJson<any>('/api/milk/allocations', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      });
+    } catch {
+      return getLocalApp().saveMilkAllocation(data);
+    }
+  },
+
+  async deleteMilkAllocation(date: string) {
+    try {
+      return await fetchJson<any>(`/api/milk/allocations/${encodeURIComponent(date)}`, {
+        method: 'DELETE',
+      });
+    } catch {
+      return getLocalApp().deleteMilkAllocation(date);
     }
   },
 
@@ -358,6 +420,27 @@ export const api = {
     }
   },
 
+  async updateFeedTransaction(id: string, data: any) {
+    try {
+      return await fetchJson<any>(`/api/feed/transactions/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      });
+    } catch {
+      return getLocalApp().updateFeedTransaction(id, data);
+    }
+  },
+
+  async deleteFeedTransaction(id: string) {
+    try {
+      return await fetchJson<any>(`/api/feed/transactions/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+    } catch {
+      return getLocalApp().deleteFeedTransaction(id);
+    }
+  },
+
   async getInventoryItems() {
     try {
       return await fetchJson<any[]>('/api/inventory/items');
@@ -466,6 +549,16 @@ export const api = {
     }
   },
 
+  async deleteHealthCase(id: string) {
+    try {
+      return await fetchJson<any>(`/api/health/cases/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+    } catch {
+      return getLocalApp().deleteHealthCase(id);
+    }
+  },
+
   async getVaccinations(animalId?: string) {
     try {
       return await fetchJson<any[]>(`/api/vaccinations${animalId ? `?animalId=${animalId}` : ''}`);
@@ -483,6 +576,27 @@ export const api = {
     } catch (err: any) {
       if (err?.isApiError) throw err;
       return getLocalApp().recordVaccination(data);
+    }
+  },
+
+  async updateVaccination(id: string, data: any) {
+    try {
+      return await fetchJson<any>(`/api/vaccinations/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      });
+    } catch {
+      return getLocalApp().updateVaccination(id, data);
+    }
+  },
+
+  async deleteVaccination(id: string) {
+    try {
+      return await fetchJson<any>(`/api/vaccinations/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+    } catch {
+      return getLocalApp().deleteVaccination(id);
     }
   },
 
@@ -518,6 +632,16 @@ export const api = {
     }
   },
 
+  async deleteBreedingRecord(id: string) {
+    try {
+      return await fetchJson<any>(`/api/breeding/records/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+    } catch {
+      return getLocalApp().deleteBreedingRecord(id);
+    }
+  },
+
   async recordCalving(data: any) {
     try {
       return await fetchJson<any>('/api/breeding/calving', {
@@ -545,6 +669,27 @@ export const api = {
       });
     } catch {
       return getLocalApp().recordGrowth(animalId, data);
+    }
+  },
+
+  async updateGrowth(id: string, data: any) {
+    try {
+      return await fetchJson<any>(`/api/growth/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      });
+    } catch {
+      return getLocalApp().updateGrowth(id, data);
+    }
+  },
+
+  async deleteGrowth(id: string) {
+    try {
+      return await fetchJson<any>(`/api/growth/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+    } catch {
+      return getLocalApp().deleteGrowth(id);
     }
   },
 
@@ -626,6 +771,27 @@ export const api = {
     }
   },
 
+  async updateDelivery(id: string, data: any) {
+    try {
+      return await fetchJson<any>(`/api/deliveries/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      });
+    } catch {
+      return getLocalApp().updateDelivery(id, data);
+    }
+  },
+
+  async deleteDelivery(id: string) {
+    try {
+      return await fetchJson<any>(`/api/deliveries/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+    } catch {
+      return getLocalApp().deleteDelivery(id);
+    }
+  },
+
   // --- WORKERS & EXPENSES ---
   async getWorkers() {
     try {
@@ -695,6 +861,27 @@ export const api = {
       });
     } catch {
       return getLocalApp().recordExpense(data);
+    }
+  },
+
+  async updateExpense(id: string, data: any) {
+    try {
+      return await fetchJson<any>(`/api/expenses/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      });
+    } catch {
+      return getLocalApp().updateExpense(id, data);
+    }
+  },
+
+  async deleteExpense(id: string) {
+    try {
+      return await fetchJson<any>(`/api/expenses/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+    } catch {
+      return getLocalApp().deleteExpense(id);
     }
   },
 

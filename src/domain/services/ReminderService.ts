@@ -1,4 +1,5 @@
 import { FarmTaskReminder, TaskStatus } from '../types.ts';
+import { addDays } from '../calculations.ts';
 import {
   IReminderRepository,
   IMilkRepository,
@@ -34,58 +35,198 @@ export class ReminderService {
     const tasks = await this.reminderRepo.listTasks();
     const currentTime = new Date().toTimeString().slice(0, 5);
 
-    // 1. Auto-promote Female Calves >= 12 months old to Heifer & notify
+    // Clean up any legacy Health & Vaccination reminder tasks (Health & Vet notifications disabled)
+    for (const t of tasks) {
+      if (
+        t.sourceModule === 'health' ||
+        t.sourceModule === 'vaccination' ||
+        t.id.startsWith('TASK_HEALTH_') ||
+        t.id.startsWith('TASK_VAC_')
+      ) {
+        await this.reminderRepo.deleteTask?.(t.id).catch(() => {});
+      }
+    }
+
+    // 1. Auto-promote Female animals through life stages based on DOB (Calf -> Heifer -> Adult)
     if (this.animalRepo) {
       const activeAnimals = await this.animalRepo.listAll({ status: 'Active' });
       const curDateObj = new Date(currentDate + 'T00:00:00Z');
       const nowIso = new Date().toISOString();
       for (const a of activeAnimals) {
-        if (a.sex === 'Female' && a.stage === 'Calf' && a.dob) {
-          const dobDate = new Date(a.dob + 'T00:00:00Z');
-          if (isNaN(dobDate.getTime())) continue;
-          const ageMonths =
-            (curDateObj.getUTCFullYear() - dobDate.getUTCFullYear()) * 12 +
-            (curDateObj.getUTCMonth() - dobDate.getUTCMonth()) -
-            (curDateObj.getUTCDate() < dobDate.getUTCDate() ? 1 : 0);
-          if (ageMonths >= 12) {
-            await this.animalRepo.update({
-              ...a,
-              stage: 'Heifer',
-              updatedAt: nowIso,
-            });
-            await this.animalRepo.addStatusHistory({
-              id: `HIST_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-              animalId: a.id,
-              changeType: 'STAGE',
-              oldValue: 'Calf',
-              newValue: 'Heifer',
-              date: currentDate,
-              reason: `Auto-promoted at ${ageMonths} months of age`,
-              user: 'System',
-              createdAt: nowIso,
-            }).catch(() => {});
+        if (a.sex !== 'Female' || !a.dob) continue;
+        const dobDate = new Date(a.dob + 'T00:00:00Z');
+        if (isNaN(dobDate.getTime())) continue;
+        const ageMonths =
+          (curDateObj.getUTCFullYear() - dobDate.getUTCFullYear()) * 12 +
+          (curDateObj.getUTCMonth() - dobDate.getUTCMonth()) -
+          (curDateObj.getUTCDate() < dobDate.getUTCDate() ? 1 : 0);
 
-            const autoKey = `STAGE_HEIFER_${a.id}`;
-            const existing = await this.reminderRepo.findTaskByAutoKey(autoKey);
-            if (!existing) {
-              const label = a.cowNumber || a.tag1 || a.id;
-              await this.reminderRepo.saveTask({
-                id: `TASK_STAGE_${a.id}_${Date.now()}`,
-                title: `Stage Updated: ${label} (Calf → Heifer)`,
-                sourceModule: 'breeding',
-                dueDate: currentDate,
-                dueTime: '08:00',
-                status: 'Due',
-                linkedRecordId: a.id,
-                autoKey,
-                notes: `${label} reached ${ageMonths} months (DOB: ${a.dob}) and automatically moved from Calf to Heifer.`,
-                createdAt: nowIso,
-              });
-            }
+        if (a.stage === 'Calf' && ageMonths >= 12 && ageMonths < 24) {
+          const nextGroup = a.group === 'Calf' || a.group === 'Calves' ? 'Heifer' : a.group;
+          await this.animalRepo.update({
+            ...a,
+            stage: 'Heifer',
+            group: nextGroup,
+            updatedAt: nowIso,
+          });
+          await this.animalRepo.addStatusHistory({
+            id: `HIST_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+            animalId: a.id,
+            changeType: 'STAGE',
+            oldValue: 'Calf',
+            newValue: 'Heifer',
+            date: currentDate,
+            reason: `Auto-promoted at ${ageMonths} months of age`,
+            user: 'System',
+            createdAt: nowIso,
+          }).catch(() => {});
+
+          const autoKey = `STAGE_HEIFER_${a.id}`;
+          const existing = await this.reminderRepo.findTaskByAutoKey(autoKey);
+          if (!existing) {
+            const label = a.cowNumber || a.tag1 || a.id;
+            await this.reminderRepo.saveTask({
+              id: `TASK_STAGE_${a.id}_${Date.now()}`,
+              title: `Stage Updated: ${label} (Calf → Heifer)`,
+              sourceModule: 'breeding',
+              dueDate: currentDate,
+              dueTime: '09:00',
+              status: 'Due',
+              linkedRecordId: a.id,
+              autoKey,
+              notes: `${label} reached ${ageMonths} months (DOB: ${a.dob}) and automatically moved from Calf to Heifer.`,
+              createdAt: nowIso,
+            });
+          }
+        } else if ((a.stage === 'Calf' || a.stage === 'Heifer') && ageMonths >= 24) {
+          const oldStage = a.stage;
+          const isJuvenileGroup = ['Calf', 'Calves', 'Heifer', 'Heifers'].includes(a.group);
+          const nextGroup = isJuvenileGroup ? (a.milkStatus === 'Milking' ? 'High' : 'Dry') : a.group;
+          const nextRepro = a.reproStatus === 'Pending' ? 'Open' : a.reproStatus;
+          await this.animalRepo.update({
+            ...a,
+            stage: 'Adult',
+            group: nextGroup,
+            reproStatus: nextRepro,
+            updatedAt: nowIso,
+          });
+          await this.animalRepo.addStatusHistory({
+            id: `HIST_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+            animalId: a.id,
+            changeType: 'STAGE',
+            oldValue: oldStage,
+            newValue: 'Adult',
+            date: currentDate,
+            reason: `Auto-promoted to Adult at ${ageMonths} months of age`,
+            user: 'System',
+            createdAt: nowIso,
+          }).catch(() => {});
+
+          const autoKey = `STAGE_ADULT_${a.id}`;
+          const existing = await this.reminderRepo.findTaskByAutoKey(autoKey);
+          if (!existing) {
+            const label = a.cowNumber || a.tag1 || a.id;
+            await this.reminderRepo.saveTask({
+              id: `TASK_STAGE_ADULT_${a.id}_${Date.now()}`,
+              title: `Stage Updated: ${label} (${oldStage} → Adult)`,
+              sourceModule: 'breeding',
+              dueDate: currentDate,
+              dueTime: '09:00',
+              status: 'Due',
+              linkedRecordId: a.id,
+              autoKey,
+              notes: `${label} reached ${ageMonths} months (DOB: ${a.dob}) and automatically moved from ${oldStage} to Adult.`,
+              createdAt: nowIso,
+            });
           }
         }
       }
     }
+
+    // 1b. Sync upcoming Expected Pregnancy Check, Expected Calving, Dry-off & Heat Check tasks (1 day prior)
+    try {
+      const breedRecs = await this.breedingRepo.listRecords();
+      for (const b of breedRecs) {
+        if (b.expectedCheckDate && b.status !== 'Confirmed Pregnant' && b.status !== 'Completed') {
+          const remindDate = addDays(b.expectedCheckDate, -1);
+          if (remindDate && remindDate >= currentDate) {
+            const autoKey = `BREED_CHECK_${b.id}`;
+            const existing = await this.reminderRepo.findTaskByAutoKey(autoKey);
+            if (!existing) {
+              await this.reminderRepo.saveTask({
+                id: `TASK_CHECK_${b.id}`,
+                title: `Pregnancy Check Tomorrow: Cow ${b.animalId}`,
+                sourceModule: 'breeding',
+                dueDate: remindDate,
+                dueTime: '09:00',
+                status: remindDate === currentDate && currentTime >= '09:00' ? 'Due' : 'Scheduled',
+                linkedRecordId: b.id,
+                autoKey,
+                notes: `60-day pregnancy check due on ${b.expectedCheckDate}`,
+                createdAt: new Date().toISOString(),
+              });
+            }
+          }
+        }
+        if (b.expectedCalvingDate && b.expectedCalvingDate >= currentDate && b.status !== 'Completed') {
+          const remindDate = addDays(b.expectedCalvingDate, -3);
+          const autoKey = `BREED_CALV_${b.id}`;
+          const existing = await this.reminderRepo.findTaskByAutoKey(autoKey);
+          if (!existing && remindDate) {
+            await this.reminderRepo.saveTask({
+              id: `TASK_CALV_${b.id}`,
+              title: `Delivery in 3 Days: Cow ${b.animalId}`,
+              sourceModule: 'breeding',
+              dueDate: remindDate,
+              dueTime: '09:00',
+              status: remindDate < currentDate || (remindDate === currentDate && currentTime >= '09:00') ? 'Due' : 'Scheduled',
+              linkedRecordId: b.id,
+              autoKey,
+              notes: `Expected delivery/calving date: ${b.expectedCalvingDate}`,
+              createdAt: new Date().toISOString(),
+            });
+          }
+        }
+        if (b.recommendedDryOffDate && b.recommendedDryOffDate >= currentDate && b.status !== 'Completed') {
+          const remindDate = addDays(b.recommendedDryOffDate, -1);
+          const autoKey = `BREED_DRY_${b.id}`;
+          const existing = await this.reminderRepo.findTaskByAutoKey(autoKey);
+          if (!existing && remindDate) {
+            await this.reminderRepo.saveTask({
+              id: `TASK_DRY_${b.id}`,
+              title: `Dry-Off Tomorrow: Cow ${b.animalId}`,
+              sourceModule: 'breeding',
+              dueDate: remindDate,
+              dueTime: '09:00',
+              status: remindDate < currentDate || (remindDate === currentDate && currentTime >= '09:00') ? 'Due' : 'Scheduled',
+              linkedRecordId: b.id,
+              autoKey,
+              notes: `Recommended dry-off date: ${b.recommendedDryOffDate}`,
+              createdAt: new Date().toISOString(),
+            });
+          }
+        }
+        if (b.expectedNextHeatDate && b.expectedNextHeatDate >= currentDate) {
+          const remindDate = b.date ? addDays(b.date, 19) : addDays(b.expectedNextHeatDate, -1);
+          const autoKey = `BREED_HEAT_${b.id}`;
+          const existing = await this.reminderRepo.findTaskByAutoKey(autoKey);
+          if (!existing && remindDate) {
+            await this.reminderRepo.saveTask({
+              id: `TASK_HEAT_${b.id}`,
+              title: `Heat Check Tomorrow (Day 20): Cow ${b.animalId}`,
+              sourceModule: 'breeding',
+              dueDate: remindDate,
+              dueTime: '09:00',
+              status: remindDate < currentDate || (remindDate === currentDate && currentTime >= '09:00') ? 'Due' : 'Scheduled',
+              linkedRecordId: b.id,
+              autoKey,
+              notes: `20-day heat check due on ${addDays(remindDate, 1)}`,
+              createdAt: new Date().toISOString(),
+            });
+          }
+        }
+      }
+    } catch {}
 
     // 2. Update task statuses
     for (const t of tasks) {
@@ -108,25 +249,10 @@ export class ReminderService {
       }
     }
 
-    // 2. Daily Milk Entry checks for today
-    const shifts = await this.milkRepo.getShifts();
-    for (const shift of shifts) {
-      if (!shift.active) continue;
-      const autoKey = `DAILY_MILK_${currentDate}_${shift.name}`;
-      const existingTask = await this.reminderRepo.findTaskByAutoKey(autoKey);
-      const milkRecord = await this.milkRepo.findTotalEntry(currentDate, shift.name);
-
-      if (!milkRecord && !existingTask) {
-        await this.reminderRepo.saveTask({
-          id: `TASK_MILK_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-          title: `Record ${shift.name} Milk Entry`,
-          sourceModule: 'milk',
-          dueDate: currentDate,
-          dueTime: shift.endTime,
-          status: shift.endTime < currentTime ? 'Overdue' : 'Due',
-          autoKey,
-          createdAt: new Date().toISOString(),
-        });
+    // Daily milking shift notifications are disabled per user request; clean up any legacy DAILY_MILK_ tasks
+    for (const t of tasks) {
+      if (t.autoKey?.startsWith('DAILY_MILK_') || (t.sourceModule === 'milk' && t.title?.includes('Milking Shift'))) {
+        await this.reminderRepo.deleteTask(t.id).catch(() => {});
       }
     }
 
@@ -174,27 +300,7 @@ export class ReminderService {
       }
     }
 
-    // 5. Vaccination schedule check
-    const vaccines = await this.vaccineRepo.listRecords();
-    for (const vac of vaccines) {
-      if (vac.status !== 'Completed' && vac.nextDueDate <= currentDate) {
-        const autoKey = `VAC_DUE_${vac.id}`;
-        const existingTask = await this.reminderRepo.findTaskByAutoKey(autoKey);
-        if (!existingTask) {
-          await this.reminderRepo.saveTask({
-            id: `TASK_VAC_${vac.id}`,
-            title: `Vaccine Due: ${vac.vaccineType} for ${vac.animalId}`,
-            sourceModule: 'vaccination',
-            dueDate: vac.nextDueDate,
-            dueTime: '09:00',
-            status: vac.nextDueDate < currentDate ? 'Overdue' : 'Due',
-            autoKey,
-            linkedRecordId: vac.id,
-            createdAt: new Date().toISOString(),
-          });
-        }
-      }
-    }
+    // 5. Vaccination notifications disabled per user preference.
   }
 
   async getNotificationCenterSummary(currentDate: string = new Date().toISOString().slice(0, 10)) {

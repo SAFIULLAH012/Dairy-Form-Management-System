@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/api.ts';
 import { Modal } from '../components/Modal.tsx';
+import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
 import { IndividualMilkModal } from '../components/IndividualMilkModal.tsx';
+import { QuickAddMilkModal } from '../components/QuickAddMilkModal.tsx';
 import { DirectReportPrinter } from '../domain/services/DirectReportPrinter.ts';
-import { calculateSnfFromLrAndFat, calculateMilkPrice } from '../domain/calculations.ts';
+import { calculateSnfFromLrAndFat } from '../domain/calculations.ts';
 import {
   Milk,
   Plus,
@@ -19,6 +21,9 @@ import {
   Moon,
   Printer,
   Pencil,
+  Zap,
+  Trash2,
+  Baby,
 } from 'lucide-react';
 
 interface MilkPageProps {
@@ -27,6 +32,7 @@ interface MilkPageProps {
 
 export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
   const [totalEntries, setTotalEntries] = useState<any[]>([]);
+  const [allocations, setAllocations] = useState<any[]>([]);
   const [shifts, setShifts] = useState<any[]>([]);
   const [settings, setSettings] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
@@ -38,6 +44,19 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
   // Modals
   const [showTotalModal, setShowTotalModal] = useState(false);
   const [showIndividualModal, setShowIndividualModal] = useState(false);
+  const [quickAddDate, setQuickAddDate] = useState<string | null>(null);
+  const [showAllocationModal, setShowAllocationModal] = useState(false);
+  const [allocationForm, setAllocationForm] = useState({
+    date: new Date().toISOString().slice(0, 10),
+    calfLitres: '',
+    farmUseLitres: '',
+    notes: '',
+  });
+  const [confirmDelete, setConfirmDelete] = useState<{
+    title: string;
+    message: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
   const [showDetailsModal, setShowDetailsModal] = useState<any | null>(null);
   const [detailRows, setDetailRows] = useState<any[]>([]);
   const [editingDaily, setEditingDaily] = useState<any | null>(null);
@@ -69,12 +88,14 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
   const loadData = async () => {
     try {
       setLoading(true);
-      const [totals, shiftList, appSettings] = await Promise.all([
+      const [totals, allocs, shiftList, appSettings] = await Promise.all([
         api.getMilkTotals(fromDate, toDate),
+        api.getMilkAllocations(fromDate, toDate).catch(() => []),
         api.getMilkShifts(),
         api.getSettings().catch(() => null),
       ]);
       setTotalEntries(totals);
+      setAllocations(allocs || []);
       setShifts(shiftList);
       setSettings(appSettings);
       const active = (shiftList || []).filter((s: any) => s.active !== false);
@@ -93,6 +114,12 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
   }, [fromDate, toDate]);
 
   useEffect(() => {
+    const onSync = () => loadData();
+    window.addEventListener('farm-sync-updated', onSync);
+    return () => window.removeEventListener('farm-sync-updated', onSync);
+  }, [fromDate, toDate]);
+
+  useEffect(() => {
     if (autoOpenNonce) {
       setShowTotalModal(true);
     }
@@ -105,10 +132,6 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
     totalForm.fatPercent !== '' || totalForm.lr !== ''
       ? calculateSnfFromLrAndFat(totalFormLr, totalFormFat, settings)
       : 0;
-  const totalFormPrice = calculateMilkPrice(
-    { fat: totalFormFat, lr: totalFormLr, snf: totalFormSnf, liters: totalFormLitres },
-    settings
-  );
 
   const handleSaveTotal = async () => {
     if (!totalForm.totalLitres || parseFloat(totalForm.totalLitres) <= 0) {
@@ -123,8 +146,6 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
       fatPercent: totalForm.fatPercent ? parseFloat(totalForm.fatPercent) : undefined,
       lr: totalForm.lr ? parseFloat(totalForm.lr) : undefined,
       snfPercent: totalForm.fatPercent !== '' || totalForm.lr !== '' ? totalFormSnf : undefined,
-      calculatedRate: totalFormPrice.ratePerLiter,
-      calculatedAmount: totalFormPrice.totalAmount,
       notes: totalForm.notes,
     };
 
@@ -160,6 +181,9 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
 
   // ── KPIs (daily-grain: one row per date) ───────────────────────────────────
   const totalVolume = totalEntries.reduce((sum, e) => sum + (e.totalLitres || 0), 0);
+  const totalCalfMilk = allocations.reduce((sum, a) => sum + (Number(a.calfLitres) || 0), 0);
+  const totalFarmUseMilk = allocations.reduce((sum, a) => sum + (Number(a.farmUseLitres) || 0), 0);
+  const netSaleableMilk = Math.max(0, totalVolume - totalCalfMilk - totalFarmUseMilk);
   const daysCount   = totalEntries.length;
   const avgDailyYield = daysCount > 0 ? totalVolume / daysCount : 0;
 
@@ -204,12 +228,12 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
   };
 
   const shiftCount = activeShifts.length;
-  const cellPad = shiftCount >= 4 ? 'px-1.5 py-2' : shiftCount === 3 ? 'px-2.5 py-2' : 'px-4 py-2.5';
-  const tableTextCls = shiftCount >= 4 ? 'text-[10px]' : shiftCount === 3 ? 'text-[11px]' : 'text-xs';
-  const headTextCls = shiftCount >= 4 ? 'text-[8.5px]' : shiftCount === 3 ? 'text-[9.5px]' : 'text-[10px]';
+  const cellPad = 'px-1.5 py-2 sm:px-2.5';
+  const tableTextCls = 'text-[10px] sm:text-xs';
+  const headTextCls = 'text-[8.5px] sm:text-[10px]';
 
   return (
-    <div className="min-h-full lg:h-full flex flex-col space-y-3.5 animate-in fade-in duration-150 overflow-y-auto overflow-x-hidden lg:overflow-hidden">
+    <div className="lg:h-full flex flex-col space-y-3.5 animate-in fade-in duration-150 lg:overflow-hidden">
       {/* Top action toolbar */}
       <div className="bg-white rounded-[18px] p-3.5 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex flex-wrap items-center gap-2.5">
@@ -232,29 +256,55 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
           />
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <button
             onClick={() => DirectReportPrinter.printFarmMilkReport(fromDate, toDate)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#124B38] bg-[#DDF5E9] hover:bg-[#c5ebd8] border border-[#16A36A]/30 rounded-xl transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold text-[#124B38] bg-[#DDF5E9] hover:bg-[#c5ebd8] border border-[#16A36A]/30 rounded-xl transition-colors cursor-pointer"
           >
-            <Printer className="w-4 h-4 text-[#124B38]" />
-            <span>Print Report</span>
+            <Printer className="w-3.5 h-3.5 text-[#124B38]" />
+            <span>Print</span>
+          </button>
+
+          <button
+            onClick={() => {
+              const todayStr = new Date().toISOString().slice(0, 10);
+              const existing = allocations.find(a => a.date === todayStr);
+              setAllocationForm({
+                date: todayStr,
+                calfLitres: existing ? String(existing.calfLitres) : '',
+                farmUseLitres: existing ? String(existing.farmUseLitres) : '',
+                notes: existing?.notes || '',
+              });
+              setShowAllocationModal(true);
+            }}
+            className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold text-[#124B38] bg-[#F1FAF5] hover:bg-[#DDF5E9] border border-[#124B38]/20 rounded-xl transition-colors cursor-pointer"
+          >
+            <Baby className="w-3.5 h-3.5 text-[#124B38]" />
+            <span>Calf &amp; Farm Use</span>
           </button>
 
           <button
             onClick={() => setShowTotalModal(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#202923] bg-[#F5F7F6] hover:bg-[#E7ECE8] border border-[#E7ECE8] rounded-xl transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold text-[#202923] bg-[#F5F7F6] hover:bg-[#E7ECE8] border border-[#E7ECE8] rounded-xl transition-colors cursor-pointer"
           >
-            <Plus className="w-4 h-4 text-[#124B38]" />
-            <span>Enter Quick Total</span>
+            <Plus className="w-3.5 h-3.5 text-[#124B38]" />
+            <span>Quick Total</span>
           </button>
 
           <button
             onClick={() => setShowIndividualModal(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-xs transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl shadow-xs transition-colors cursor-pointer"
           >
-            <Layers className="w-4 h-4 text-[#DDF5E9]" />
-            <span>Individual Cow Milking Grid</span>
+            <Layers className="w-3.5 h-3.5 text-[#DDF5E9]" />
+            <span>Cow Grid</span>
+          </button>
+
+          <button
+            onClick={() => setQuickAddDate(new Date().toISOString().slice(0, 10))}
+            className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold text-white bg-[#E9A23B] hover:bg-[#d8922d] rounded-xl shadow-xs transition-colors cursor-pointer"
+          >
+            <Zap className="w-3.5 h-3.5" />
+            <span>Quick Add</span>
           </button>
         </div>
       </div>
@@ -309,17 +359,22 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
 
         <div className="bg-white rounded-[18px] p-3 border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between col-span-2 sm:col-span-1">
           <div>
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] block">Auto SNF %</span>
-            <span className="text-xl font-black text-[#202923] tracking-tight">{avgSnf ? `${avgSnf}%` : '—'}</span>
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#77827B] block">Net For Sale</span>
+            <span className="text-xl font-black text-[#124B38] tracking-tight">
+              {netSaleableMilk.toFixed(1)} <span className="text-xs font-bold text-[#77827B]">L</span>
+            </span>
+            <span className="text-[10px] text-[#77827B] block">
+              Calf: {totalCalfMilk.toFixed(1)}L · Farm: {totalFarmUseMilk.toFixed(1)}L
+            </span>
           </div>
-          <div className="w-9 h-9 rounded-xl bg-[#F0F5FF] flex items-center justify-center text-[#4686D9] shrink-0">
-            <Sparkles className="w-4 h-4" />
+          <div className="w-9 h-9 rounded-xl bg-[#DDF5E9] flex items-center justify-center text-[#124B38] shrink-0">
+            <Baby className="w-4 h-4" />
           </div>
         </div>
       </div>
 
       {/* Daily Production Records Table */}
-      <div className="flex-1 min-h-0 bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col overflow-hidden">
+      <div className="lg:flex-1 lg:min-h-0 bg-white rounded-[20px] border border-[#E7ECE8] shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col overflow-hidden">
         <div className="px-4 py-2.5 bg-[#F5F7F6]/80 border-b border-[#E7ECE8] flex items-center justify-between text-xs font-bold text-[#202923] shrink-0">
           <div className="flex items-center gap-2">
             <FileSpreadsheet className="w-4 h-4 text-[#124B38]" />
@@ -330,32 +385,32 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
           </span>
         </div>
 
-        <div className="flex-1 overflow-y-auto overflow-x-auto">
-          <table className={`w-full min-w-[680px] text-left ${tableTextCls} text-[#202923]`}>
+        <div className="lg:flex-1 lg:overflow-y-auto overflow-x-auto">
+          <table className={`w-full text-left ${tableTextCls} text-[#202923]`}>
             <thead className={`bg-[#F5F7F6] ${headTextCls} font-extrabold uppercase tracking-wider text-[#77827B] border-b border-[#E7ECE8] sticky top-0 z-10 shadow-2xs`}>
               <tr>
                 <th className={cellPad}>Date</th>
-                <th className={cellPad}>Total (L)</th>
+                <th className={cellPad}>Total</th>
                 {activeShifts.map(sh => {
                   const lower = sh.name.trim().toLowerCase();
                   return (
                     <th key={sh.id || sh.name} className={cellPad}>
-                      <span className="flex items-center gap-1 whitespace-nowrap">
-                        {lower === 'morning' && <Sun className="w-3 h-3 text-[#E9A23B]" />}
-                        {lower === 'evening' && <Moon className="w-3 h-3 text-[#4686D9]" />}
-                        {sh.name}
+                      <span className="flex items-center gap-0.5 whitespace-nowrap">
+                        {lower === 'morning' && <Sun className="w-2.5 h-2.5 text-[#E9A23B]" />}
+                        {lower === 'evening' && <Moon className="w-2.5 h-2.5 text-[#4686D9]" />}
+                        <span className="sm:hidden">{sh.name.slice(0, 3)}</span>
+                        <span className="hidden sm:inline">{sh.name}</span>
                       </span>
                     </th>
                   );
                 })}
-                <th className={cellPad}>Fat %</th>
-                <th className={cellPad}>LR</th>
-                <th className={cellPad}>SNF %</th>
-                <th className={cellPad}>Value</th>
-                <th className={cellPad}>
-                  <span className="flex items-center gap-1"><Users className="w-3 h-3" /> Cows</span>
-                </th>
-                <th className={cellPad}>Mode</th>
+                <th className={`${cellPad} hidden md:table-cell`}>Fat</th>
+                <th className={`${cellPad} hidden md:table-cell`}>LR</th>
+                <th className={`${cellPad} hidden md:table-cell`}>SNF</th>
+                <th className={cellPad}>Calf</th>
+                <th className={cellPad}>Farm</th>
+                <th className={cellPad}>Net</th>
+                <th className={`${cellPad} hidden sm:table-cell`}>Cows</th>
                 <th className={`${cellPad} text-right`}>Actions</th>
               </tr>
             </thead>
@@ -367,16 +422,20 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
               ) : totalEntries.length === 0 ? (
                 <tr>
                   <td colSpan={9 + activeShifts.length} className="p-8 text-center text-[#77827B]">
-                    No milk records found for selected period. Click "Enter Quick Total" or "Individual Cow Milking Grid" to record milk.
+                    No milk records found for selected period.
                   </td>
                 </tr>
               ) : (
-                totalEntries.map(entry => (
+                totalEntries.map(entry => {
+                  const alloc = allocations.find(a => a.date === entry.date);
+                  const calfL = Number(alloc?.calfLitres || 0);
+                  const farmL = Number(alloc?.farmUseLitres || 0);
+                  const netL = Math.max(0, Number(entry.totalLitres || 0) - calfL - farmL);
+                  return (
                   <tr key={entry.date} className="hover:bg-[#F1FAF5]/40 transition-colors">
-                    <td className={`${cellPad} font-bold text-[#202923] whitespace-nowrap`}>{entry.date}</td>
-                    <td className={`${cellPad} font-black text-[#124B38] ${shiftCount >= 4 ? 'text-xs' : 'text-sm'} whitespace-nowrap`}>
-                      {Number(entry.totalLitres || 0).toFixed(1)}{' '}
-                      <span className="text-[10px] font-semibold text-[#77827B]">L</span>
+                    <td className={`${cellPad} font-bold text-[#202923] whitespace-nowrap`}>{entry.date.slice(5)}</td>
+                    <td className={`${cellPad} font-black text-[#124B38] whitespace-nowrap`}>
+                      {Number(entry.totalLitres || 0).toFixed(1)}L
                     </td>
                     {activeShifts.map((sh, idx) => {
                       const val = getShiftLitres(entry, sh.name);
@@ -387,39 +446,39 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
                         idx % 2 === 0 ? 'text-[#0D9488]' : 'text-[#7C3AED]';
                       return (
                         <td key={sh.id || sh.name} className={`${cellPad} ${colColor} font-semibold whitespace-nowrap`}>
-                          {val > 0 ? `${val.toFixed(1)} L` : '—'}
+                          {val > 0 ? val.toFixed(1) : '—'}
                         </td>
                       );
                     })}
-                    <td className={`${cellPad} font-semibold text-[#202923] whitespace-nowrap`}>
-                      {entry.avgFatPercent != null ? `${Number(entry.avgFatPercent).toFixed(2)}%` : '—'}
+                    <td className={`${cellPad} hidden md:table-cell font-semibold text-[#202923] whitespace-nowrap`}>
+                      {entry.avgFatPercent != null ? `${Number(entry.avgFatPercent).toFixed(1)}%` : '—'}
                     </td>
-                    <td className={`${cellPad} font-semibold text-[#202923] whitespace-nowrap`}>
+                    <td className={`${cellPad} hidden md:table-cell font-semibold text-[#202923] whitespace-nowrap`}>
                       {entry.avgLr != null ? Number(entry.avgLr).toFixed(1) : '—'}
                     </td>
-                    <td className={`${cellPad} font-semibold text-[#124B38] whitespace-nowrap`}>
-                      {entry.avgSnfPercent != null ? `${Number(entry.avgSnfPercent).toFixed(2)}%` : '—'}
+                    <td className={`${cellPad} hidden md:table-cell font-semibold text-[#124B38] whitespace-nowrap`}>
+                      {entry.avgSnfPercent != null ? `${Number(entry.avgSnfPercent).toFixed(1)}%` : '—'}
                     </td>
-                    <td className={`${cellPad} font-bold text-[#124B38] whitespace-nowrap`}>
-                      {entry.calculatedAmount != null
-                        ? `${settings?.currency || 'PKR'} ${Number(entry.calculatedAmount).toLocaleString('en-PK', { maximumFractionDigits: 0 })}`
-                        : '—'}
+                    <td className={`${cellPad} font-semibold text-amber-700 whitespace-nowrap`}>
+                      {calfL > 0 ? `${calfL.toFixed(1)}` : '—'}
                     </td>
-                    <td className={`${cellPad} text-[#77827B] font-semibold`}>
+                    <td className={`${cellPad} font-semibold text-sky-700 whitespace-nowrap`}>
+                      {farmL > 0 ? `${farmL.toFixed(1)}` : '—'}
+                    </td>
+                    <td className={`${cellPad} font-black text-[#124B38] whitespace-nowrap`}>
+                      {netL.toFixed(1)}L
+                    </td>
+                    <td className={`${cellPad} hidden sm:table-cell text-[#77827B] font-semibold`}>
                       {entry.milkingCows > 0 ? entry.milkingCows : '—'}
                     </td>
-                    <td className={cellPad}>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${
-                          entry.mode === 'individual'
-                            ? 'bg-[#F0F5FF] text-[#4686D9] border-[#4686D9]/20'
-                            : 'bg-[#F5F7F6] text-[#77827B] border-[#E7ECE8]'
-                        }`}
-                      >
-                        {entry.mode === 'individual' ? 'Cow Grid' : 'Quick Batch'}
-                      </span>
-                    </td>
                     <td className={`${cellPad} text-right whitespace-nowrap`}>
+                      <button
+                        onClick={() => setQuickAddDate(entry.date)}
+                        className="p-1 text-[#E9A23B] hover:bg-[#FFF8EC] rounded transition-colors cursor-pointer"
+                        title="Quick Add / Edit All Cows"
+                      >
+                        <Zap className="w-3.5 h-3.5" />
+                      </button>
                       <button
                         onClick={() => {
                           setEditingDaily(entry);
@@ -439,14 +498,31 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
                       </button>
                       <button
                         onClick={() => handleOpenDetails(entry)}
-                        className="p-1.5 text-[#77827B] hover:text-[#124B38] hover:bg-[#DDF5E9]/50 rounded-lg transition-colors cursor-pointer"
+                        className="p-1 text-[#77827B] hover:text-[#124B38] hover:bg-[#DDF5E9]/50 rounded transition-colors cursor-pointer"
                         title="View Daily Breakdown"
                       >
-                        <Eye className="w-4 h-4" />
+                        <Eye className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() =>
+                          setConfirmDelete({
+                            title: `Delete Milk Record (${entry.date})`,
+                            message: 'Are you sure you want to delete this record? This action cannot be undone.',
+                            onConfirm: async () => {
+                              await api.deleteDailyMilk(entry.date);
+                              loadData();
+                            },
+                          })
+                        }
+                        className="p-1 text-[#77827B] hover:text-[#DC5362] hover:bg-rose-50 rounded transition-colors cursor-pointer"
+                        title="Delete Daily Milk"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </td>
                   </tr>
-                ))
+                );
+                })
               )}
             </tbody>
           </table>
@@ -556,17 +632,6 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
             </div>
           </div>
 
-          {totalFormLitres > 0 && (
-            <div className="p-3 rounded-[14px] bg-[#F1FAF5] border border-[#DDF5E9] flex flex-wrap items-center justify-between gap-2">
-              <div className="text-[11px] font-bold text-[#124B38]">
-                Calculated Rate: <span className="font-black">{settings?.currency || 'PKR'} {totalFormPrice.ratePerLiter.toFixed(2)} / L</span>
-              </div>
-              <div className="text-xs font-black text-[#124B38]">
-                Total Value: {settings?.currency || 'PKR'} {totalFormPrice.totalAmount.toLocaleString('en-PK', { maximumFractionDigits: 2 })}
-              </div>
-            </div>
-          )}
-
           <div>
             <label className="block text-xs font-bold text-[#202923] mb-1.5">Notes</label>
             <textarea
@@ -621,9 +686,22 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
             {/* Individual cow breakdown */}
             {detailRows.length > 0 ? (
               <div className="space-y-2">
-                <h4 className="font-extrabold text-[#202923] text-xs">
-                  Individual Cow Breakdown ({detailRows.length} cows)
-                </h4>
+                <div className="flex items-center justify-between">
+                  <h4 className="font-extrabold text-[#202923] text-xs">
+                    Individual Cow Breakdown ({detailRows.length} cows)
+                  </h4>
+                  <button
+                    onClick={() => {
+                      const d = showDetailsModal.date;
+                      setShowDetailsModal(null);
+                      setQuickAddDate(d);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-white bg-[#E9A23B] hover:bg-[#d8922d] rounded-lg cursor-pointer"
+                  >
+                    <Zap className="w-3 h-3" />
+                    <span>Quick Add</span>
+                  </button>
+                </div>
                 <div className="max-h-60 overflow-y-auto border border-[#E7ECE8] rounded-[16px] overflow-hidden">
                   <table className={`w-full text-left ${shiftCount >= 4 ? 'text-[10px]' : 'text-[11px]'}`}>
                     <thead className="bg-[#F5F7F6] text-[#77827B] font-bold uppercase tracking-wider sticky top-0 border-b border-[#E7ECE8]">
@@ -668,6 +746,24 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
                             >
                               <Pencil className="w-3.5 h-3.5" />
                             </button>
+                            <button
+                              onClick={() =>
+                                setConfirmDelete({
+                                  title: `Delete Cow ${r.animalId} Milk (${showDetailsModal.date})`,
+                                  message: 'Are you sure you want to delete this record? This action cannot be undone.',
+                                  onConfirm: async () => {
+                                    await api.deleteIndividualDailyMilk(showDetailsModal.date, r.animalId);
+                                    const updatedRows = await api.getMilkIndividual(showDetailsModal.date, '').catch(() => []);
+                                    setDetailRows(updatedRows);
+                                    loadData();
+                                  },
+                                })
+                              }
+                              className="p-1 text-[#77827B] hover:text-[#DC5362] rounded cursor-pointer"
+                              title="Delete Cow Milk"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           </td>
                         </tr>
                       ))}
@@ -688,6 +784,14 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
       <IndividualMilkModal
         isOpen={showIndividualModal}
         onClose={() => setShowIndividualModal(false)}
+        onSuccess={loadData}
+      />
+
+      {/* Quick Add Bulk Individual Milk Modal */}
+      <QuickAddMilkModal
+        isOpen={Boolean(quickAddDate)}
+        initialDate={quickAddDate || undefined}
+        onClose={() => setQuickAddDate(null)}
         onSuccess={loadData}
       />
 
@@ -720,10 +824,6 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
                     fat != null || lr != null
                       ? calculateSnfFromLrAndFat(lr || 0, fat || 0, settings)
                       : editingDaily.avgSnfPercent;
-                  const price = calculateMilkPrice(
-                    { fat: fat || 0, lr: lr || 0, snf: snf || 0, liters: tot },
-                    settings
-                  );
                   await api.updateDailyMilk(editingDaily.date, {
                     morningLitres: m,
                     eveningLitres: ev,
@@ -731,8 +831,6 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
                     avgFatPercent: fat,
                     avgLr: lr,
                     avgSnfPercent: snf,
-                    calculatedRate: price.ratePerLiter,
-                    calculatedAmount: price.totalAmount,
                     notes: editDailyForm.notes,
                   });
                   setEditingDaily(null);
@@ -904,6 +1002,104 @@ export const MilkPage: React.FC<MilkPageProps> = ({ autoOpenNonce }) => {
           </div>
         </div>
       </Modal>
+
+      {/* Calf & Farm Use Milk Allocation Modal */}
+      <Modal
+        title="Allocate Milk (Calf Feeding & Farm Use)"
+        subtitle="Deducts Calf & Farm Use litres from total collected milk to compute net exportable milk"
+        isOpen={showAllocationModal}
+        onClose={() => setShowAllocationModal(false)}
+        maxWidth="sm"
+        footer={
+          <>
+            <button
+              onClick={() => setShowAllocationModal(false)}
+              className="px-4 py-2 text-xs font-bold text-[#77827B] hover:bg-[#E7ECE8] rounded-xl cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={async () => {
+                try {
+                  await api.saveMilkAllocation({
+                    date: allocationForm.date,
+                    calfLitres: parseFloat(allocationForm.calfLitres) || 0,
+                    farmUseLitres: parseFloat(allocationForm.farmUseLitres) || 0,
+                    notes: allocationForm.notes,
+                  });
+                  setShowAllocationModal(false);
+                  loadData();
+                } catch (err: any) {
+                  alert(err.message || 'Failed to save allocation');
+                }
+              }}
+              className="px-5 py-2 text-xs font-bold text-white bg-[#124B38] hover:bg-[#0C382B] rounded-xl cursor-pointer"
+            >
+              Save Allocation
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          <div>
+            <label className="block font-bold text-[#202923] mb-1">Date *</label>
+            <input
+              type="date"
+              value={allocationForm.date}
+              onChange={e => setAllocationForm({ ...allocationForm, date: e.target.value })}
+              className="w-full px-3 py-2 border border-[#E7ECE8] rounded-xl"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block font-bold text-[#202923] mb-1">Calf Feeding (Litres)</label>
+              <input
+                type="number"
+                step="0.1"
+                min="0"
+                placeholder="e.g. 25"
+                value={allocationForm.calfLitres}
+                onChange={e => setAllocationForm({ ...allocationForm, calfLitres: e.target.value })}
+                className="w-full px-3 py-2 border border-[#E7ECE8] rounded-xl font-bold text-amber-800"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-[#202923] mb-1">Farm Use (Litres)</label>
+              <input
+                type="number"
+                step="0.1"
+                min="0"
+                placeholder="e.g. 10"
+                value={allocationForm.farmUseLitres}
+                onChange={e => setAllocationForm({ ...allocationForm, farmUseLitres: e.target.value })}
+                className="w-full px-3 py-2 border border-[#E7ECE8] rounded-xl font-bold text-sky-800"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block font-bold text-[#202923] mb-1">Notes</label>
+            <input
+              type="text"
+              placeholder="Optional notes..."
+              value={allocationForm.notes}
+              onChange={e => setAllocationForm({ ...allocationForm, notes: e.target.value })}
+              className="w-full px-3 py-2 border border-[#E7ECE8] rounded-xl"
+            />
+          </div>
+        </div>
+      </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmDelete)}
+        title={confirmDelete?.title}
+        message={confirmDelete?.message}
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={async () => {
+          if (!confirmDelete) return;
+          await confirmDelete.onConfirm();
+          setConfirmDelete(null);
+        }}
+      />
     </div>
   );
 };

@@ -42,11 +42,20 @@ export class AnimalService {
     }
 
     const now = new Date().toISOString();
+    const isFarmBornCalf =
+      data.origin === 'Farm Born' &&
+      (data.stage === 'Calf' || (data.dob && (() => { const a = calculateAge(data.dob); return a.years === 0 && a.months < 12; })()));
+    const resolvedGroup =
+      isFarmBornCalf && (!data.group || data.group === 'High' || data.group === 'Calf' || data.group === 'Calves')
+        ? 'Calf'
+        : data.group;
+
     const animal: Animal = {
       ...data,
       id: data.id.trim(),
       tag1: (data.tag1 || data.id).trim(),
       cowNumber: (data.cowNumber || data.id).trim(),
+      group: resolvedGroup,
       createdAt: now,
       updatedAt: now,
     };

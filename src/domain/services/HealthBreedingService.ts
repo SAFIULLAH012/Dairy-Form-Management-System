@@ -88,18 +88,7 @@ export class HealthBreedingService {
       });
     }
 
-    if (saved.followUpDate && saved.status !== 'Closed' && saved.status !== 'Recovered') {
-      await this.reminderRepo.saveTask({
-        id: `TASK_HEALTH_${saved.id}`,
-        title: `Health Follow-up: ${saved.animalId} (${saved.problem})`,
-        sourceModule: 'health',
-        dueDate: saved.followUpDate,
-        dueTime: '09:00',
-        status: 'Scheduled',
-        linkedRecordId: saved.id,
-        createdAt: now,
-      });
-    }
+    // Health & Vet records do not generate notifications per user preference.
 
     await this.auditRepo.log({
       id: `AUDIT_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
@@ -178,18 +167,7 @@ export class HealthBreedingService {
       });
     }
 
-    if (saved.nextDueDate) {
-      await this.reminderRepo.saveTask({
-        id: `TASK_VAC_${saved.id}`,
-        title: `Vaccination Due: ${saved.vaccineType} for ${saved.animalId}`,
-        sourceModule: 'vaccination',
-        dueDate: saved.nextDueDate,
-        dueTime: '08:30',
-        status: 'Scheduled',
-        linkedRecordId: saved.id,
-        createdAt: now,
-      });
-    }
+    // Vaccination records do not generate notifications per user preference.
 
     return saved;
   }
@@ -198,24 +176,79 @@ export class HealthBreedingService {
   async recordBreedingEvent(
     data: Omit<
       BreedingRecord,
-      'id' | 'createdAt' | 'expectedCalvingDate' | 'recommendedDryOffDate' | 'expectedNextHeatDate'
-    >,
+      'id' | 'createdAt' | 'expectedCalvingDate' | 'recommendedDryOffDate' | 'expectedNextHeatDate' | 'status'
+    > & { status?: string; expectedCalvingDate?: string; recommendedDryOffDate?: string; expectedNextHeatDate?: string },
     user: string = 'Operator'
   ): Promise<BreedingRecord> {
+    const isHeatEvent = data.event === 'Heat' || data.event === 'Natural Heat';
+    const isAiOrProtocol = data.event === 'Insemination' || data.event === 'Protocols';
+    const isPregnantEvent = data.event === 'Pregnant' || data.status === 'Confirmed Pregnant';
+    const isInseminationAttempt =
+      !isPregnantEvent &&
+      data.event !== 'Calving' &&
+      data.event !== 'Abortion' &&
+      data.event !== 'Not Pregnant' &&
+      data.event !== 'Nil' &&
+      data.event !== 'Dry-off' &&
+      (isAiOrProtocol || isHeatEvent || data.event === 'Repeat' || data.event === 'Repeat Heat' || data.event === 'Other');
+
+    // Calculate Repeat Insemination Counter: 0 on first insemination, +1 for each repeat since last Calving
+    let repeatCount = data.repeatCount ?? 0;
+    const countsAsInsemination =
+      isAiOrProtocol || isHeatEvent || data.event === 'Repeat' || data.event === 'Repeat Heat' || data.event === 'Other';
+    if (countsAsInsemination && data.repeatCount == null) {
+      const existingRecs = await this.breedingRepo.listRecords(data.animalId);
+      const sorted = [...existingRecs]
+        .filter(r => !r.date || r.date <= data.date)
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      let countSinceLastCalving = 0;
+      for (const rec of sorted) {
+        if (rec.event === 'Calving' || rec.event === 'Abortion') break;
+        if (
+          ['Insemination', 'Protocols', 'Natural Heat', 'Heat', 'Repeat', 'Repeat Heat', 'Other'].includes(rec.event)
+        ) {
+          countSinceLastCalving++;
+        }
+      }
+      repeatCount = countSinceLastCalving;
+    }
+
     const predictions = calculateBreedingPredictions({
-      inseminationDate: data.event === 'Insemination' ? data.date : undefined,
-      lastHeatDate: data.event === 'Heat' ? data.date : undefined,
-      isPregnant: data.event === 'Pregnant',
+      inseminationDate: isAiOrProtocol || isInseminationAttempt ? data.date : undefined,
+      lastHeatDate: isHeatEvent ? data.date : undefined,
+      isPregnant: isPregnantEvent,
     });
 
     const now = new Date().toISOString();
-    const status = (data as any).status || (data.event === 'Insemination' ? 'Pending Check' : data.event === 'Pregnant' ? 'Confirmed Pregnant' : 'Completed');
+    const status =
+      (data as any).status ||
+      (isPregnantEvent
+        ? 'Confirmed Pregnant'
+        : isInseminationAttempt
+        ? 'Pending / Unconfirmed'
+        : 'Completed');
+
+    const expectedCheckDate =
+      isPregnantEvent || data.event === 'Calving' || data.event === 'Abortion' || data.event === 'Not Pregnant'
+        ? undefined
+        : data.expectedCheckDate || (isInseminationAttempt ? addDays(data.date, 60) : undefined);
+
+    const expectedCalvingDate = isPregnantEvent
+      ? data.expectedCalvingDate || predictions.expectedCalvingDate || addDays(data.date, 283)
+      : undefined;
+    const recommendedDryOffDate = isPregnantEvent && expectedCalvingDate
+      ? data.recommendedDryOffDate || addDays(expectedCalvingDate, -60)
+      : undefined;
+    const expectedNextHeatDate = data.expectedNextHeatDate || predictions.expectedNextHeatDate;
+
     const record: BreedingRecord = {
       ...data,
       id: `BREED_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-      expectedCalvingDate: predictions.expectedCalvingDate,
-      recommendedDryOffDate: predictions.recommendedDryOffDate,
-      expectedNextHeatDate: predictions.expectedNextHeatDate,
+      expectedCalvingDate,
+      recommendedDryOffDate,
+      expectedNextHeatDate,
+      expectedCheckDate,
+      repeatCount,
       status,
       createdAt: now,
     };
@@ -223,31 +256,78 @@ export class HealthBreedingService {
     const saved = await this.breedingRepo.createRecord(record);
 
     // Update Animal reproductive status if applicable
-    if (data.event === 'Pregnant') {
-      await this.animalRepo.update({
-        ...(await this.animalRepo.findById(data.animalId))!,
-        reproStatus: 'Pregnant',
-        updatedAt: now,
-      });
-    } else if (data.event === 'Repeat') {
-      await this.animalRepo.update({
-        ...(await this.animalRepo.findById(data.animalId))!,
-        reproStatus: 'Repeat',
-        updatedAt: now,
-      });
-    } else if (data.event === 'Nil') {
-      await this.animalRepo.update({
-        ...(await this.animalRepo.findById(data.animalId))!,
-        reproStatus: 'Nil',
-        updatedAt: now,
-      });
-    } else if (data.event === 'Calving') {
-      const anim = await this.animalRepo.findById(data.animalId);
-      if (anim) {
-        const oldStage = anim.stage || 'Heifer';
-        const newLactation = (Number(anim.lactationNumber) || 0) + 1;
+    const targetAnim = await this.animalRepo.findById(data.animalId);
+    if (targetAnim) {
+      if (isPregnantEvent) {
         await this.animalRepo.update({
-          ...anim,
+          ...targetAnim,
+          reproStatus: 'Pregnant',
+          updatedAt: now,
+        });
+      } else if (data.event === 'Repeat' || data.event === 'Repeat Heat') {
+        await this.animalRepo.update({
+          ...targetAnim,
+          reproStatus: 'Repeat Heat',
+          updatedAt: now,
+        });
+      } else if (data.event === 'Not Pregnant') {
+        await this.animalRepo.update({
+          ...targetAnim,
+          reproStatus: 'Open',
+          updatedAt: now,
+        });
+      } else if (isInseminationAttempt) {
+        await this.animalRepo.update({
+          ...targetAnim,
+          reproStatus: 'Pending',
+          updatedAt: now,
+        });
+      } else if (data.event === 'Abortion') {
+        const oldRepro = targetAnim.reproStatus;
+        await this.animalRepo.update({
+          ...targetAnim,
+          reproStatus: 'Open',
+          updatedAt: now,
+        });
+        await this.animalRepo.addStatusHistory({
+          id: `HIST_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+          animalId: targetAnim.id,
+          changeType: 'REPRODUCTIVE',
+          oldValue: oldRepro,
+          newValue: 'Open',
+          date: data.date,
+          reason: `Abortion / Pregnancy Loss recorded${data.notes ? `: ${data.notes}` : ''}`,
+          user,
+          createdAt: now,
+        }).catch(() => {});
+        // Cancel pending calving / dry-off tasks for this cow
+        try {
+          const allTasks = await this.reminderRepo.listTasks();
+          const animalBreedIds = new Set(
+            (await this.breedingRepo.listRecords(targetAnim.id)).map(r => r.id)
+          );
+          for (const t of allTasks) {
+            if (
+              t.status !== 'Completed' &&
+              t.status !== 'Cancelled' &&
+              (t.linkedRecordId === targetAnim.id || (t.linkedRecordId && animalBreedIds.has(t.linkedRecordId))) &&
+              (t.id.startsWith('TASK_CALV_') || t.id.startsWith('TASK_DRY_'))
+            ) {
+              await this.reminderRepo.saveTask({ ...t, status: 'Cancelled' });
+            }
+          }
+        } catch {}
+      } else if (data.event === 'Nil') {
+        await this.animalRepo.update({
+          ...targetAnim,
+          reproStatus: 'Nil',
+          updatedAt: now,
+        });
+      } else if (data.event === 'Calving') {
+        const oldStage = targetAnim.stage || 'Heifer';
+        const newLactation = (Number(targetAnim.lactationNumber) || 0) + 1;
+        await this.animalRepo.update({
+          ...targetAnim,
           stage: 'Adult',
           reproStatus: 'Milking',
           milkStatus: 'Milking',
@@ -257,7 +337,7 @@ export class HealthBreedingService {
         if (oldStage !== 'Adult') {
           await this.animalRepo.addStatusHistory({
             id: `HIST_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-            animalId: anim.id,
+            animalId: targetAnim.id,
             changeType: 'STAGE',
             oldValue: oldStage,
             newValue: 'Adult',
@@ -267,18 +347,18 @@ export class HealthBreedingService {
             createdAt: now,
           }).catch(() => {});
         }
-        const label = anim.cowNumber || anim.tag1 || anim.id;
-        const autoKey = `CALVING_STAGE_${anim.id}_${data.date}`;
+        const label = targetAnim.cowNumber || targetAnim.tag1 || targetAnim.id;
+        const autoKey = `CALVING_STAGE_${targetAnim.id}_${data.date}`;
         const existingNotif = await this.reminderRepo.findTaskByAutoKey(autoKey);
         if (!existingNotif) {
           await this.reminderRepo.saveTask({
-            id: `TASK_CALV_${anim.id}_${Date.now()}`,
+            id: `TASK_CALV_${targetAnim.id}_${Date.now()}`,
             title: `Calving Update: ${label} (${oldStage} → Adult · Lactation #${newLactation})`,
             sourceModule: 'breeding',
             dueDate: data.date,
             dueTime: '08:00',
             status: 'Due',
-            linkedRecordId: anim.id,
+            linkedRecordId: targetAnim.id,
             autoKey,
             notes: `Delivery recorded on ${data.date}. Stage: ${oldStage} → Adult, Milk Status: Milking, Lactation #: ${newLactation}.`,
             createdAt: now,
@@ -287,44 +367,70 @@ export class HealthBreedingService {
       }
     }
 
-    // Schedule reminders for biological predictions
-    if (predictions.expectedCalvingDate) {
+    // Schedule strict 09:00 AM pre-event notifications:
+    // - Heat Check: Day 19 (breedingDate + 19 days, 1 day before Day-20 heat check) at 09:00 AM
+    // - Dry-Off: dryDate - 1 day at 09:00 AM
+    // - Delivery / Calving: expectedCalvingDate - 3 days at 09:00 AM
+    // - Pregnancy Check (60d): expectedCheckDate - 1 day at 09:00 AM
+    if (expectedCheckDate) {
+      await this.reminderRepo.saveTask({
+        id: `TASK_CHECK_${saved.id}`,
+        title: `Pregnancy Check Tomorrow: Cow ${data.animalId}`,
+        sourceModule: 'breeding',
+        dueDate: addDays(expectedCheckDate, -1),
+        dueTime: '09:00',
+        status: 'Scheduled',
+        linkedRecordId: saved.id,
+        notes: `60-day pregnancy check due on ${expectedCheckDate}`,
+        createdAt: now,
+      });
+    }
+
+    if (expectedCalvingDate) {
       await this.reminderRepo.saveTask({
         id: `TASK_CALV_${saved.id}`,
-        title: `Expected Calving: Cow ${data.animalId}`,
+        title: `Delivery in 3 Days: Cow ${data.animalId}`,
         sourceModule: 'breeding',
-        dueDate: predictions.expectedCalvingDate,
-        dueTime: '08:00',
+        dueDate: addDays(expectedCalvingDate, -3),
+        dueTime: '09:00',
         status: 'Scheduled',
         linkedRecordId: saved.id,
+        notes: `Expected delivery/calving date: ${expectedCalvingDate}`,
         createdAt: now,
       });
     }
 
-    if (predictions.recommendedDryOffDate) {
+    if (recommendedDryOffDate) {
       await this.reminderRepo.saveTask({
         id: `TASK_DRY_${saved.id}`,
-        title: `Recommended Dry-off: Cow ${data.animalId}`,
+        title: `Dry-Off Tomorrow: Cow ${data.animalId}`,
         sourceModule: 'breeding',
-        dueDate: predictions.recommendedDryOffDate,
-        dueTime: '08:00',
+        dueDate: addDays(recommendedDryOffDate, -1),
+        dueTime: '09:00',
         status: 'Scheduled',
         linkedRecordId: saved.id,
+        notes: `Recommended dry-off date: ${recommendedDryOffDate}`,
         createdAt: now,
       });
     }
 
-    if (predictions.expectedNextHeatDate) {
-      await this.reminderRepo.saveTask({
-        id: `TASK_HEAT_${saved.id}`,
-        title: `Expected Next Heat (if not settled): Cow ${data.animalId}`,
-        sourceModule: 'breeding',
-        dueDate: predictions.expectedNextHeatDate,
-        dueTime: '08:00',
-        status: 'Scheduled',
-        linkedRecordId: saved.id,
-        createdAt: now,
-      });
+    if (isInseminationAttempt || expectedNextHeatDate) {
+      const heatTriggerDate = isInseminationAttempt
+        ? addDays(data.date, 19)
+        : addDays(expectedNextHeatDate!, -1);
+      if (heatTriggerDate) {
+        await this.reminderRepo.saveTask({
+          id: `TASK_HEAT_${saved.id}`,
+          title: `Heat Check Tomorrow (Day 20): Cow ${data.animalId}`,
+          sourceModule: 'breeding',
+          dueDate: heatTriggerDate,
+          dueTime: '09:00',
+          status: 'Scheduled',
+          linkedRecordId: saved.id,
+          notes: `20-day heat check due on ${addDays(heatTriggerDate, 1)}`,
+          createdAt: now,
+        });
+      }
     }
 
     return saved;
@@ -358,7 +464,7 @@ export class HealthBreedingService {
       user
     );
 
-    // 2. Update Dam (Mother) to Adult, Milking
+    // 2. Update Dam (Mother) to Adult, Milking (preserve incremented lactationNumber)
     const dam = await this.animalRepo.findById(params.damId);
     if (dam) {
       await this.animalRepo.update({
@@ -366,7 +472,7 @@ export class HealthBreedingService {
         stage: 'Adult',
         reproStatus: 'Milking',
         milkStatus: 'Milking',
-        lactationNumber: dam.lactationNumber || 1,
+        lactationNumber: Number(dam.lactationNumber) > 0 ? Number(dam.lactationNumber) : 1,
         updatedAt: now,
       });
       await this.animalRepo.addStatusHistory({
@@ -382,19 +488,21 @@ export class HealthBreedingService {
       }).catch(() => {});
     }
 
-    // 3. Register Calf
+    // 3. Register Calf (auto-assigned to 'Calf' group; AnimalRepository.create auto-creates group if missing)
     await this.animalRepo.create({
       id: params.calfId,
       cowNumber: params.calfId,
       tag1: params.calfId,
+      origin: 'Farm Born',
       sex: params.calfSex,
       dob: params.calvingDate,
       breed: params.calfBreed,
-      group: 'Calves', // Assigned to dedicated Calves group
+      group: 'Calf', // Automatically assigned to 'Calf' group (auto-created if missing)
       stage: params.calfSex === 'Male' ? 'Male' : 'Calf',
       reproStatus: params.calfSex === 'Male' ? 'N/A' : 'Pending',
       milkStatus: params.calfSex === 'Male' ? 'N/A' : 'Not Milking',
       status: 'Active',
+      lactationNumber: 0,
       damId: params.damId,
       sireId: params.sireId,
       birthWeight: params.birthWeight,

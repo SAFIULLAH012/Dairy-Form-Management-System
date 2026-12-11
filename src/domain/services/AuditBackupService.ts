@@ -29,6 +29,7 @@ export interface BackupPayload {
     shifts: any[];
     milkDailyTotals: any[];       // daily-grain primary table
     milkIndividualDaily: any[];   // daily-grain per-cow table
+    milkAllocations?: any[];      // calf & farm use allocations
     milkTotals: any[];            // legacy (kept for compat)
     milkIndividuals: any[];       // legacy (kept for compat)
     feedTransactions: any[];
@@ -77,6 +78,7 @@ export class AuditBackupService {
     const shifts = await this.milkRepo.getShifts();
     const milkDailyTotals = await this.milkRepo.listDailyTotals();
     const milkIndividualDaily = await this.milkRepo.listIndividualDaily();
+    const milkAllocations = (await this.milkRepo.listAllocations?.()) || [];
     // Legacy tables (kept for backward compat — will be empty after migration 007 if already migrated)
     const milkTotals = await this.milkRepo.listTotalEntries();
     const milkIndividuals = await this.milkRepo.listIndividualEntries();
@@ -106,6 +108,7 @@ export class AuditBackupService {
         shifts,
         milkDailyTotals,
         milkIndividualDaily,
+        milkAllocations,
         milkTotals,
         milkIndividuals,
         feedTransactions: feedTxs,
@@ -130,8 +133,20 @@ export class AuditBackupService {
   async generateDeltaBackup(since?: string) {
     const full = await this.generateFullBackup();
     if (!since) return full;
-    const isAfter = (item: any) => String(item?.updatedAt || item?.createdAt || '') > since;
+    const sinceMs = Date.parse(since);
+    const effectiveSince = isNaN(sinceMs) ? since : new Date(sinceMs - 120_000).toISOString();
+    const isAfter = (item: any) => String(item?.updatedAt || item?.createdAt || '') > effectiveSince;
     const d = full.data;
+    const db = (this.animalRepo as any).db;
+    let deletions: any[] = [];
+    try {
+      if (db?.all) {
+        deletions = db.all(
+          'SELECT entity_type AS entityType, entity_id AS entityId, deleted_at AS deletedAt FROM sync_deletions WHERE deleted_at > ?',
+          [effectiveSince]
+        );
+      }
+    } catch {}
     return {
       ...full,
       data: {
@@ -140,6 +155,7 @@ export class AuditBackupService {
         shifts: d.shifts,
         milkDailyTotals: d.milkDailyTotals.filter(isAfter),
         milkIndividualDaily: d.milkIndividualDaily.filter(isAfter),
+        milkAllocations: (d.milkAllocations || []).filter(isAfter),
         milkTotals: d.milkTotals.filter(isAfter),
         milkIndividuals: d.milkIndividuals.filter(isAfter),
         feedTransactions: d.feedTransactions.filter(isAfter),
@@ -157,6 +173,7 @@ export class AuditBackupService {
         expenses: d.expenses.filter(isAfter),
         reminders: d.reminders.filter(isAfter),
         settings: d.settings,
+        deletions,
       },
     };
   }
@@ -544,10 +561,59 @@ export class AuditBackupService {
       try { await this.settingsRepo.saveSettings(data.settings); } catch (e: any) { errors.push(`settings: ${e.message}`); }
     }
 
+    // ── Milk Allocations ─────────────────────────────────────────────────────
+    if (Array.isArray(data.milkAllocations)) {
+      for (const item of data.milkAllocations) {
+        try { await this.milkRepo.saveAllocation?.(item); } catch (e: any) { errors.push(`milkAlloc ${item.date}: ${e.message}`); }
+      }
+    }
+
     // ── Milking Shifts ────────────────────────────────────────────────────────
     if (Array.isArray(data.shifts)) {
       for (const item of data.shifts) {
         try { await this.milkRepo.saveShift(item); } catch (e: any) { errors.push(`shift ${item.id}: ${e.message}`); }
+      }
+    }
+
+    // ── Synced Deletions (Tombstones) ─────────────────────────────────────────
+    if (Array.isArray(data.deletions)) {
+      for (const del of data.deletions) {
+        try {
+          switch (del.entityType) {
+            case 'animal':
+              await this.animalRepo.purgeAnimalCompletely(del.entityId);
+              break;
+            case 'milkDailyTotal':
+              await this.milkRepo.deleteDailyTotal?.(del.entityId);
+              break;
+            case 'milkIndividualDaily': {
+              const [d, aId] = String(del.entityId).split('__');
+              if (d && aId) await this.milkRepo.deleteIndividualDaily?.(d, aId);
+              break;
+            }
+            case 'milkAllocation':
+              await this.milkRepo.deleteAllocation?.(del.entityId);
+              break;
+            case 'breedingRecord':
+              await this.breedingRepo.deleteRecord?.(del.entityId);
+              break;
+            case 'healthCase':
+              await this.healthRepo.deleteCase?.(del.entityId);
+              break;
+            case 'vaccination':
+              await this.vaccineRepo.deleteRecord?.(del.entityId);
+              break;
+            case 'growthMeasurement':
+              await this.growthRepo.deleteMeasurement?.(del.entityId);
+              break;
+            case 'statusHistory':
+              await this.animalRepo.deleteStatusHistory?.(del.entityId);
+              break;
+            case 'invoice':
+              await this.deliveryRepo.deleteInvoice?.(del.entityId);
+              break;
+          }
+        } catch {}
       }
     }
 

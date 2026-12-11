@@ -7,6 +7,7 @@ import {
   MilkIndividualEntry,
   MilkDailyTotal,
   MilkIndividualDaily,
+  MilkAllocation,
   DailyEntryAudit,
   MilkShiftConfig,
   MilkCorrectionRecord,
@@ -48,6 +49,17 @@ import {
   IAttachmentRepository,
 } from '../../domain/repositories.ts';
 
+function recordSyncDeletion(db: IDatabaseAdapter, entityType: string, entityId: string) {
+  try {
+    db.run(
+      'INSERT OR REPLACE INTO sync_deletions (id, entity_type, entity_id, deleted_at) VALUES (?, ?, ?, ?)',
+      [`${entityType}:${entityId}`, entityType, entityId, new Date().toISOString()]
+    );
+  } catch {
+    // Safe if migration 12 hasn't run in unit tests
+  }
+}
+
 function mapAnimalRow(r: any): Animal {
   return {
     id: r.id,
@@ -64,6 +76,7 @@ function mapAnimalRow(r: any): Animal {
     reproStatus: r.repro_status,
     milkStatus: r.milk_status,
     status: r.status,
+    lactationNumber: r.lactation_number != null ? Number(r.lactation_number) : undefined,
     purchaseDate: r.purchase_date,
     purchasePrice: r.purchase_price,
     supplier: r.supplier,
@@ -71,6 +84,7 @@ function mapAnimalRow(r: any): Animal {
     photoUrl: r.photo_url,
     damId: r.dam_id,
     sireId: r.sire_id,
+    semenName: r.semen_name ?? undefined,
     birthWeight: r.birth_weight,
     weaningDate: r.weaning_date,
     saleDate: r.sale_date,
@@ -149,13 +163,16 @@ export class SQLiteAnimalRepository implements IAnimalRepository {
     const createdAt = a.createdAt || new Date().toISOString();
     const updatedAt = a.updatedAt || new Date().toISOString();
     const status = a.status || 'Active';
+    if (a.group && a.group.trim()) {
+      this.db.run('INSERT OR IGNORE INTO groups_list (name) VALUES (?)', [a.group.trim()]);
+    }
     this.db.run(
       `INSERT INTO animals (
         id, name, cow_number, tag1, tag2, origin, sex, dob, breed, group_name, stage, repro_status,
-        milk_status, status, purchase_date, purchase_price, supplier, notes, photo_url,
-        dam_id, sire_id, birth_weight, weaning_date, sale_date, sale_price, buyer,
+        milk_status, status, lactation_number, purchase_date, purchase_price, supplier, notes, photo_url,
+        dam_id, sire_id, semen_name, birth_weight, weaning_date, sale_date, sale_price, buyer,
         death_date, death_reason, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         a.id,
         a.name ?? null,
@@ -171,6 +188,7 @@ export class SQLiteAnimalRepository implements IAnimalRepository {
         a.reproStatus,
         a.milkStatus,
         status,
+        a.lactationNumber ?? (a.sex === 'Female' ? (a.stage === 'Calf' || a.stage === 'Heifer' ? 0 : 1) : 0),
         a.purchaseDate,
         a.purchasePrice,
         a.supplier,
@@ -178,6 +196,7 @@ export class SQLiteAnimalRepository implements IAnimalRepository {
         a.photoUrl,
         a.damId,
         a.sireId,
+        a.semenName ?? null,
         a.birthWeight,
         a.weaningDate,
         a.saleDate,
@@ -197,8 +216,8 @@ export class SQLiteAnimalRepository implements IAnimalRepository {
     this.db.run(
       `UPDATE animals SET
         name = ?, cow_number = ?, tag1 = ?, tag2 = ?, origin = ?, sex = ?, dob = ?, breed = ?, group_name = ?,
-        stage = ?, repro_status = ?, milk_status = ?, status = ?, purchase_date = ?,
-        purchase_price = ?, supplier = ?, notes = ?, photo_url = ?, dam_id = ?, sire_id = ?,
+        stage = ?, repro_status = ?, milk_status = ?, status = ?, lactation_number = ?, purchase_date = ?,
+        purchase_price = ?, supplier = ?, notes = ?, photo_url = ?, dam_id = ?, sire_id = ?, semen_name = ?,
         birth_weight = ?, weaning_date = ?, sale_date = ?, sale_price = ?, buyer = ?,
         death_date = ?, death_reason = ?, updated_at = ?
        WHERE id = ?`,
@@ -216,6 +235,7 @@ export class SQLiteAnimalRepository implements IAnimalRepository {
         a.reproStatus,
         a.milkStatus,
         a.status,
+        a.lactationNumber ?? null,
         a.purchaseDate,
         a.purchasePrice,
         a.supplier,
@@ -223,6 +243,7 @@ export class SQLiteAnimalRepository implements IAnimalRepository {
         a.photoUrl,
         a.damId,
         a.sireId,
+        a.semenName ?? null,
         a.birthWeight,
         a.weaningDate,
         a.saleDate,
@@ -289,7 +310,13 @@ export class SQLiteAnimalRepository implements IAnimalRepository {
       this.db.run('UPDATE animals SET sire_id = NULL WHERE sire_id = ?', [id]);
       // Finally delete the animal record itself
       this.db.run('DELETE FROM animals WHERE id = ?', [id]);
+      recordSyncDeletion(this.db, 'animal', id);
     });
+  }
+
+  async deleteStatusHistory(id: string): Promise<void> {
+    this.db.run('DELETE FROM status_history WHERE id = ?', [id]);
+    recordSyncDeletion(this.db, 'statusHistory', id);
   }
 }
 
@@ -680,6 +707,98 @@ export class SQLiteMilkRepository implements IMilkRepository {
   async listCorrections(_date?: string, _shift?: string): Promise<MilkCorrectionRecord[]> {
     return [];
   }
+
+  async deleteDailyTotal(date: string): Promise<void> {
+    this.db.transaction(() => {
+      this.db.run('DELETE FROM milk_individual_daily WHERE date = ?', [date]);
+      this.db.run('DELETE FROM milk_individual_entries WHERE date = ?', [date]);
+      this.db.run('DELETE FROM milk_total_entries WHERE date = ?', [date]);
+      this.db.run('DELETE FROM milk_daily_totals WHERE date = ?', [date]);
+      this.db.run('DELETE FROM daily_entry_audit WHERE date = ? AND module = ?', [date, 'MILK']);
+      recordSyncDeletion(this.db, 'milkDailyTotal', date);
+    });
+  }
+
+  async deleteIndividualDaily(date: string, animalId: string): Promise<void> {
+    this.db.transaction(() => {
+      this.db.run('DELETE FROM milk_individual_daily WHERE date = ? AND animal_id = ?', [date, animalId]);
+      this.db.run('DELETE FROM milk_individual_entries WHERE date = ? AND animal_id = ?', [date, animalId]);
+      recordSyncDeletion(this.db, 'milkIndividualDaily', `${date}__${animalId}`);
+      const remaining = this.db.all<any>('SELECT * FROM milk_individual_daily WHERE date = ?', [date]);
+      if (remaining.length === 0) {
+        this.db.run('DELETE FROM milk_daily_totals WHERE date = ?', [date]);
+        recordSyncDeletion(this.db, 'milkDailyTotal', date);
+      } else {
+        let morning = 0;
+        let evening = 0;
+        let other = 0;
+        const map: Record<string, number> = {};
+        for (const r of remaining) {
+          morning += Number(r.morning_litres || 0);
+          evening += Number(r.evening_litres || 0);
+          other += Number(r.other_litres || 0);
+          if (r.shift_breakdown) {
+            try {
+              const parsed = JSON.parse(r.shift_breakdown);
+              for (const [k, v] of Object.entries(parsed)) {
+                map[k] = Math.round(((map[k] || 0) + Number(v || 0)) * 100) / 100;
+              }
+            } catch {}
+          }
+        }
+        const total = Math.round((morning + evening + other) * 100) / 100;
+        this.db.run(
+          `UPDATE milk_daily_totals
+           SET total_litres = ?, morning_litres = ?, evening_litres = ?, other_litres = ?, shift_breakdown = ?, milking_cows = ?, updated_at = ?
+           WHERE date = ?`,
+          [total, morning, evening, other, Object.keys(map).length > 0 ? JSON.stringify(map) : null, remaining.length, new Date().toISOString(), date]
+        );
+      }
+    });
+  }
+
+  async saveAllocation(a: MilkAllocation): Promise<MilkAllocation> {
+    const id = a.id || `ALLOC_${a.date}`;
+    const updatedAt = a.updatedAt || new Date().toISOString();
+    this.db.run(
+      `INSERT OR REPLACE INTO milk_allocations (id, date, calf_litres, farm_use_litres, notes, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [id, a.date, Number(a.calfLitres || 0), Number(a.farmUseLitres || 0), a.notes || null, updatedAt]
+    );
+    return { ...a, id, calfLitres: Number(a.calfLitres || 0), farmUseLitres: Number(a.farmUseLitres || 0), updatedAt };
+  }
+
+  async listAllocations(fromDate?: string, toDate?: string): Promise<MilkAllocation[]> {
+    let sql = 'SELECT * FROM milk_allocations WHERE 1=1';
+    const params: any[] = [];
+    if (fromDate) {
+      sql += ' AND date >= ?';
+      params.push(fromDate);
+    }
+    if (toDate) {
+      sql += ' AND date <= ?';
+      params.push(toDate);
+    }
+    sql += ' ORDER BY date DESC';
+    try {
+      const rows = this.db.all<any>(sql, params);
+      return rows.map(r => ({
+        id: r.id,
+        date: r.date,
+        calfLitres: Number(r.calf_litres || 0),
+        farmUseLitres: Number(r.farm_use_litres || 0),
+        notes: r.notes || undefined,
+        updatedAt: r.updated_at,
+      }));
+    } catch {
+      return [];
+    }
+  }
+
+  async deleteAllocation(date: string): Promise<void> {
+    this.db.run('DELETE FROM milk_allocations WHERE date = ?', [date]);
+    recordSyncDeletion(this.db, 'milkAllocation', date);
+  }
 }
 
 export class SQLiteFeedRepository implements IFeedRepository {
@@ -718,6 +837,25 @@ export class SQLiteFeedRepository implements IFeedRepository {
     }));
   }
 
+  async findTransactionById(id: string): Promise<FeedTransaction | null> {
+    const r = this.db.get<any>('SELECT * FROM feed_transactions WHERE id = ?', [id]);
+    if (!r) return null;
+    return {
+      id: r.id,
+      date: r.date,
+      group: r.group_name,
+      feedType: r.feed_type,
+      maund: r.maund,
+      kg: r.kg,
+      pricePerKg: r.price_per_kg,
+      totalCost: r.total_cost,
+      supplier: r.supplier,
+      notes: r.notes,
+      cowCount: r.cow_count,
+      createdAt: r.created_at,
+    };
+  }
+
   async createTransaction(tx: FeedTransaction): Promise<FeedTransaction> {
     const createdAt = tx.createdAt || `${tx.date}T08:00:00.000Z`;
     this.db.run(
@@ -743,6 +881,14 @@ export class SQLiteFeedRepository implements IFeedRepository {
 
   async deleteTransaction(id: string): Promise<void> {
     this.db.run('DELETE FROM feed_transactions WHERE id = ?', [id]);
+    try {
+      this.db.run(
+        `INSERT OR REPLACE INTO sync_deletions (id, table_name, record_id, deleted_at) VALUES (?, ?, ?, ?)`,
+        [`DEL_FEED_${id}`, 'feed_transactions', id, new Date().toISOString()]
+      );
+    } catch {
+      // ignore if sync_deletions not migrated
+    }
   }
 }
 
@@ -1023,6 +1169,14 @@ export class SQLiteHealthRepository implements IHealthRepository {
     );
     return c;
   }
+
+  async deleteCase(id: string): Promise<void> {
+    this.db.transaction(() => {
+      this.db.run('DELETE FROM health_cases WHERE id = ?', [id]);
+      this.db.run('DELETE FROM farm_tasks WHERE linked_record_id = ?', [id]);
+      recordSyncDeletion(this.db, 'healthCase', id);
+    });
+  }
 }
 
 export class SQLiteVaccinationRepository implements IVaccinationRepository {
@@ -1098,6 +1252,14 @@ export class SQLiteVaccinationRepository implements IVaccinationRepository {
     );
     return v;
   }
+
+  async deleteRecord(id: string): Promise<void> {
+    this.db.transaction(() => {
+      this.db.run('DELETE FROM vaccination_records WHERE id = ?', [id]);
+      this.db.run('DELETE FROM farm_tasks WHERE linked_record_id = ?', [id]);
+      recordSyncDeletion(this.db, 'vaccination', id);
+    });
+  }
 }
 
 export class SQLiteBreedingRepository implements IBreedingRepository {
@@ -1117,11 +1279,14 @@ export class SQLiteBreedingRepository implements IBreedingRepository {
       animalId: r.animal_id,
       date: r.date,
       event: r.event,
+      companyName: r.company_name,
       sireBreedOrId: r.sire_breed_or_id,
       inseminatorName: r.inseminator_name,
       expectedCalvingDate: r.expected_calving_date,
       recommendedDryOffDate: r.recommended_dry_off_date,
       expectedNextHeatDate: r.expected_next_heat_date,
+      expectedCheckDate: r.expected_check_date,
+      repeatCount: r.repeat_count != null ? Number(r.repeat_count) : 0,
       actualCalvingDate: r.actual_calving_date,
       followUpDate: r.follow_up_date,
       status: r.status,
@@ -1136,20 +1301,23 @@ export class SQLiteBreedingRepository implements IBreedingRepository {
     const createdAt = b.createdAt || new Date().toISOString();
     this.db.run(
       `INSERT OR REPLACE INTO breeding_records (
-        id, animal_id, date, event, sire_breed_or_id, inseminator_name,
+        id, animal_id, date, event, company_name, sire_breed_or_id, inseminator_name,
         expected_calving_date, recommended_dry_off_date, expected_next_heat_date,
-        actual_calving_date, follow_up_date, status, notes, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        expected_check_date, repeat_count, actual_calving_date, follow_up_date, status, notes, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         b.animalId,
         b.date,
         b.event,
+        b.companyName || null,
         b.sireBreedOrId,
         b.inseminatorName,
         b.expectedCalvingDate || (b as any).calvingDate || null,
         b.recommendedDryOffDate || null,
         b.expectedNextHeatDate || null,
+        b.expectedCheckDate || null,
+        b.repeatCount ?? 0,
         b.actualCalvingDate || null,
         b.followUpDate || null,
         status,
@@ -1163,18 +1331,21 @@ export class SQLiteBreedingRepository implements IBreedingRepository {
   async updateRecord(b: BreedingRecord): Promise<BreedingRecord> {
     this.db.run(
       `UPDATE breeding_records SET
-        date = ?, event = ?, sire_breed_or_id = ?, inseminator_name = ?,
+        date = ?, event = ?, company_name = ?, sire_breed_or_id = ?, inseminator_name = ?,
         expected_calving_date = ?, recommended_dry_off_date = ?, expected_next_heat_date = ?,
-        actual_calving_date = ?, follow_up_date = ?, status = ?, notes = ?
+        expected_check_date = ?, repeat_count = ?, actual_calving_date = ?, follow_up_date = ?, status = ?, notes = ?
        WHERE id = ?`,
       [
         b.date,
         b.event,
+        b.companyName || null,
         b.sireBreedOrId,
         b.inseminatorName,
         b.expectedCalvingDate,
         b.recommendedDryOffDate,
         b.expectedNextHeatDate,
+        b.expectedCheckDate || null,
+        b.repeatCount ?? 0,
         b.actualCalvingDate,
         b.followUpDate,
         b.status,
@@ -1183,6 +1354,14 @@ export class SQLiteBreedingRepository implements IBreedingRepository {
       ]
     );
     return b;
+  }
+
+  async deleteRecord(id: string): Promise<void> {
+    this.db.transaction(() => {
+      this.db.run('DELETE FROM breeding_records WHERE id = ?', [id]);
+      this.db.run('DELETE FROM farm_tasks WHERE linked_record_id = ?', [id]);
+      recordSyncDeletion(this.db, 'breedingRecord', id);
+    });
   }
 }
 
@@ -1218,6 +1397,19 @@ export class SQLiteGrowthRepository implements IGrowthRepository {
       [id, g.animalId, g.date, weight, ageDays, g.averageDailyGain || null, g.notes || null, createdAt]
     );
     return { ...g, id, ageDaysAtWeighing: ageDays, weightKg: weight, createdAt };
+  }
+
+  async updateMeasurement(g: GrowthMeasurement): Promise<GrowthMeasurement> {
+    this.db.run(
+      `UPDATE growth_measurements SET date = ?, weight_kg = ?, age_days_at_weighing = ?, average_daily_gain = ?, notes = ? WHERE id = ?`,
+      [g.date, Number(g.weightKg || 0), Number(g.ageDaysAtWeighing || 0), g.averageDailyGain ?? null, g.notes ?? null, g.id]
+    );
+    return g;
+  }
+
+  async deleteMeasurement(id: string): Promise<void> {
+    this.db.run('DELETE FROM growth_measurements WHERE id = ?', [id]);
+    recordSyncDeletion(this.db, 'growthMeasurement', id);
   }
 }
 
@@ -1380,6 +1572,15 @@ export class SQLiteDeliveryRepository implements IDeliveryRepository {
       ]
     );
     return { ...inv, createdAt, updatedAt };
+  }
+
+  async deleteInvoice(id: string): Promise<void> {
+    this.db.transaction(() => {
+      this.db.run('DELETE FROM payments WHERE invoice_id = ?', [id]);
+      this.db.run('DELETE FROM delivery_invoices WHERE id = ?', [id]);
+      this.db.run('DELETE FROM farm_tasks WHERE linked_record_id = ?', [id]);
+      recordSyncDeletion(this.db, 'invoice', id);
+    });
   }
 }
 
@@ -1570,6 +1771,23 @@ export class SQLiteExpenseRepository implements IExpenseRepository {
     }));
   }
 
+  async findExpenseById(id: string): Promise<ExpenseRecord | null> {
+    const r = this.db.get<any>('SELECT * FROM expenses WHERE id = ?', [id]);
+    if (!r) return null;
+    return {
+      id: r.id,
+      date: r.date,
+      category: r.category,
+      amount: r.amount,
+      vendor: r.vendor,
+      paymentMethod: r.payment_method,
+      reference: r.reference,
+      notes: r.notes,
+      attachmentId: r.attachment_id,
+      createdAt: r.created_at,
+    };
+  }
+
   async createExpense(e: ExpenseRecord): Promise<ExpenseRecord> {
     const createdAt = e.createdAt || `${e.date}T10:00:00.000Z`;
     const vendor = e.vendor || (e as any).paidTo || 'General Supplier';
@@ -1589,6 +1807,18 @@ export class SQLiteExpenseRepository implements IExpenseRepository {
       [e.date, e.category, e.amount, e.vendor, e.paymentMethod, e.reference, e.notes, e.id]
     );
     return e;
+  }
+
+  async deleteExpense(id: string): Promise<void> {
+    this.db.run('DELETE FROM expenses WHERE id = ?', [id]);
+    try {
+      this.db.run(
+        `INSERT OR REPLACE INTO sync_deletions (id, table_name, record_id, deleted_at) VALUES (?, ?, ?, ?)`,
+        [`DEL_EXP_${id}`, 'expenses', id, new Date().toISOString()]
+      );
+    } catch {
+      // ignore if sync_deletions not migrated
+    }
   }
 }
 

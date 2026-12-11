@@ -71,6 +71,51 @@ export class CsvDataService {
     return rows;
   }
 
+  private normalizeDate(raw: string): string {
+    const s = (raw || '').trim();
+    if (!s) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+    if (dmy) {
+      const dd = dmy[1].padStart(2, '0');
+      const mm = dmy[2].padStart(2, '0');
+      return `${dmy[3]}-${mm}-${dd}`;
+    }
+    const parsed = new Date(s);
+    if (!isNaN(parsed.getTime())) return parsed.toISOString().slice(0, 10);
+    return '';
+  }
+
+  getAnimalsSampleCsv(): string {
+    const headers = [
+      'tagNumber',
+      'name',
+      'breed',
+      'category',
+      'group',
+      'stage',
+      'lactation',
+      'reproStatus',
+      'dob',
+      'origin',
+      'purchaseDate',
+      'purchaseRate',
+      'motherTag',
+      'semenName',
+      'lastBreedingDate',
+      'expectedDeliveryDate',
+      'dryDate',
+      'dailyMilkAvg',
+      'notes',
+    ].join(',');
+    const rows = [
+      'C-201,Noor,Friesian,Female,High,Adult,2,Milking,2022-03-15,Purchased,2024-06-01,285000,,Semex Friesian #402,,,,22.5,High yielding purchased cow',
+      'C-202,Rani,Friesian Cross,Female,Dry,Adult,1,Pregnant,2023-01-20,Farm Born,,,C-101,ABS Holstein #112,2026-06-01,2027-03-11,2027-01-10,0,Confirmed pregnant farm-born cow',
+      'C-203,Chanda,Sahiwal,Female,Calf,Calf,0,Nil,2026-09-10,Farm Born,,,C-201,Sahiwal Elite #7,,,,0,Heifer calf from Noor',
+    ];
+    return `${headers}\n${rows.join('\n')}`;
+  }
+
   // --- ANIMAL CSV ---
   previewAnimalsCsv(csvText: string): CsvImportPreview {
     const rows = this.parseCsv(csvText);
@@ -81,52 +126,83 @@ export class CsvDataService {
     const existingIds = new Set(
       this.db.all<{ id: string }>('SELECT id FROM animals').map((r: { id: string }) => r.id.toLowerCase())
     );
+    const existingGroups = this.db.all<{ name: string }>('SELECT name FROM groups_list').map(g => g.name);
 
     rows.forEach((r, idx) => {
       const rowNum = idx + 2;
       const issues: CsvValidationIssue[] = [];
 
-      const id = (r.ID || r.id || r['Animal ID'] || '').trim();
-      const sex = (r.Sex || r.sex || 'Female').trim();
-      const dob = (r.DOB || r.dob || r['Date of Birth'] || '').trim();
-      const breed = (r.Breed || r.breed || 'Friesian Cross').trim();
-      const group = (r.Group || r.group || r['Group Name'] || 'High').trim();
+      const tagNumber = (r.tagNumber || r.ID || r.id || r['Animal ID'] || r.cowNumber || '').trim();
+      const id = tagNumber;
+      const rawSex = (r.category || r.Category || r.Sex || r.sex || 'Female').trim();
+      const sex = /^m(ale)?$/i.test(rawSex) || /bull/i.test(rawSex) ? 'Male' : 'Female';
+      const dobRaw = (r.dob || r.DOB || r['Date of Birth'] || '').trim();
+      const dob = this.normalizeDate(dobRaw);
+      const breed = (r.breed || r.Breed || 'Friesian Cross').trim();
+      const rawGroup = (r.group || r.Group || r['Group Name'] || 'High').trim();
+      const matchedGroup = existingGroups.find(g => g.toLowerCase() === rawGroup.toLowerCase()) || rawGroup || 'High';
 
       if (!id) {
-        issues.push({ row: rowNum, field: 'id', value: id, message: 'Animal ID is required' });
+        issues.push({ row: rowNum, field: 'tagNumber', value: id, message: 'tagNumber / Animal ID is required' });
       } else if (existingIds.has(id.toLowerCase())) {
         duplicates.push({ row: rowNum, identifier: id });
-        issues.push({ row: rowNum, field: 'id', value: id, message: `Animal with ID '${id}' already exists` });
+        issues.push({ row: rowNum, field: 'tagNumber', value: id, message: `Animal '${id}' already exists` });
       }
 
-      if (!dob || isNaN(new Date(dob).getTime())) {
-        issues.push({ row: rowNum, field: 'dob', value: dob, message: 'Valid Date of Birth (YYYY-MM-DD) is required' });
-      }
-
-      if (sex !== 'Female' && sex !== 'Male') {
-        issues.push({ row: rowNum, field: 'sex', value: sex, message: 'Sex must be Female or Male' });
+      if (!dob) {
+        issues.push({ row: rowNum, field: 'dob', value: dobRaw, message: 'Valid DOB (YYYY-MM-DD or DD-MM-YYYY) is required' });
       }
 
       if (issues.length > 0) {
         invalidRows.push({ row: rowNum, data: r, issues });
       } else {
         existingIds.add(id.toLowerCase());
-        const stage = (r.Stage || r.stage || (sex === 'Female' ? 'Adult' : 'Breeding Bull')).trim();
+        const stage = (r.stage || r.Stage || (sex === 'Female' ? 'Adult' : 'Male')).trim();
         const isYoungFemale = sex === 'Female' && (stage === 'Calf' || stage === 'Heifer');
+        const reproStatus = (r.reproStatus || r['Repro Status'] || (sex === 'Female' ? (isYoungFemale ? 'Nil' : 'Milking') : 'N/A')).trim();
+        const milkStatus = (
+          r.milkStatus ||
+          r['Milk Status'] ||
+          (sex === 'Female' ? (isYoungFemale ? 'Not Milking' : reproStatus === 'Pregnant' || reproStatus === 'Dry' ? 'Dry' : 'Milking') : 'Not Milking')
+        ).trim();
+        const originRaw = (r.origin || r.Origin || 'Farm Born').trim();
+        const origin = /purch/i.test(originRaw) ? 'Purchased' : 'Farm Born';
+        const purchaseRate = parseFloat(r.purchaseRate || r.purchasePrice || r['Purchase Rate'] || '0') || 0;
+        const purchaseDate = this.normalizeDate(r.purchaseDate || r['Purchase Date'] || '');
+        const lactationRaw = parseInt(r.lactation || r.lactationNumber || r.Lactation || (isYoungFemale ? '0' : '1'), 10);
+        const lactationNumber = isNaN(lactationRaw) ? (isYoungFemale ? 0 : 1) : Math.max(0, lactationRaw);
+        const motherTag = (r.motherTag || r.damId || r['Mother Tag'] || '').trim() || undefined;
+        const semenName = (r.semenName || r['Semen Name'] || r.sireId || '').trim() || undefined;
+        const lastBreedingDate = this.normalizeDate(r.lastBreedingDate || '');
+        const expectedDeliveryDate = this.normalizeDate(r.expectedDeliveryDate || '');
+        const dryDate = this.normalizeDate(r.dryDate || '');
+        const dailyMilkAvg = parseFloat(r.dailyMilkAvg || '0') || 0;
+
         validRows.push({
           id,
-          cowNumber: (r['Cow Number'] || r.cowNumber || id).trim(),
-          tag1: (r['Tag 1'] || r.tag1 || id).trim(),
-          tag2: (r['Tag 2'] || r.tag2 || '').trim(),
+          name: (r.name || r.Name || '').trim() || undefined,
+          cowNumber: tagNumber,
+          tag1: tagNumber,
+          tag2: (r['Tag 2'] || r.tag2 || '').trim() || undefined,
+          origin,
           sex,
           dob,
           breed,
-          group,
+          group: matchedGroup,
           stage,
-          reproStatus: (r['Repro Status'] || r.reproStatus || (sex === 'Female' ? (isYoungFemale ? 'Pending' : 'Milking') : 'Active')).trim(),
-          milkStatus: (r['Milk Status'] || r.milkStatus || (sex === 'Female' ? (isYoungFemale ? 'Not Milking' : 'Milking') : 'Dry')).trim(),
+          reproStatus,
+          milkStatus,
           status: 'Active',
-          notes: r.Notes || r.notes || 'Imported via CSV',
+          lactationNumber,
+          purchaseDate: origin === 'Purchased' ? purchaseDate || new Date().toISOString().slice(0, 10) : undefined,
+          purchasePrice: origin === 'Purchased' ? purchaseRate : 0,
+          damId: motherTag,
+          semenName,
+          lastBreedingDate: lastBreedingDate || undefined,
+          expectedDeliveryDate: expectedDeliveryDate || undefined,
+          dryDate: dryDate || undefined,
+          dailyMilkAvg: dailyMilkAvg > 0 ? dailyMilkAvg : undefined,
+          notes: (r.notes || r.Notes || '').trim() || 'Imported via Bulk CSV',
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         });
@@ -284,14 +360,18 @@ export class CsvDataService {
 
           this.db.run(
             `INSERT OR REPLACE INTO animals (
-              id, cow_number, tag1, tag2, sex, dob, breed, group_name,
-              stage, repro_status, milk_status, status, notes, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              id, name, cow_number, tag1, tag2, origin, sex, dob, breed, group_name,
+              stage, repro_status, milk_status, status, lactation_number,
+              purchase_date, purchase_price, dam_id, semen_name,
+              notes, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               a.id,
+              a.name || null,
               a.cowNumber,
               a.tag1,
-              a.tag2,
+              a.tag2 || null,
+              a.origin || 'Farm Born',
               a.sex,
               a.dob,
               a.breed,
@@ -300,6 +380,11 @@ export class CsvDataService {
               a.reproStatus,
               a.milkStatus,
               a.status,
+              a.lactationNumber ?? 0,
+              a.purchaseDate || null,
+              a.purchasePrice ?? 0,
+              a.damId || null,
+              a.semenName || null,
               a.notes,
               a.createdAt,
               a.updatedAt,
