@@ -280,7 +280,7 @@ export class SQLiteAnimalRepository implements IAnimalRepository {
   }
 
   async purgeAnimalCompletely(id: string): Promise<void> {
-    this.db.transaction(() => {
+    const runPurge = () => {
       // Remove all per-animal child records (farm-wide daily totals are untouched)
       const childDeletes: [string, any[]][] = [
         ['DELETE FROM milk_individual_daily WHERE animal_id = ?', [id]],
@@ -311,7 +311,17 @@ export class SQLiteAnimalRepository implements IAnimalRepository {
       // Finally delete the animal record itself
       this.db.run('DELETE FROM animals WHERE id = ?', [id]);
       recordSyncDeletion(this.db, 'animal', id);
-    });
+    };
+
+    try {
+      this.db.transaction(runPurge);
+    } catch (err: any) {
+      if (/within a transaction/i.test(String(err?.message || err))) {
+        runPurge();
+      } else {
+        throw err;
+      }
+    }
   }
 
   async deleteStatusHistory(id: string): Promise<void> {
@@ -834,6 +844,7 @@ export class SQLiteFeedRepository implements IFeedRepository {
       notes: r.notes,
       cowCount: r.cow_count,
       createdAt: r.created_at,
+      updatedAt: r.updated_at || r.created_at,
     }));
   }
 
@@ -853,38 +864,62 @@ export class SQLiteFeedRepository implements IFeedRepository {
       notes: r.notes,
       cowCount: r.cow_count,
       createdAt: r.created_at,
-    };
+      updatedAt: r.updated_at || r.created_at,
+    } as any;
   }
 
   async createTransaction(tx: FeedTransaction): Promise<FeedTransaction> {
     const createdAt = tx.createdAt || `${tx.date}T08:00:00.000Z`;
-    this.db.run(
-      `INSERT OR REPLACE INTO feed_transactions (id, date, group_name, feed_type, maund, kg, price_per_kg, total_cost, supplier, notes, cow_count, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        tx.id,
-        tx.date,
-        tx.group,
-        tx.feedType,
-        tx.maund,
-        tx.kg,
-        tx.pricePerKg,
-        tx.totalCost,
-        tx.supplier,
-        tx.notes,
-        tx.cowCount || 0,
-        createdAt,
-      ]
-    );
-    return { ...tx, createdAt };
+    const updatedAt = (tx as any).updatedAt || new Date().toISOString();
+    try {
+      this.db.run(
+        `INSERT OR REPLACE INTO feed_transactions (id, date, group_name, feed_type, maund, kg, price_per_kg, total_cost, supplier, notes, cow_count, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          tx.id,
+          tx.date,
+          tx.group,
+          tx.feedType,
+          tx.maund,
+          tx.kg,
+          tx.pricePerKg,
+          tx.totalCost,
+          tx.supplier,
+          tx.notes,
+          tx.cowCount || 0,
+          createdAt,
+          updatedAt,
+        ]
+      );
+    } catch {
+      this.db.run(
+        `INSERT OR REPLACE INTO feed_transactions (id, date, group_name, feed_type, maund, kg, price_per_kg, total_cost, supplier, notes, cow_count, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          tx.id,
+          tx.date,
+          tx.group,
+          tx.feedType,
+          tx.maund,
+          tx.kg,
+          tx.pricePerKg,
+          tx.totalCost,
+          tx.supplier,
+          tx.notes,
+          tx.cowCount || 0,
+          createdAt,
+        ]
+      );
+    }
+    return { ...tx, createdAt, updatedAt } as any;
   }
 
   async deleteTransaction(id: string): Promise<void> {
     this.db.run('DELETE FROM feed_transactions WHERE id = ?', [id]);
     try {
       this.db.run(
-        `INSERT OR REPLACE INTO sync_deletions (id, table_name, record_id, deleted_at) VALUES (?, ?, ?, ?)`,
-        [`DEL_FEED_${id}`, 'feed_transactions', id, new Date().toISOString()]
+        `INSERT OR REPLACE INTO sync_deletions (id, entity_type, entity_id, deleted_at) VALUES (?, ?, ?, ?)`,
+        [`DEL_FEED_${id}`, 'feedTransaction', id, new Date().toISOString()]
       );
     } catch {
       // ignore if sync_deletions not migrated
@@ -1768,6 +1803,7 @@ export class SQLiteExpenseRepository implements IExpenseRepository {
       notes: r.notes,
       attachmentId: r.attachment_id,
       createdAt: r.created_at,
+      updatedAt: r.updated_at || r.created_at,
     }));
   }
 
@@ -1785,36 +1821,55 @@ export class SQLiteExpenseRepository implements IExpenseRepository {
       notes: r.notes,
       attachmentId: r.attachment_id,
       createdAt: r.created_at,
-    };
+      updatedAt: r.updated_at || r.created_at,
+    } as any;
   }
 
   async createExpense(e: ExpenseRecord): Promise<ExpenseRecord> {
     const createdAt = e.createdAt || `${e.date}T10:00:00.000Z`;
+    const updatedAt = (e as any).updatedAt || new Date().toISOString();
     const vendor = e.vendor || (e as any).paidTo || 'General Supplier';
     const paymentMethod = e.paymentMethod || (e as any).method || 'Cash';
-    this.db.run(
-      `INSERT OR REPLACE INTO expenses (id, date, category, amount, vendor, payment_method, reference, notes, attachment_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [e.id, e.date, e.category, e.amount, vendor, paymentMethod, e.reference || null, e.notes || null, e.attachmentId || null, createdAt]
-    );
-    return { ...e, vendor, paymentMethod, createdAt };
+    try {
+      this.db.run(
+        `INSERT OR REPLACE INTO expenses (id, date, category, amount, vendor, payment_method, reference, notes, attachment_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [e.id, e.date, e.category, e.amount, vendor, paymentMethod, e.reference || null, e.notes || null, e.attachmentId || null, createdAt, updatedAt]
+      );
+    } catch {
+      this.db.run(
+        `INSERT OR REPLACE INTO expenses (id, date, category, amount, vendor, payment_method, reference, notes, attachment_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [e.id, e.date, e.category, e.amount, vendor, paymentMethod, e.reference || null, e.notes || null, e.attachmentId || null, createdAt]
+      );
+    }
+    return { ...e, vendor, paymentMethod, createdAt, updatedAt } as any;
   }
 
   async updateExpense(e: ExpenseRecord): Promise<ExpenseRecord> {
-    this.db.run(
-      `UPDATE expenses SET date = ?, category = ?, amount = ?, vendor = ?, payment_method = ?, reference = ?, notes = ?
-       WHERE id = ?`,
-      [e.date, e.category, e.amount, e.vendor, e.paymentMethod, e.reference, e.notes, e.id]
-    );
-    return e;
+    const updatedAt = new Date().toISOString();
+    try {
+      this.db.run(
+        `UPDATE expenses SET date = ?, category = ?, amount = ?, vendor = ?, payment_method = ?, reference = ?, notes = ?, updated_at = ?
+         WHERE id = ?`,
+        [e.date, e.category, e.amount, e.vendor, e.paymentMethod, e.reference, e.notes, updatedAt, e.id]
+      );
+    } catch {
+      this.db.run(
+        `UPDATE expenses SET date = ?, category = ?, amount = ?, vendor = ?, payment_method = ?, reference = ?, notes = ?
+         WHERE id = ?`,
+        [e.date, e.category, e.amount, e.vendor, e.paymentMethod, e.reference, e.notes, e.id]
+      );
+    }
+    return { ...e, updatedAt } as any;
   }
 
   async deleteExpense(id: string): Promise<void> {
     this.db.run('DELETE FROM expenses WHERE id = ?', [id]);
     try {
       this.db.run(
-        `INSERT OR REPLACE INTO sync_deletions (id, table_name, record_id, deleted_at) VALUES (?, ?, ?, ?)`,
-        [`DEL_EXP_${id}`, 'expenses', id, new Date().toISOString()]
+        `INSERT OR REPLACE INTO sync_deletions (id, entity_type, entity_id, deleted_at) VALUES (?, ?, ?, ?)`,
+        [`DEL_EXP_${id}`, 'expense', id, new Date().toISOString()]
       );
     } catch {
       // ignore if sync_deletions not migrated

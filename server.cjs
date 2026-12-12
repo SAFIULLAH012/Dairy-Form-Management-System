@@ -772,6 +772,47 @@ var migrations = [
       }
       console.log("[Migration 012] Added milk_allocations, sync_deletions, repeat_count & expected_check_date.");
     }
+  },
+  {
+    version: 13,
+    name: "013_animal_semen_name",
+    up: (db) => {
+      try {
+        db.exec("ALTER TABLE animals ADD COLUMN semen_name TEXT;");
+      } catch {
+      }
+      console.log("[Migration 013] Added semen_name to animals.");
+    }
+  },
+  {
+    version: 14,
+    name: "014_sync_reliability_updated_at",
+    up: (db) => {
+      const tables = [
+        "feed_transactions",
+        "expenses",
+        "vaccinations",
+        "breeding_records",
+        "growth_measurements",
+        "customers",
+        "invoices",
+        "payments",
+        "workers",
+        "worker_transactions",
+        "farm_tasks"
+      ];
+      for (const tbl of tables) {
+        try {
+          db.exec(`ALTER TABLE ${tbl} ADD COLUMN updated_at TEXT;`);
+        } catch {
+        }
+        try {
+          db.exec(`UPDATE ${tbl} SET updated_at = COALESCE(updated_at, created_at, datetime('now')) WHERE updated_at IS NULL;`);
+        } catch {
+        }
+      }
+      console.log("[Migration 014] Added updated_at sync cursors across all operational tables.");
+    }
   }
 ];
 var MigrationRunner = class {
@@ -1046,6 +1087,7 @@ function mapAnimalRow(r) {
     photoUrl: r.photo_url,
     damId: r.dam_id,
     sireId: r.sire_id,
+    semenName: r.semen_name ?? void 0,
     birthWeight: r.birth_weight,
     weaningDate: r.weaning_date,
     saleDate: r.sale_date,
@@ -1123,9 +1165,9 @@ var SQLiteAnimalRepository = class {
       `INSERT INTO animals (
         id, name, cow_number, tag1, tag2, origin, sex, dob, breed, group_name, stage, repro_status,
         milk_status, status, lactation_number, purchase_date, purchase_price, supplier, notes, photo_url,
-        dam_id, sire_id, birth_weight, weaning_date, sale_date, sale_price, buyer,
+        dam_id, sire_id, semen_name, birth_weight, weaning_date, sale_date, sale_price, buyer,
         death_date, death_reason, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         a.id,
         a.name ?? null,
@@ -1149,6 +1191,7 @@ var SQLiteAnimalRepository = class {
         a.photoUrl,
         a.damId,
         a.sireId,
+        a.semenName ?? null,
         a.birthWeight,
         a.weaningDate,
         a.saleDate,
@@ -1168,7 +1211,7 @@ var SQLiteAnimalRepository = class {
       `UPDATE animals SET
         name = ?, cow_number = ?, tag1 = ?, tag2 = ?, origin = ?, sex = ?, dob = ?, breed = ?, group_name = ?,
         stage = ?, repro_status = ?, milk_status = ?, status = ?, lactation_number = ?, purchase_date = ?,
-        purchase_price = ?, supplier = ?, notes = ?, photo_url = ?, dam_id = ?, sire_id = ?,
+        purchase_price = ?, supplier = ?, notes = ?, photo_url = ?, dam_id = ?, sire_id = ?, semen_name = ?,
         birth_weight = ?, weaning_date = ?, sale_date = ?, sale_price = ?, buyer = ?,
         death_date = ?, death_reason = ?, updated_at = ?
        WHERE id = ?`,
@@ -1194,6 +1237,7 @@ var SQLiteAnimalRepository = class {
         a.photoUrl,
         a.damId,
         a.sireId,
+        a.semenName ?? null,
         a.birthWeight,
         a.weaningDate,
         a.saleDate,
@@ -1223,7 +1267,7 @@ var SQLiteAnimalRepository = class {
     return list;
   }
   async purgeAnimalCompletely(id) {
-    this.db.transaction(() => {
+    const runPurge = () => {
       const childDeletes = [
         ["DELETE FROM milk_individual_daily WHERE animal_id = ?", [id]],
         ["DELETE FROM daily_entry_audit WHERE animal_id = ?", [id]],
@@ -1248,7 +1292,16 @@ var SQLiteAnimalRepository = class {
       this.db.run("UPDATE animals SET sire_id = NULL WHERE sire_id = ?", [id]);
       this.db.run("DELETE FROM animals WHERE id = ?", [id]);
       recordSyncDeletion(this.db, "animal", id);
-    });
+    };
+    try {
+      this.db.transaction(runPurge);
+    } catch (err) {
+      if (/within a transaction/i.test(String(err?.message || err))) {
+        runPurge();
+      } else {
+        throw err;
+      }
+    }
   }
   async deleteStatusHistory(id) {
     this.db.run("DELETE FROM status_history WHERE id = ?", [id]);
@@ -1772,33 +1825,83 @@ var SQLiteFeedRepository = class {
       supplier: r.supplier,
       notes: r.notes,
       cowCount: r.cow_count,
-      createdAt: r.created_at
+      createdAt: r.created_at,
+      updatedAt: r.updated_at || r.created_at
     }));
+  }
+  async findTransactionById(id) {
+    const r = this.db.get("SELECT * FROM feed_transactions WHERE id = ?", [id]);
+    if (!r) return null;
+    return {
+      id: r.id,
+      date: r.date,
+      group: r.group_name,
+      feedType: r.feed_type,
+      maund: r.maund,
+      kg: r.kg,
+      pricePerKg: r.price_per_kg,
+      totalCost: r.total_cost,
+      supplier: r.supplier,
+      notes: r.notes,
+      cowCount: r.cow_count,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at || r.created_at
+    };
   }
   async createTransaction(tx) {
     const createdAt = tx.createdAt || `${tx.date}T08:00:00.000Z`;
-    this.db.run(
-      `INSERT OR REPLACE INTO feed_transactions (id, date, group_name, feed_type, maund, kg, price_per_kg, total_cost, supplier, notes, cow_count, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        tx.id,
-        tx.date,
-        tx.group,
-        tx.feedType,
-        tx.maund,
-        tx.kg,
-        tx.pricePerKg,
-        tx.totalCost,
-        tx.supplier,
-        tx.notes,
-        tx.cowCount || 0,
-        createdAt
-      ]
-    );
-    return { ...tx, createdAt };
+    const updatedAt = tx.updatedAt || (/* @__PURE__ */ new Date()).toISOString();
+    try {
+      this.db.run(
+        `INSERT OR REPLACE INTO feed_transactions (id, date, group_name, feed_type, maund, kg, price_per_kg, total_cost, supplier, notes, cow_count, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          tx.id,
+          tx.date,
+          tx.group,
+          tx.feedType,
+          tx.maund,
+          tx.kg,
+          tx.pricePerKg,
+          tx.totalCost,
+          tx.supplier,
+          tx.notes,
+          tx.cowCount || 0,
+          createdAt,
+          updatedAt
+        ]
+      );
+    } catch {
+      this.db.run(
+        `INSERT OR REPLACE INTO feed_transactions (id, date, group_name, feed_type, maund, kg, price_per_kg, total_cost, supplier, notes, cow_count, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          tx.id,
+          tx.date,
+          tx.group,
+          tx.feedType,
+          tx.maund,
+          tx.kg,
+          tx.pricePerKg,
+          tx.totalCost,
+          tx.supplier,
+          tx.notes,
+          tx.cowCount || 0,
+          createdAt
+        ]
+      );
+    }
+    return { ...tx, createdAt, updatedAt };
   }
   async deleteTransaction(id) {
     this.db.run("DELETE FROM feed_transactions WHERE id = ?", [id]);
+    try {
+      this.db.run(
+        `INSERT OR REPLACE INTO sync_deletions (id, entity_type, entity_id, deleted_at) VALUES (?, ?, ?, ?)`,
+        [`DEL_FEED_${id}`, "feedTransaction", id, (/* @__PURE__ */ new Date()).toISOString()]
+      );
+    } catch {
+    }
   }
 };
 var SQLiteInventoryRepository = class {
@@ -2642,27 +2745,73 @@ var SQLiteExpenseRepository = class {
       reference: r.reference,
       notes: r.notes,
       attachmentId: r.attachment_id,
-      createdAt: r.created_at
+      createdAt: r.created_at,
+      updatedAt: r.updated_at || r.created_at
     }));
+  }
+  async findExpenseById(id) {
+    const r = this.db.get("SELECT * FROM expenses WHERE id = ?", [id]);
+    if (!r) return null;
+    return {
+      id: r.id,
+      date: r.date,
+      category: r.category,
+      amount: r.amount,
+      vendor: r.vendor,
+      paymentMethod: r.payment_method,
+      reference: r.reference,
+      notes: r.notes,
+      attachmentId: r.attachment_id,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at || r.created_at
+    };
   }
   async createExpense(e) {
     const createdAt = e.createdAt || `${e.date}T10:00:00.000Z`;
+    const updatedAt = e.updatedAt || (/* @__PURE__ */ new Date()).toISOString();
     const vendor = e.vendor || e.paidTo || "General Supplier";
     const paymentMethod = e.paymentMethod || e.method || "Cash";
-    this.db.run(
-      `INSERT OR REPLACE INTO expenses (id, date, category, amount, vendor, payment_method, reference, notes, attachment_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [e.id, e.date, e.category, e.amount, vendor, paymentMethod, e.reference || null, e.notes || null, e.attachmentId || null, createdAt]
-    );
-    return { ...e, vendor, paymentMethod, createdAt };
+    try {
+      this.db.run(
+        `INSERT OR REPLACE INTO expenses (id, date, category, amount, vendor, payment_method, reference, notes, attachment_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [e.id, e.date, e.category, e.amount, vendor, paymentMethod, e.reference || null, e.notes || null, e.attachmentId || null, createdAt, updatedAt]
+      );
+    } catch {
+      this.db.run(
+        `INSERT OR REPLACE INTO expenses (id, date, category, amount, vendor, payment_method, reference, notes, attachment_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [e.id, e.date, e.category, e.amount, vendor, paymentMethod, e.reference || null, e.notes || null, e.attachmentId || null, createdAt]
+      );
+    }
+    return { ...e, vendor, paymentMethod, createdAt, updatedAt };
   }
   async updateExpense(e) {
-    this.db.run(
-      `UPDATE expenses SET date = ?, category = ?, amount = ?, vendor = ?, payment_method = ?, reference = ?, notes = ?
-       WHERE id = ?`,
-      [e.date, e.category, e.amount, e.vendor, e.paymentMethod, e.reference, e.notes, e.id]
-    );
-    return e;
+    const updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+    try {
+      this.db.run(
+        `UPDATE expenses SET date = ?, category = ?, amount = ?, vendor = ?, payment_method = ?, reference = ?, notes = ?, updated_at = ?
+         WHERE id = ?`,
+        [e.date, e.category, e.amount, e.vendor, e.paymentMethod, e.reference, e.notes, updatedAt, e.id]
+      );
+    } catch {
+      this.db.run(
+        `UPDATE expenses SET date = ?, category = ?, amount = ?, vendor = ?, payment_method = ?, reference = ?, notes = ?
+         WHERE id = ?`,
+        [e.date, e.category, e.amount, e.vendor, e.paymentMethod, e.reference, e.notes, e.id]
+      );
+    }
+    return { ...e, updatedAt };
+  }
+  async deleteExpense(id) {
+    this.db.run("DELETE FROM expenses WHERE id = ?", [id]);
+    try {
+      this.db.run(
+        `INSERT OR REPLACE INTO sync_deletions (id, entity_type, entity_id, deleted_at) VALUES (?, ?, ?, ?)`,
+        [`DEL_EXP_${id}`, "expense", id, (/* @__PURE__ */ new Date()).toISOString()]
+      );
+    } catch {
+    }
   }
 };
 var SQLiteReminderRepository = class {
@@ -2961,11 +3110,15 @@ function calculateMilkWeighted(entries, totalActiveCowsCount) {
   };
 }
 function addDays(dateStr, days) {
+  if (!dateStr || typeof dateStr !== "string") return "";
   const parts = dateStr.split("-");
+  if (parts.length < 3) return "";
   const y = parseInt(parts[0], 10);
   const m = parseInt(parts[1], 10);
   const d = parseInt(parts[2], 10);
-  const date = new Date(Date.UTC(y, m - 1, d + Number(days)));
+  if (isNaN(y) || isNaN(m) || isNaN(d)) return "";
+  const date = new Date(Date.UTC(y, m - 1, d + Number(days || 0)));
+  if (isNaN(date.getTime())) return "";
   return date.toISOString().slice(0, 10);
 }
 function calculateBreedingPredictions(params) {
@@ -3704,6 +3857,114 @@ var FeedInventoryService = class {
     }
     return saved;
   }
+  async updateFeedConsumption(id, updates, user = "Operator") {
+    const existing = this.feedRepo.findTransactionById ? await this.feedRepo.findTransactionById(id) : (await this.feedRepo.listTransactions()).find((t) => t.id === id) || null;
+    if (!existing) throw new Error(`Feed transaction ${id} not found.`);
+    const nextMaund = updates.maund != null ? Number(updates.maund) : Number(existing.maund);
+    const nextKg = maundToKg(nextMaund);
+    const nextPrice = updates.pricePerKg != null ? Number(updates.pricePerKg) : Number(existing.pricePerKg || 0);
+    const nextTotalCost = calculateFeedCost(nextKg, nextPrice);
+    const nextFeedType = updates.feedType ?? existing.feedType;
+    const oldInv = await this.inventoryRepo.findItemByName(existing.feedType);
+    const newInv = await this.inventoryRepo.findItemByName(nextFeedType);
+    const dateForMovement = updates.date || existing.date;
+    if (oldInv && newInv && oldInv.id === newInv.id) {
+      const unitUpper = (newInv.unit || "").toUpperCase();
+      const diff = unitUpper === "MAUND" ? nextMaund - Number(existing.maund) : nextKg - Number(existing.kg);
+      if (Math.abs(diff) > 1e-4) {
+        await this.recordStockMovement({
+          itemId: newInv.id,
+          date: dateForMovement,
+          type: diff > 0 ? "STOCK_OUT" : "STOCK_IN",
+          quantity: Math.abs(diff),
+          unitCost: nextPrice,
+          reference: id,
+          notes: `Adjusted feed edit for ${updates.group || existing.group}`,
+          user
+        });
+      }
+    } else {
+      if (oldInv) {
+        const unitUpper = (oldInv.unit || "").toUpperCase();
+        const restoreQty = unitUpper === "MAUND" ? Number(existing.maund) : Number(existing.kg);
+        await this.recordStockMovement({
+          itemId: oldInv.id,
+          date: dateForMovement,
+          type: "STOCK_IN",
+          quantity: restoreQty,
+          unitCost: existing.pricePerKg,
+          reference: id,
+          notes: `Restored stock after feed edit (${existing.feedType})`,
+          user
+        });
+      }
+      if (newInv) {
+        const unitUpper = (newInv.unit || "").toUpperCase();
+        const deductQty = unitUpper === "MAUND" ? nextMaund : nextKg;
+        await this.recordStockMovement({
+          itemId: newInv.id,
+          date: dateForMovement,
+          type: "STOCK_OUT",
+          quantity: deductQty,
+          unitCost: nextPrice,
+          reference: id,
+          notes: `Deducted stock after feed edit (${nextFeedType})`,
+          user
+        });
+      }
+    }
+    const updated = {
+      ...existing,
+      ...updates,
+      id,
+      feedType: nextFeedType,
+      maund: nextMaund,
+      kg: nextKg,
+      pricePerKg: nextPrice,
+      totalCost: nextTotalCost
+    };
+    const saved = await this.feedRepo.createTransaction(updated);
+    await this.auditRepo.log({
+      id: `AUDIT_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+      timestamp: (/* @__PURE__ */ new Date()).toISOString(),
+      action: "UPDATE",
+      module: "FEED",
+      recordId: id,
+      oldValues: existing,
+      newValues: saved,
+      user
+    });
+    return saved;
+  }
+  async deleteFeedConsumption(id, user = "Operator") {
+    const existing = this.feedRepo.findTransactionById ? await this.feedRepo.findTransactionById(id) : (await this.feedRepo.listTransactions()).find((t) => t.id === id) || null;
+    if (!existing) throw new Error(`Feed transaction ${id} not found.`);
+    const invItem = await this.inventoryRepo.findItemByName(existing.feedType);
+    if (invItem) {
+      const unitUpper = (invItem.unit || "").toUpperCase();
+      const restoreQty = unitUpper === "MAUND" ? Number(existing.maund) : Number(existing.kg);
+      await this.recordStockMovement({
+        itemId: invItem.id,
+        date: existing.date,
+        type: "STOCK_IN",
+        quantity: restoreQty,
+        unitCost: existing.pricePerKg,
+        reference: id,
+        notes: `Restored stock on delete of feed entry (${existing.group})`,
+        user
+      });
+    }
+    await this.feedRepo.deleteTransaction(id);
+    await this.auditRepo.log({
+      id: `AUDIT_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+      timestamp: (/* @__PURE__ */ new Date()).toISOString(),
+      action: "DELETE",
+      module: "FEED",
+      recordId: id,
+      oldValues: existing,
+      user
+    });
+  }
   async recordStockMovement(params) {
     const item = await this.inventoryRepo.findItemById(params.itemId);
     if (!item) {
@@ -3855,18 +4116,6 @@ var HealthBreedingService = class {
         createdAt: now
       });
     }
-    if (saved.followUpDate && saved.status !== "Closed" && saved.status !== "Recovered") {
-      await this.reminderRepo.saveTask({
-        id: `TASK_HEALTH_${saved.id}`,
-        title: `Health Follow-up: ${saved.animalId} (${saved.problem})`,
-        sourceModule: "health",
-        dueDate: saved.followUpDate,
-        dueTime: "09:00",
-        status: "Scheduled",
-        linkedRecordId: saved.id,
-        createdAt: now
-      });
-    }
     await this.auditRepo.log({
       id: `AUDIT_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
       timestamp: now,
@@ -3927,18 +4176,6 @@ var HealthBreedingService = class {
         paymentMethod: "Cash",
         reference: saved.id,
         notes: `Vaccination: ${saved.vaccineType} for ${saved.animalId}${saved.product ? ` (${saved.product})` : ""}`,
-        createdAt: now
-      });
-    }
-    if (saved.nextDueDate) {
-      await this.reminderRepo.saveTask({
-        id: `TASK_VAC_${saved.id}`,
-        title: `Vaccination Due: ${saved.vaccineType} for ${saved.animalId}`,
-        sourceModule: "vaccination",
-        dueDate: saved.nextDueDate,
-        dueTime: "08:30",
-        status: "Scheduled",
-        linkedRecordId: saved.id,
         createdAt: now
       });
     }
@@ -4005,6 +4242,12 @@ var HealthBreedingService = class {
         await this.animalRepo.update({
           ...targetAnim,
           reproStatus: "Open",
+          updatedAt: now
+        });
+      } else if (isInseminationAttempt) {
+        await this.animalRepo.update({
+          ...targetAnim,
+          reproStatus: "Pending",
           updatedAt: now
         });
       } else if (data.event === "Abortion") {
@@ -4094,7 +4337,7 @@ var HealthBreedingService = class {
         title: `Pregnancy Check Tomorrow: Cow ${data.animalId}`,
         sourceModule: "breeding",
         dueDate: addDays(expectedCheckDate, -1),
-        dueTime: "08:00",
+        dueTime: "09:00",
         status: "Scheduled",
         linkedRecordId: saved.id,
         notes: `60-day pregnancy check due on ${expectedCheckDate}`,
@@ -4104,13 +4347,13 @@ var HealthBreedingService = class {
     if (expectedCalvingDate) {
       await this.reminderRepo.saveTask({
         id: `TASK_CALV_${saved.id}`,
-        title: `Expected Calving Tomorrow: Cow ${data.animalId}`,
+        title: `Delivery in 3 Days: Cow ${data.animalId}`,
         sourceModule: "breeding",
-        dueDate: addDays(expectedCalvingDate, -1),
-        dueTime: "08:00",
+        dueDate: addDays(expectedCalvingDate, -3),
+        dueTime: "09:00",
         status: "Scheduled",
         linkedRecordId: saved.id,
-        notes: `Expected calving date: ${expectedCalvingDate}`,
+        notes: `Expected delivery/calving date: ${expectedCalvingDate}`,
         createdAt: now
       });
     }
@@ -4120,25 +4363,28 @@ var HealthBreedingService = class {
         title: `Dry-Off Tomorrow: Cow ${data.animalId}`,
         sourceModule: "breeding",
         dueDate: addDays(recommendedDryOffDate, -1),
-        dueTime: "08:00",
+        dueTime: "09:00",
         status: "Scheduled",
         linkedRecordId: saved.id,
         notes: `Recommended dry-off date: ${recommendedDryOffDate}`,
         createdAt: now
       });
     }
-    if (expectedNextHeatDate) {
-      await this.reminderRepo.saveTask({
-        id: `TASK_HEAT_${saved.id}`,
-        title: `Heat Check Tomorrow: Cow ${data.animalId}`,
-        sourceModule: "breeding",
-        dueDate: addDays(expectedNextHeatDate, -1),
-        dueTime: "08:00",
-        status: "Scheduled",
-        linkedRecordId: saved.id,
-        notes: `Expected heat check date: ${expectedNextHeatDate}`,
-        createdAt: now
-      });
+    if (isInseminationAttempt || expectedNextHeatDate) {
+      const heatTriggerDate = isInseminationAttempt ? addDays(data.date, 19) : addDays(expectedNextHeatDate, -1);
+      if (heatTriggerDate) {
+        await this.reminderRepo.saveTask({
+          id: `TASK_HEAT_${saved.id}`,
+          title: `Heat Check Tomorrow (Day 20): Cow ${data.animalId}`,
+          sourceModule: "breeding",
+          dueDate: heatTriggerDate,
+          dueTime: "09:00",
+          status: "Scheduled",
+          linkedRecordId: saved.id,
+          notes: `20-day heat check due on ${addDays(heatTriggerDate, 1)}`,
+          createdAt: now
+        });
+      }
     }
     return saved;
   }
@@ -4528,9 +4774,42 @@ var ReminderService = class {
    * (e.g. missing daily milk, low inventory, overdue invoices).
    * Does NOT alter historical facts.
    */
-  async runStartupEvaluation(currentDate = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10)) {
+  getLocalDateStr(d = /* @__PURE__ */ new Date()) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+  getLocalTimeStr(d = /* @__PURE__ */ new Date()) {
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  }
+  async syncTaskStatuses(currentDate, currentTime) {
+    const now = /* @__PURE__ */ new Date();
+    const localDate = currentDate || this.getLocalDateStr(now);
+    const localTime = currentTime || this.getLocalTimeStr(now);
     const tasks = await this.reminderRepo.listTasks();
-    const currentTime = (/* @__PURE__ */ new Date()).toTimeString().slice(0, 5);
+    for (const t of tasks) {
+      if (t.status === "Completed" || t.status === "Cancelled") continue;
+      const dueTime = t.dueTime || "09:00";
+      let newStatus = t.status;
+      if (t.dueDate < localDate) {
+        newStatus = "Overdue";
+      } else if (t.dueDate === localDate) {
+        newStatus = dueTime <= localTime ? "Due" : "Scheduled";
+      } else {
+        newStatus = "Scheduled";
+      }
+      if (newStatus !== t.status) {
+        await this.reminderRepo.saveTask({ ...t, status: newStatus });
+      }
+    }
+  }
+  async runStartupEvaluation(currentDate = this.getLocalDateStr()) {
+    const tasks = await this.reminderRepo.listTasks();
+    const currentTime = this.getLocalTimeStr();
+    for (const t of tasks) {
+      if (t.sourceModule === "health" || t.sourceModule === "vaccination" || t.id.startsWith("TASK_HEALTH_") || t.id.startsWith("TASK_VAC_")) {
+        await this.reminderRepo.deleteTask?.(t.id).catch(() => {
+        });
+      }
+    }
     if (this.animalRepo) {
       const activeAnimals = await this.animalRepo.listAll({ status: "Active" });
       const curDateObj = /* @__PURE__ */ new Date(currentDate + "T00:00:00Z");
@@ -4569,7 +4848,7 @@ var ReminderService = class {
               title: `Stage Updated: ${label} (Calf \u2192 Heifer)`,
               sourceModule: "breeding",
               dueDate: currentDate,
-              dueTime: "08:00",
+              dueTime: "09:00",
               status: "Due",
               linkedRecordId: a.id,
               autoKey,
@@ -4610,7 +4889,7 @@ var ReminderService = class {
               title: `Stage Updated: ${label} (${oldStage} \u2192 Adult)`,
               sourceModule: "breeding",
               dueDate: currentDate,
-              dueTime: "08:00",
+              dueTime: "09:00",
               status: "Due",
               linkedRecordId: a.id,
               autoKey,
@@ -4626,7 +4905,7 @@ var ReminderService = class {
       for (const b of breedRecs) {
         if (b.expectedCheckDate && b.status !== "Confirmed Pregnant" && b.status !== "Completed") {
           const remindDate = addDays(b.expectedCheckDate, -1);
-          if (remindDate >= currentDate) {
+          if (remindDate && remindDate >= currentDate) {
             const autoKey = `BREED_CHECK_${b.id}`;
             const existing = await this.reminderRepo.findTaskByAutoKey(autoKey);
             if (!existing) {
@@ -4635,8 +4914,8 @@ var ReminderService = class {
                 title: `Pregnancy Check Tomorrow: Cow ${b.animalId}`,
                 sourceModule: "breeding",
                 dueDate: remindDate,
-                dueTime: "08:00",
-                status: remindDate === currentDate ? "Due" : "Scheduled",
+                dueTime: "09:00",
+                status: remindDate === currentDate && currentTime >= "09:00" ? "Due" : "Scheduled",
                 linkedRecordId: b.id,
                 autoKey,
                 notes: `60-day pregnancy check due on ${b.expectedCheckDate}`,
@@ -4646,20 +4925,20 @@ var ReminderService = class {
           }
         }
         if (b.expectedCalvingDate && b.expectedCalvingDate >= currentDate && b.status !== "Completed") {
-          const remindDate = addDays(b.expectedCalvingDate, -1);
+          const remindDate = addDays(b.expectedCalvingDate, -3);
           const autoKey = `BREED_CALV_${b.id}`;
           const existing = await this.reminderRepo.findTaskByAutoKey(autoKey);
-          if (!existing) {
+          if (!existing && remindDate) {
             await this.reminderRepo.saveTask({
               id: `TASK_CALV_${b.id}`,
-              title: `Expected Calving Tomorrow: Cow ${b.animalId}`,
+              title: `Delivery in 3 Days: Cow ${b.animalId}`,
               sourceModule: "breeding",
               dueDate: remindDate,
-              dueTime: "08:00",
-              status: remindDate <= currentDate ? "Due" : "Scheduled",
+              dueTime: "09:00",
+              status: remindDate < currentDate || remindDate === currentDate && currentTime >= "09:00" ? "Due" : "Scheduled",
               linkedRecordId: b.id,
               autoKey,
-              notes: `Expected calving date: ${b.expectedCalvingDate}`,
+              notes: `Expected delivery/calving date: ${b.expectedCalvingDate}`,
               createdAt: (/* @__PURE__ */ new Date()).toISOString()
             });
           }
@@ -4668,14 +4947,14 @@ var ReminderService = class {
           const remindDate = addDays(b.recommendedDryOffDate, -1);
           const autoKey = `BREED_DRY_${b.id}`;
           const existing = await this.reminderRepo.findTaskByAutoKey(autoKey);
-          if (!existing) {
+          if (!existing && remindDate) {
             await this.reminderRepo.saveTask({
               id: `TASK_DRY_${b.id}`,
               title: `Dry-Off Tomorrow: Cow ${b.animalId}`,
               sourceModule: "breeding",
               dueDate: remindDate,
-              dueTime: "08:00",
-              status: remindDate <= currentDate ? "Due" : "Scheduled",
+              dueTime: "09:00",
+              status: remindDate < currentDate || remindDate === currentDate && currentTime >= "09:00" ? "Due" : "Scheduled",
               linkedRecordId: b.id,
               autoKey,
               notes: `Recommended dry-off date: ${b.recommendedDryOffDate}`,
@@ -4684,20 +4963,20 @@ var ReminderService = class {
           }
         }
         if (b.expectedNextHeatDate && b.expectedNextHeatDate >= currentDate) {
-          const remindDate = addDays(b.expectedNextHeatDate, -1);
+          const remindDate = b.date ? addDays(b.date, 19) : addDays(b.expectedNextHeatDate, -1);
           const autoKey = `BREED_HEAT_${b.id}`;
           const existing = await this.reminderRepo.findTaskByAutoKey(autoKey);
-          if (!existing) {
+          if (!existing && remindDate) {
             await this.reminderRepo.saveTask({
               id: `TASK_HEAT_${b.id}`,
-              title: `Heat Check Tomorrow: Cow ${b.animalId}`,
+              title: `Heat Check Tomorrow (Day 20): Cow ${b.animalId}`,
               sourceModule: "breeding",
               dueDate: remindDate,
-              dueTime: "08:00",
-              status: remindDate <= currentDate ? "Due" : "Scheduled",
+              dueTime: "09:00",
+              status: remindDate < currentDate || remindDate === currentDate && currentTime >= "09:00" ? "Due" : "Scheduled",
               linkedRecordId: b.id,
               autoKey,
-              notes: `Expected heat check date: ${b.expectedNextHeatDate}`,
+              notes: `20-day heat check due on ${addDays(remindDate, 1)}`,
               createdAt: (/* @__PURE__ */ new Date()).toISOString()
             });
           }
@@ -4705,39 +4984,10 @@ var ReminderService = class {
       }
     } catch {
     }
+    await this.syncTaskStatuses(currentDate, currentTime);
     for (const t of tasks) {
-      if (t.status === "Completed" || t.status === "Cancelled") continue;
-      let newStatus = t.status;
-      if (t.dueDate < currentDate) {
-        newStatus = "Overdue";
-      } else if (t.dueDate === currentDate) {
-        newStatus = t.dueTime <= currentTime ? "Overdue" : "Due";
-      } else {
-        newStatus = "Scheduled";
-      }
-      if (newStatus !== t.status) {
-        await this.reminderRepo.saveTask({
-          ...t,
-          status: newStatus
-        });
-      }
-    }
-    const shifts = await this.milkRepo.getShifts();
-    for (const shift of shifts) {
-      if (!shift.active) continue;
-      const autoKey = `DAILY_MILK_${currentDate}_${shift.name}`;
-      const existingTask = await this.reminderRepo.findTaskByAutoKey(autoKey);
-      const milkRecord = await this.milkRepo.findTotalEntry(currentDate, shift.name);
-      if (!milkRecord && !existingTask) {
-        await this.reminderRepo.saveTask({
-          id: `TASK_MILK_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-          title: `Record ${shift.name} Milk Entry`,
-          sourceModule: "milk",
-          dueDate: currentDate,
-          dueTime: shift.endTime,
-          status: shift.endTime < currentTime ? "Overdue" : "Due",
-          autoKey,
-          createdAt: (/* @__PURE__ */ new Date()).toISOString()
+      if (t.autoKey?.startsWith("DAILY_MILK_") || t.sourceModule === "milk" && t.title?.includes("Milking Shift")) {
+        await this.reminderRepo.deleteTask(t.id).catch(() => {
         });
       }
     }
@@ -4776,26 +5026,6 @@ var ReminderService = class {
             status: "Overdue",
             autoKey,
             linkedRecordId: inv.id,
-            createdAt: (/* @__PURE__ */ new Date()).toISOString()
-          });
-        }
-      }
-    }
-    const vaccines = await this.vaccineRepo.listRecords();
-    for (const vac of vaccines) {
-      if (vac.status !== "Completed" && vac.nextDueDate <= currentDate) {
-        const autoKey = `VAC_DUE_${vac.id}`;
-        const existingTask = await this.reminderRepo.findTaskByAutoKey(autoKey);
-        if (!existingTask) {
-          await this.reminderRepo.saveTask({
-            id: `TASK_VAC_${vac.id}`,
-            title: `Vaccine Due: ${vac.vaccineType} for ${vac.animalId}`,
-            sourceModule: "vaccination",
-            dueDate: vac.nextDueDate,
-            dueTime: "09:00",
-            status: vac.nextDueDate < currentDate ? "Overdue" : "Due",
-            autoKey,
-            linkedRecordId: vac.id,
             createdAt: (/* @__PURE__ */ new Date()).toISOString()
           });
         }
@@ -5464,6 +5694,15 @@ var AuditBackupService = class {
           }
         }
       }
+      if (Array.isArray(data.reminders)) {
+        for (const item of data.reminders) {
+          try {
+            await this.reminderRepo.saveTask(item);
+          } catch (e) {
+            errors.push(`reminder ${item.id}: ${e.message}`);
+          }
+        }
+      }
       if (Array.isArray(data.deletions)) {
         for (const del of data.deletions) {
           try {
@@ -5499,6 +5738,15 @@ var AuditBackupService = class {
                 break;
               case "invoice":
                 await this.deliveryRepo.deleteInvoice?.(del.entityId);
+                break;
+              case "feedTransaction":
+                await this.feedRepo.deleteTransaction?.(del.entityId);
+                break;
+              case "expense":
+                await this.expenseRepo.deleteExpense?.(del.entityId);
+                break;
+              case "reminder":
+                await this.reminderRepo.deleteTask?.(del.entityId);
                 break;
             }
           } catch {
@@ -5640,6 +5888,50 @@ var CsvDataService = class {
     }
     return rows;
   }
+  normalizeDate(raw) {
+    const s = (raw || "").trim();
+    if (!s) return "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+    if (dmy) {
+      const dd = dmy[1].padStart(2, "0");
+      const mm = dmy[2].padStart(2, "0");
+      return `${dmy[3]}-${mm}-${dd}`;
+    }
+    const parsed = new Date(s);
+    if (!isNaN(parsed.getTime())) return parsed.toISOString().slice(0, 10);
+    return "";
+  }
+  getAnimalsSampleCsv() {
+    const headers = [
+      "tagNumber",
+      "name",
+      "breed",
+      "category",
+      "group",
+      "stage",
+      "lactation",
+      "reproStatus",
+      "dob",
+      "origin",
+      "purchaseDate",
+      "purchaseRate",
+      "motherTag",
+      "semenName",
+      "lastBreedingDate",
+      "expectedDeliveryDate",
+      "dryDate",
+      "dailyMilkAvg",
+      "notes"
+    ].join(",");
+    const rows = [
+      "C-201,Noor,Friesian,Female,High,Adult,2,Milking,2022-03-15,Purchased,2024-06-01,285000,,Semex Friesian #402,,,,22.5,High yielding purchased cow",
+      "C-202,Rani,Friesian Cross,Female,Dry,Adult,1,Pregnant,2023-01-20,Farm Born,,,C-101,ABS Holstein #112,2026-06-01,2027-03-11,2027-01-10,0,Confirmed pregnant farm-born cow",
+      "C-203,Chanda,Sahiwal,Female,Calf,Calf,0,Nil,2026-09-10,Farm Born,,,C-201,Sahiwal Elite #7,,,,0,Heifer calf from Noor"
+    ];
+    return `${headers}
+${rows.join("\n")}`;
+  }
   // --- ANIMAL CSV ---
   previewAnimalsCsv(csvText) {
     const rows = this.parseCsv(csvText);
@@ -5649,46 +5941,73 @@ var CsvDataService = class {
     const existingIds = new Set(
       this.db.all("SELECT id FROM animals").map((r) => r.id.toLowerCase())
     );
+    const existingGroups = this.db.all("SELECT name FROM groups_list").map((g) => g.name);
     rows.forEach((r, idx) => {
       const rowNum = idx + 2;
       const issues = [];
-      const id = (r.ID || r.id || r["Animal ID"] || "").trim();
-      const sex = (r.Sex || r.sex || "Female").trim();
-      const dob = (r.DOB || r.dob || r["Date of Birth"] || "").trim();
-      const breed = (r.Breed || r.breed || "Friesian Cross").trim();
-      const group = (r.Group || r.group || r["Group Name"] || "High").trim();
+      const tagNumber = (r.tagNumber || r.ID || r.id || r["Animal ID"] || r.cowNumber || "").trim();
+      const id = tagNumber;
+      const rawSex = (r.category || r.Category || r.Sex || r.sex || "Female").trim();
+      const sex = /^m(ale)?$/i.test(rawSex) || /bull/i.test(rawSex) ? "Male" : "Female";
+      const dobRaw = (r.dob || r.DOB || r["Date of Birth"] || "").trim();
+      const dob = this.normalizeDate(dobRaw);
+      const breed = (r.breed || r.Breed || "Friesian Cross").trim();
+      const rawGroup = (r.group || r.Group || r["Group Name"] || "High").trim();
+      const matchedGroup = existingGroups.find((g) => g.toLowerCase() === rawGroup.toLowerCase()) || rawGroup || "High";
       if (!id) {
-        issues.push({ row: rowNum, field: "id", value: id, message: "Animal ID is required" });
+        issues.push({ row: rowNum, field: "tagNumber", value: id, message: "tagNumber / Animal ID is required" });
       } else if (existingIds.has(id.toLowerCase())) {
         duplicates.push({ row: rowNum, identifier: id });
-        issues.push({ row: rowNum, field: "id", value: id, message: `Animal with ID '${id}' already exists` });
+        issues.push({ row: rowNum, field: "tagNumber", value: id, message: `Animal '${id}' already exists` });
       }
-      if (!dob || isNaN(new Date(dob).getTime())) {
-        issues.push({ row: rowNum, field: "dob", value: dob, message: "Valid Date of Birth (YYYY-MM-DD) is required" });
-      }
-      if (sex !== "Female" && sex !== "Male") {
-        issues.push({ row: rowNum, field: "sex", value: sex, message: "Sex must be Female or Male" });
+      if (!dob) {
+        issues.push({ row: rowNum, field: "dob", value: dobRaw, message: "Valid DOB (YYYY-MM-DD or DD-MM-YYYY) is required" });
       }
       if (issues.length > 0) {
         invalidRows.push({ row: rowNum, data: r, issues });
       } else {
         existingIds.add(id.toLowerCase());
-        const stage = (r.Stage || r.stage || (sex === "Female" ? "Adult" : "Breeding Bull")).trim();
+        const stage = (r.stage || r.Stage || (sex === "Female" ? "Adult" : "Male")).trim();
         const isYoungFemale = sex === "Female" && (stage === "Calf" || stage === "Heifer");
+        const reproStatus = (r.reproStatus || r["Repro Status"] || (sex === "Female" ? isYoungFemale ? "Nil" : "Milking" : "N/A")).trim();
+        const milkStatus = (r.milkStatus || r["Milk Status"] || (sex === "Female" ? isYoungFemale ? "Not Milking" : reproStatus === "Pregnant" || reproStatus === "Dry" ? "Dry" : "Milking" : "Not Milking")).trim();
+        const originRaw = (r.origin || r.Origin || "Farm Born").trim();
+        const origin = /purch/i.test(originRaw) ? "Purchased" : "Farm Born";
+        const purchaseRate = parseFloat(r.purchaseRate || r.purchasePrice || r["Purchase Rate"] || "0") || 0;
+        const purchaseDate = this.normalizeDate(r.purchaseDate || r["Purchase Date"] || "");
+        const lactationRaw = parseInt(r.lactation || r.lactationNumber || r.Lactation || (isYoungFemale ? "0" : "1"), 10);
+        const lactationNumber = isNaN(lactationRaw) ? isYoungFemale ? 0 : 1 : Math.max(0, lactationRaw);
+        const motherTag = (r.motherTag || r.damId || r["Mother Tag"] || "").trim() || void 0;
+        const semenName = (r.semenName || r["Semen Name"] || r.sireId || "").trim() || void 0;
+        const lastBreedingDate = this.normalizeDate(r.lastBreedingDate || "");
+        const expectedDeliveryDate = this.normalizeDate(r.expectedDeliveryDate || "");
+        const dryDate = this.normalizeDate(r.dryDate || "");
+        const dailyMilkAvg = parseFloat(r.dailyMilkAvg || "0") || 0;
         validRows.push({
           id,
-          cowNumber: (r["Cow Number"] || r.cowNumber || id).trim(),
-          tag1: (r["Tag 1"] || r.tag1 || id).trim(),
-          tag2: (r["Tag 2"] || r.tag2 || "").trim(),
+          name: (r.name || r.Name || "").trim() || void 0,
+          cowNumber: tagNumber,
+          tag1: tagNumber,
+          tag2: (r["Tag 2"] || r.tag2 || "").trim() || void 0,
+          origin,
           sex,
           dob,
           breed,
-          group,
+          group: matchedGroup,
           stage,
-          reproStatus: (r["Repro Status"] || r.reproStatus || (sex === "Female" ? isYoungFemale ? "Pending" : "Milking" : "Active")).trim(),
-          milkStatus: (r["Milk Status"] || r.milkStatus || (sex === "Female" ? isYoungFemale ? "Not Milking" : "Milking" : "Dry")).trim(),
+          reproStatus,
+          milkStatus,
           status: "Active",
-          notes: r.Notes || r.notes || "Imported via CSV",
+          lactationNumber,
+          purchaseDate: origin === "Purchased" ? purchaseDate || (/* @__PURE__ */ new Date()).toISOString().slice(0, 10) : void 0,
+          purchasePrice: origin === "Purchased" ? purchaseRate : 0,
+          damId: motherTag,
+          semenName,
+          lastBreedingDate: lastBreedingDate || void 0,
+          expectedDeliveryDate: expectedDeliveryDate || void 0,
+          dryDate: dryDate || void 0,
+          dailyMilkAvg: dailyMilkAvg > 0 ? dailyMilkAvg : void 0,
+          notes: (r.notes || r.Notes || "").trim() || "Imported via Bulk CSV",
           createdAt: (/* @__PURE__ */ new Date()).toISOString(),
           updatedAt: (/* @__PURE__ */ new Date()).toISOString()
         });
@@ -5823,14 +6142,18 @@ var CsvDataService = class {
           }
           this.db.run(
             `INSERT OR REPLACE INTO animals (
-              id, cow_number, tag1, tag2, sex, dob, breed, group_name,
-              stage, repro_status, milk_status, status, notes, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              id, name, cow_number, tag1, tag2, origin, sex, dob, breed, group_name,
+              stage, repro_status, milk_status, status, lactation_number,
+              purchase_date, purchase_price, dam_id, semen_name,
+              notes, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               a.id,
+              a.name || null,
               a.cowNumber,
               a.tag1,
-              a.tag2,
+              a.tag2 || null,
+              a.origin || "Farm Born",
               a.sex,
               a.dob,
               a.breed,
@@ -5839,6 +6162,11 @@ var CsvDataService = class {
               a.reproStatus,
               a.milkStatus,
               a.status,
+              a.lactationNumber ?? 0,
+              a.purchaseDate || null,
+              a.purchasePrice ?? 0,
+              a.damId || null,
+              a.semenName || null,
               a.notes,
               a.createdAt,
               a.updatedAt
@@ -5976,6 +6304,7 @@ var SyncService = class {
     this.db = db;
     this.backupService = backupService;
     this.reminderRepo = reminderRepo;
+    this.exchangeLock = null;
   }
   getMeta(key) {
     try {
@@ -6165,6 +6494,20 @@ var SyncService = class {
    * - Returns merged authoritativeBackup + checksum + conflict list
    */
   async exchange(params) {
+    const prev = this.exchangeLock || Promise.resolve();
+    let release;
+    const next = new Promise((res) => {
+      release = res;
+    });
+    this.exchangeLock = prev.then(() => next).catch(() => next);
+    try {
+      await prev;
+      return await this.runExchangeInternal(params);
+    } finally {
+      release();
+    }
+  }
+  async runExchangeInternal(params) {
     const identity = this.ensureIdentity();
     if (identity.syncPin && params.pin !== identity.syncPin) {
       throw new Error("Invalid Pairing PIN. Please check the PIN shown on the Laptop.");
@@ -6381,6 +6724,48 @@ var SyncService = class {
         (e) => e.id,
         (e) => `Expense ${e.category} (${e.date})`
       ),
+      inventoryTransactions: await mergeArrayByKey(
+        "inventory_tx",
+        localData.inventoryTransactions || [],
+        remoteData.inventoryTransactions || [],
+        (t) => t.id,
+        (t) => `Inventory Tx ${t.id}`
+      ),
+      growthMeasurements: await mergeArrayByKey(
+        "growth",
+        localData.growthMeasurements || [],
+        remoteData.growthMeasurements || [],
+        (g) => g.id,
+        (g) => `Growth ${g.animalId}`
+      ),
+      workerTransactions: await mergeArrayByKey(
+        "worker_tx",
+        localData.workerTransactions || [],
+        remoteData.workerTransactions || [],
+        (w) => w.id,
+        (w) => `Worker Tx ${w.id}`
+      ),
+      reminders: await mergeArrayByKey(
+        "reminder",
+        localData.reminders || [],
+        remoteData.reminders || [],
+        (r) => r.id,
+        (r) => `Task ${r.title || r.id}`
+      ),
+      milkTotals: await mergeArrayByKey(
+        "milk_total",
+        localData.milkTotals || [],
+        remoteData.milkTotals || [],
+        (m) => m.id,
+        (m) => `Milk Total ${m.date}`
+      ),
+      milkIndividuals: await mergeArrayByKey(
+        "milk_individual",
+        localData.milkIndividuals || [],
+        remoteData.milkIndividuals || [],
+        (m) => m.id,
+        (m) => `Milk Ind ${m.animalId}`
+      ),
       groups: Array.from(/* @__PURE__ */ new Set([...localData.groups || [], ...remoteData.groups || []]))
     };
     const mergedPayload = {
@@ -6407,6 +6792,23 @@ var SyncService = class {
       mergedDeletionsMap.set(`${d.entityType}:${d.entityId}`, d);
     }
     const mergedDeletions = Array.from(mergedDeletionsMap.values());
+    if (mergedDeletions.length > 0) {
+      const delSet = new Set(mergedDeletions.map((d) => `${d.entityType}:${d.entityId}`));
+      mergedData.animals = (mergedData.animals || []).filter((a) => !delSet.has(`animal:${a.id}`));
+      mergedData.milkDailyTotals = (mergedData.milkDailyTotals || []).filter((m) => !delSet.has(`milkDailyTotal:${m.date}`));
+      mergedData.milkIndividualDaily = (mergedData.milkIndividualDaily || []).filter(
+        (m) => !delSet.has(`milkIndividualDaily:${m.date}__${m.animalId}`)
+      );
+      mergedData.milkAllocations = (mergedData.milkAllocations || []).filter((a) => !delSet.has(`milkAllocation:${a.date}`));
+      mergedData.breedingRecords = (mergedData.breedingRecords || []).filter((b) => !delSet.has(`breedingRecord:${b.id}`));
+      mergedData.healthCases = (mergedData.healthCases || []).filter((h) => !delSet.has(`healthCase:${h.id}`));
+      mergedData.vaccinations = (mergedData.vaccinations || []).filter((v) => !delSet.has(`vaccination:${v.id}`));
+      mergedData.growthMeasurements = (mergedData.growthMeasurements || []).filter((g) => !delSet.has(`growthMeasurement:${g.id}`));
+      mergedData.invoices = (mergedData.invoices || []).filter((i) => !delSet.has(`invoice:${i.id}`));
+      mergedData.feedTransactions = (mergedData.feedTransactions || []).filter((f) => !delSet.has(`feedTransaction:${f.id}`));
+      mergedData.expenses = (mergedData.expenses || []).filter((e) => !delSet.has(`expense:${e.id}`));
+      mergedData.reminders = (mergedData.reminders || []).filter((r) => !delSet.has(`reminder:${r.id}`));
+    }
     const responsePayload = isIncremental ? {
       formatVersion: "1.0",
       schemaVersion: 10,
@@ -7223,6 +7625,30 @@ function createFeedRoutes(container) {
       res.status(400).json({ error: err.message });
     }
   });
+  router.put("/transactions/:id", async (req, res) => {
+    try {
+      const id = req.params.id;
+      const group = req.body.group;
+      let cowCount = req.body.cowCount;
+      if (group && cowCount == null) {
+        const animals = await animalRepo.listAll({ status: "Active", group });
+        cowCount = animals.length;
+      }
+      const updated = await feedInventoryService.updateFeedConsumption(id, { ...req.body, cowCount });
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+  router.delete("/transactions/:id", async (req, res) => {
+    try {
+      const id = req.params.id;
+      await feedInventoryService.deleteFeedConsumption(id);
+      res.json({ success: true });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
   return router;
 }
 
@@ -7675,6 +8101,33 @@ function createFinanceRoutes(container) {
       res.status(400).json({ error: err.message });
     }
   });
+  router.put("/expenses/:id", async (req, res) => {
+    try {
+      const id = req.params.id;
+      const existing = expenseRepo.findExpenseById ? await expenseRepo.findExpenseById(id) : null;
+      if (!existing) return res.status(404).json({ error: "Expense not found" });
+      const updated = await expenseRepo.updateExpense({
+        ...existing,
+        ...req.body,
+        id,
+        amount: req.body.amount != null ? Number(req.body.amount) : existing.amount
+      });
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+  router.delete("/expenses/:id", async (req, res) => {
+    try {
+      const id = req.params.id;
+      if (expenseRepo.deleteExpense) {
+        await expenseRepo.deleteExpense(id);
+      }
+      res.json({ success: true });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
   return router;
 }
 
@@ -7686,6 +8139,7 @@ function createReminderRoutes(container) {
   const { reminder: reminderService } = container.services;
   router.get("/", async (req, res) => {
     try {
+      await reminderService.syncTaskStatuses();
       const status = req.query.status;
       const tasks = await reminderRepo.listTasks(status);
       res.json(tasks);
@@ -7695,10 +8149,23 @@ function createReminderRoutes(container) {
   });
   router.post("/", async (req, res) => {
     try {
+      const now = /* @__PURE__ */ new Date();
+      const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      const localTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+      const dueDate = req.body.dueDate || localDate;
+      const dueTime = req.body.dueTime || "09:00";
+      let computedStatus = req.body.status;
+      if (!computedStatus) {
+        if (dueDate < localDate) computedStatus = "Overdue";
+        else if (dueDate === localDate && dueTime <= localTime) computedStatus = "Due";
+        else computedStatus = "Scheduled";
+      }
       const task = {
         ...req.body,
         id: req.body.id || `TASK_${Date.now()}`,
-        status: req.body.status || "Due",
+        dueDate,
+        dueTime,
+        status: computedStatus,
         createdAt: (/* @__PURE__ */ new Date()).toISOString()
       };
       const saved = await reminderRepo.saveTask(task);

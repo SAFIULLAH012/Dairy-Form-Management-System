@@ -68,6 +68,7 @@ export class LocalAppService {
   public reportService!: ReportService;
   public auditBackupService!: AuditBackupService;
   public syncService!: SyncService;
+  private syncLock: Promise<any> | null = null;
 
   constructor(
     private db: IDatabaseAdapter,
@@ -740,18 +741,30 @@ export class LocalAppService {
   // --- REMINDERS & NOTIFICATIONS ---
   async getTasks(status?: string) {
     await this.ensureInit();
+    await this.reminderService.syncTaskStatuses();
     return this.reminderRepo.listTasks(status);
   }
 
   async createTask(data: any) {
     await this.ensureInit();
+    const now = new Date();
+    const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const localTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const dueDate = data.dueDate || localDate;
+    const dueTime = data.dueTime || '09:00';
+    let computedStatus = data.status;
+    if (!computedStatus) {
+      if (dueDate < localDate) computedStatus = 'Overdue';
+      else if (dueDate === localDate && dueTime <= localTime) computedStatus = 'Due';
+      else computedStatus = 'Scheduled';
+    }
     return this.reminderRepo.saveTask({
       id: data.id || `TASK_${Date.now()}`,
       title: data.title,
       sourceModule: data.sourceModule || 'manual',
-      dueDate: data.dueDate || new Date().toISOString().slice(0, 10),
-      dueTime: data.dueTime || '09:00',
-      status: data.status || 'Due',
+      dueDate,
+      dueTime,
+      status: computedStatus,
       notes: data.notes,
       createdAt: new Date().toISOString(),
     });
@@ -875,6 +888,19 @@ export class LocalAppService {
   }
 
   async syncWithPeer(peerUrl: string, pin: string, fallbackUrls: string[] = [], onProgress?: (status: string) => void) {
+    if (this.syncLock) {
+      return this.syncLock;
+    }
+    const run = this.runSyncWithPeerInternal(peerUrl, pin, fallbackUrls, onProgress);
+    this.syncLock = run;
+    try {
+      return await run;
+    } finally {
+      this.syncLock = null;
+    }
+  }
+
+  private async runSyncWithPeerInternal(peerUrl: string, pin: string, fallbackUrls: string[] = [], onProgress?: (status: string) => void) {
     await this.ensureInit();
     onProgress?.('Connecting to Admin Laptop...');
     const candidates = [peerUrl, ...fallbackUrls]
@@ -942,42 +968,7 @@ export class LocalAppService {
 
     onProgress?.('Checking changes & syncing...');
     const since = this.syncService.getMeta('last_sync_at') || '';
-    const hasLocalEdits =
-      typeof window === 'undefined' ||
-      !since ||
-      Number(localStorage.getItem('ba_local_write_at') || '0') >
-        Number(localStorage.getItem('ba_last_synced_write_at') || '0');
-    const localPayload = hasLocalEdits
-      ? await this.auditBackupService.generateDeltaBackup(since || undefined)
-      : {
-          formatVersion: '1.0' as const,
-          schemaVersion: 10,
-          exportedAt: new Date().toISOString(),
-          appVersion: '1.0.0',
-          data: {
-            animals: [],
-            groups: [],
-            shifts: [],
-            milkDailyTotals: [],
-            milkIndividualDaily: [],
-            milkTotals: [],
-            milkIndividuals: [],
-            feedTransactions: [],
-            inventoryItems: [],
-            inventoryTransactions: [],
-            healthCases: [],
-            vaccinations: [],
-            breedingRecords: [],
-            growthMeasurements: [],
-            customers: [],
-            invoices: [],
-            payments: [],
-            workers: [],
-            workerTransactions: [],
-            expenses: [],
-            reminders: [],
-          },
-        };
+    const localPayload = await this.auditBackupService.generateDeltaBackup(since || undefined);
     const exCtrl = new AbortController();
     const exTid = setTimeout(() => exCtrl.abort(), 15000);
     let res: Response;
@@ -1016,6 +1007,11 @@ export class LocalAppService {
       await (this.animalRepo as any).db?.flushSave?.();
     }
     this.syncService.setMeta('last_sync_at', syncCursor || summary?.syncedAt || new Date().toISOString());
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('ba_last_synced_write_at', localStorage.getItem('ba_local_write_at') || String(Date.now()));
+      } catch {}
+    }
     return { summary, conflicts, dataVersion: data.dataVersion, isIncremental };
   }
 

@@ -363,6 +363,26 @@ async function run() {
     `Heat check task must fire on Day 19 (2026-11-20) at 09:00, got ${heatTask?.dueDate} ${heatTask?.dueTime}`
   );
 
+  // Verify exact date/time task status evaluation (never due early)
+  await remRepo.saveTask({
+    id: 'TASK_EXACT_DATE_CHECK',
+    title: 'Exact Date Task',
+    sourceModule: 'breeding',
+    dueDate: '2026-12-25',
+    dueTime: '14:00',
+    status: 'Due',
+    createdAt: new Date().toISOString(),
+  });
+  await remSvc.syncTaskStatuses('2026-12-24', '23:59');
+  let exactTask = (await remRepo.listTasks()).find(t => t.id === 'TASK_EXACT_DATE_CHECK');
+  assert(exactTask?.status === 'Scheduled', `Future task must stay Scheduled before dueDate, got ${exactTask?.status}`);
+  await remSvc.syncTaskStatuses('2026-12-25', '13:59');
+  exactTask = (await remRepo.listTasks()).find(t => t.id === 'TASK_EXACT_DATE_CHECK');
+  assert(exactTask?.status === 'Scheduled', `Same-day task must stay Scheduled before dueTime, got ${exactTask?.status}`);
+  await remSvc.syncTaskStatuses('2026-12-25', '14:00');
+  exactTask = (await remRepo.listTasks()).find(t => t.id === 'TASK_EXACT_DATE_CHECK');
+  assert(exactTask?.status === 'Due', `Task must become Due at exact selected date & time, got ${exactTask?.status}`);
+
   const csvSvc = new CsvDataService(db as any);
   const sampleCsv = csvSvc.getAnimalsSampleCsv();
   assert(sampleCsv.includes('tagNumber') && sampleCsv.includes('semenName') && sampleCsv.includes('C-201'), 'Sample CSV must include 19-column headers and sample cows');

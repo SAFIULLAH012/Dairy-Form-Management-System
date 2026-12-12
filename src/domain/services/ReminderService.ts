@@ -31,9 +31,39 @@ export class ReminderService {
    * (e.g. missing daily milk, low inventory, overdue invoices).
    * Does NOT alter historical facts.
    */
-  async runStartupEvaluation(currentDate: string = new Date().toISOString().slice(0, 10)) {
+  private getLocalDateStr(d: Date = new Date()): string {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  private getLocalTimeStr(d: Date = new Date()): string {
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+
+  async syncTaskStatuses(currentDate?: string, currentTime?: string): Promise<void> {
+    const now = new Date();
+    const localDate = currentDate || this.getLocalDateStr(now);
+    const localTime = currentTime || this.getLocalTimeStr(now);
     const tasks = await this.reminderRepo.listTasks();
-    const currentTime = new Date().toTimeString().slice(0, 5);
+    for (const t of tasks) {
+      if (t.status === 'Completed' || t.status === 'Cancelled') continue;
+      const dueTime = t.dueTime || '09:00';
+      let newStatus: TaskStatus = t.status;
+      if (t.dueDate < localDate) {
+        newStatus = 'Overdue';
+      } else if (t.dueDate === localDate) {
+        newStatus = dueTime <= localTime ? 'Due' : 'Scheduled';
+      } else {
+        newStatus = 'Scheduled';
+      }
+      if (newStatus !== t.status) {
+        await this.reminderRepo.saveTask({ ...t, status: newStatus });
+      }
+    }
+  }
+
+  async runStartupEvaluation(currentDate: string = this.getLocalDateStr()) {
+    const tasks = await this.reminderRepo.listTasks();
+    const currentTime = this.getLocalTimeStr();
 
     // Clean up any legacy Health & Vaccination reminder tasks (Health & Vet notifications disabled)
     for (const t of tasks) {
@@ -228,26 +258,8 @@ export class ReminderService {
       }
     } catch {}
 
-    // 2. Update task statuses
-    for (const t of tasks) {
-      if (t.status === 'Completed' || t.status === 'Cancelled') continue;
-
-      let newStatus: TaskStatus = t.status;
-      if (t.dueDate < currentDate) {
-        newStatus = 'Overdue';
-      } else if (t.dueDate === currentDate) {
-        newStatus = t.dueTime <= currentTime ? 'Overdue' : 'Due';
-      } else {
-        newStatus = 'Scheduled';
-      }
-
-      if (newStatus !== t.status) {
-        await this.reminderRepo.saveTask({
-          ...t,
-          status: newStatus,
-        });
-      }
-    }
+    // 2. Update task statuses accurately using local date and dueTime
+    await this.syncTaskStatuses(currentDate, currentTime);
 
     // Daily milking shift notifications are disabled per user request; clean up any legacy DAILY_MILK_ tasks
     for (const t of tasks) {

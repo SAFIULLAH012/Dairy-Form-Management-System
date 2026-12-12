@@ -8,6 +8,7 @@ export function createReminderRoutes(container: AppContainer): Router {
 
   router.get('/', async (req: Request, res: Response) => {
     try {
+      await reminderService.syncTaskStatuses();
       const status = req.query.status as string | undefined;
       const tasks = await reminderRepo.listTasks(status);
       res.json(tasks);
@@ -18,10 +19,23 @@ export function createReminderRoutes(container: AppContainer): Router {
 
   router.post('/', async (req: Request, res: Response) => {
     try {
+      const now = new Date();
+      const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const localTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const dueDate = req.body.dueDate || localDate;
+      const dueTime = req.body.dueTime || '09:00';
+      let computedStatus = req.body.status;
+      if (!computedStatus) {
+        if (dueDate < localDate) computedStatus = 'Overdue';
+        else if (dueDate === localDate && dueTime <= localTime) computedStatus = 'Due';
+        else computedStatus = 'Scheduled';
+      }
       const task = {
         ...req.body,
         id: req.body.id || `TASK_${Date.now()}`,
-        status: req.body.status || 'Due',
+        dueDate,
+        dueTime,
+        status: computedStatus,
         createdAt: new Date().toISOString(),
       };
       const saved = await reminderRepo.saveTask(task);

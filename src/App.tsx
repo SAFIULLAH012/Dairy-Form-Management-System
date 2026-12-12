@@ -227,14 +227,13 @@ export default function App() {
     };
   }, []);
 
-  // Strict 9:00 AM Pre-Event Notification Engine (Milking shift notifications removed)
+  // Strict Local-Date & Due-Time Notification Engine (Milking & Health shift notifications removed)
   useEffect(() => {
-    const check9AmReminders = async () => {
+    const checkDueReminders = async () => {
       try {
         const now = new Date();
         const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-        if (hhmm < '09:00') return;
-        const todayStr = now.toISOString().slice(0, 10);
+        const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
         const tasks = await api.getTasks();
         if (!Array.isArray(tasks)) return;
 
@@ -246,7 +245,9 @@ export default function App() {
         for (const t of tasks) {
           if (t.status === 'Completed' || t.status === 'Cancelled') continue;
           if (t.sourceModule === 'milk' || t.autoKey?.startsWith('DAILY_MILK_')) continue;
-          if (t.dueDate === todayStr) {
+          if (t.sourceModule === 'health' || t.sourceModule === 'vaccination') continue;
+          const targetTime = t.dueTime || '09:00';
+          if (t.dueDate === todayStr && hhmm >= targetTime) {
             const flagKey = `${t.id}_${t.dueDate}`;
             if (!notifiedMap[flagKey] && !alertedKeysRef.current.has(flagKey)) {
               alertedKeysRef.current.add(flagKey);
@@ -254,7 +255,7 @@ export default function App() {
               try {
                 localStorage.setItem('ba_notified_tasks', JSON.stringify(notifiedMap));
               } catch {}
-              setActiveShiftAlert({ shiftName: t.title, time: t.dueTime || '09:00' });
+              setActiveShiftAlert({ shiftName: t.title, time: targetTime });
               playShiftReminderSound();
               break;
             }
@@ -265,8 +266,8 @@ export default function App() {
       }
     };
 
-    check9AmReminders();
-    const remInterval = setInterval(check9AmReminders, 30000);
+    checkDueReminders();
+    const remInterval = setInterval(checkDueReminders, 30000);
     return () => clearInterval(remInterval);
   }, []);
 

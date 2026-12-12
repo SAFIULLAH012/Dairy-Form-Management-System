@@ -749,6 +749,36 @@ export const migrations: Migration[] = [
       console.log('[Migration 013] Added semen_name to animals.');
     },
   },
+  {
+    version: 14,
+    name: '014_sync_reliability_updated_at',
+    up: (db: IDatabaseAdapter) => {
+      const tables = [
+        'feed_transactions',
+        'expenses',
+        'vaccinations',
+        'breeding_records',
+        'growth_measurements',
+        'customers',
+        'invoices',
+        'payments',
+        'workers',
+        'worker_transactions',
+        'farm_tasks',
+      ];
+      for (const tbl of tables) {
+        try {
+          db.exec(`ALTER TABLE ${tbl} ADD COLUMN updated_at TEXT;`);
+        } catch {
+          // Column may already exist
+        }
+        try {
+          db.exec(`UPDATE ${tbl} SET updated_at = COALESCE(updated_at, created_at, datetime('now')) WHERE updated_at IS NULL;`);
+        } catch {}
+      }
+      console.log('[Migration 014] Added updated_at sync cursors across all operational tables.');
+    },
+  },
 ];
 export class MigrationRunner {
   static runMigrations(db: IDatabaseAdapter): void {

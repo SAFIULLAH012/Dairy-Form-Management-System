@@ -575,6 +575,13 @@ export class AuditBackupService {
       }
     }
 
+    // ── Reminders & Tasks ─────────────────────────────────────────────────────
+    if (Array.isArray(data.reminders)) {
+      for (const item of data.reminders) {
+        try { await this.reminderRepo.saveTask(item); } catch (e: any) { errors.push(`reminder ${item.id}: ${e.message}`); }
+      }
+    }
+
     // ── Synced Deletions (Tombstones) ─────────────────────────────────────────
     if (Array.isArray(data.deletions)) {
       for (const del of data.deletions) {
@@ -611,6 +618,15 @@ export class AuditBackupService {
               break;
             case 'invoice':
               await this.deliveryRepo.deleteInvoice?.(del.entityId);
+              break;
+            case 'feedTransaction':
+              await this.feedRepo.deleteTransaction?.(del.entityId);
+              break;
+            case 'expense':
+              await this.expenseRepo.deleteExpense?.(del.entityId);
+              break;
+            case 'reminder':
+              await this.reminderRepo.deleteTask?.(del.entityId);
               break;
           }
         } catch {}

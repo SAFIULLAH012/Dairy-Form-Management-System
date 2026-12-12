@@ -42,10 +42,15 @@ export const RemindersPage: React.FC<RemindersPageProps> = ({ onNavigateToModule
   const [statusFilter, setStatusFilter] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
 
+  const getLocalToday = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
   const [formData, setFormData] = useState({
     title: '',
-    sourceModule: 'milk' as any,
-    dueDate: new Date().toISOString().slice(0, 10),
+    sourceModule: 'manual' as any,
+    dueDate: getLocalToday(),
     dueTime: '09:00',
     notes: '',
   });
@@ -118,7 +123,7 @@ export const RemindersPage: React.FC<RemindersPageProps> = ({ onNavigateToModule
   const overdueCount = tasks.filter(t => t.status === 'Overdue').length;
   const dueCount = tasks.filter(t => t.status === 'Due').length;
   const completedCount = tasks.filter(t => t.status === 'Completed').length;
-  const pendingCount = tasks.filter(t => t.status !== 'Completed').length;
+  const pendingCount = tasks.filter(t => t.status === 'Due' || t.status === 'Overdue').length;
 
   const inputCls = 'w-full px-3.5 py-2.5 bg-white border border-[#E7ECE8] rounded-[14px] focus:border-[#124B38] focus:ring-1 focus:ring-[#124B38]/20 outline-none text-xs text-[#202923]';
 
@@ -136,8 +141,8 @@ export const RemindersPage: React.FC<RemindersPageProps> = ({ onNavigateToModule
             onClick={() => {
               setFormData({
                 title: '',
-                sourceModule: 'milk',
-                dueDate: new Date().toISOString().slice(0, 10),
+                sourceModule: 'manual',
+                dueDate: getLocalToday(),
                 dueTime: '09:00',
                 notes: '',
               });

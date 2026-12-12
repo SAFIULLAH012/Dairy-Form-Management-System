@@ -54,6 +54,8 @@ function stripTimestamps(obj: any): any {
 }
 
 export class SyncService {
+  private exchangeLock: Promise<any> | null = null;
+
   constructor(
     private db: IDatabaseAdapter,
     private backupService: AuditBackupService,
@@ -265,6 +267,28 @@ export class SyncService {
    * - Returns merged authoritativeBackup + checksum + conflict list
    */
   async exchange(params: {
+    pin: string;
+    deviceId?: string;
+    peerName?: string;
+    peerUrl?: string;
+    payload: any;
+    since?: string;
+  }) {
+    const prev = this.exchangeLock || Promise.resolve();
+    let release!: () => void;
+    const next = new Promise<void>(res => {
+      release = res;
+    });
+    this.exchangeLock = prev.then(() => next).catch(() => next);
+    try {
+      await prev;
+      return await this.runExchangeInternal(params);
+    } finally {
+      release();
+    }
+  }
+
+  private async runExchangeInternal(params: {
     pin: string;
     deviceId?: string;
     peerName?: string;
@@ -514,6 +538,48 @@ export class SyncService {
         e => e.id,
         e => `Expense ${e.category} (${e.date})`
       ),
+      inventoryTransactions: await mergeArrayByKey(
+        'inventory_tx',
+        localData.inventoryTransactions || [],
+        remoteData.inventoryTransactions || [],
+        t => t.id,
+        t => `Inventory Tx ${t.id}`
+      ),
+      growthMeasurements: await mergeArrayByKey(
+        'growth',
+        localData.growthMeasurements || [],
+        remoteData.growthMeasurements || [],
+        g => g.id,
+        g => `Growth ${g.animalId}`
+      ),
+      workerTransactions: await mergeArrayByKey(
+        'worker_tx',
+        localData.workerTransactions || [],
+        remoteData.workerTransactions || [],
+        w => w.id,
+        w => `Worker Tx ${w.id}`
+      ),
+      reminders: await mergeArrayByKey(
+        'reminder',
+        localData.reminders || [],
+        remoteData.reminders || [],
+        r => r.id,
+        r => `Task ${r.title || r.id}`
+      ),
+      milkTotals: await mergeArrayByKey(
+        'milk_total',
+        localData.milkTotals || [],
+        remoteData.milkTotals || [],
+        m => m.id,
+        m => `Milk Total ${m.date}`
+      ),
+      milkIndividuals: await mergeArrayByKey(
+        'milk_individual',
+        localData.milkIndividuals || [],
+        remoteData.milkIndividuals || [],
+        m => m.id,
+        m => `Milk Ind ${m.animalId}`
+      ),
       groups: Array.from(new Set([...(localData.groups || []), ...(remoteData.groups || [])])),
     };
 
@@ -542,6 +608,25 @@ export class SyncService {
       mergedDeletionsMap.set(`${d.entityType}:${d.entityId}`, d);
     }
     const mergedDeletions = Array.from(mergedDeletionsMap.values());
+
+    // Purge deleted entities from mergedData so tombstones are never resurrected
+    if (mergedDeletions.length > 0) {
+      const delSet = new Set(mergedDeletions.map((d: any) => `${d.entityType}:${d.entityId}`));
+      mergedData.animals = (mergedData.animals || []).filter((a: any) => !delSet.has(`animal:${a.id}`));
+      mergedData.milkDailyTotals = (mergedData.milkDailyTotals || []).filter((m: any) => !delSet.has(`milkDailyTotal:${m.date}`));
+      mergedData.milkIndividualDaily = (mergedData.milkIndividualDaily || []).filter(
+        (m: any) => !delSet.has(`milkIndividualDaily:${m.date}__${m.animalId}`)
+      );
+      mergedData.milkAllocations = (mergedData.milkAllocations || []).filter((a: any) => !delSet.has(`milkAllocation:${a.date}`));
+      mergedData.breedingRecords = (mergedData.breedingRecords || []).filter((b: any) => !delSet.has(`breedingRecord:${b.id}`));
+      mergedData.healthCases = (mergedData.healthCases || []).filter((h: any) => !delSet.has(`healthCase:${h.id}`));
+      mergedData.vaccinations = (mergedData.vaccinations || []).filter((v: any) => !delSet.has(`vaccination:${v.id}`));
+      mergedData.growthMeasurements = (mergedData.growthMeasurements || []).filter((g: any) => !delSet.has(`growthMeasurement:${g.id}`));
+      mergedData.invoices = (mergedData.invoices || []).filter((i: any) => !delSet.has(`invoice:${i.id}`));
+      mergedData.feedTransactions = (mergedData.feedTransactions || []).filter((f: any) => !delSet.has(`feedTransaction:${f.id}`));
+      mergedData.expenses = (mergedData.expenses || []).filter((e: any) => !delSet.has(`expense:${e.id}`));
+      mergedData.reminders = (mergedData.reminders || []).filter((r: any) => !delSet.has(`reminder:${r.id}`));
+    }
 
     const responsePayload = isIncremental
       ? {
